@@ -1,0 +1,33 @@
+// Default tool results for trajectory and judged cases: plausible, empty-ish
+// answers so the agent can keep going. A case overrides any of them with its own
+// `mocks`. Golden cases don't use these: every tool they call must be mocked.
+export const DEFAULT_MOCKS = {
+  save_idea: { idea_id: "idea-1" },
+  create_goal: (input) => ({ goal_id: "goal-1", steps: (input.steps || []).map((s, i) => `${i + 1}. ${s}`) }),
+  update_step: { ok: true },
+  revise_plan: "The user declined. Nothing was changed.",
+  track_application: (input) => ({ ok: true, company: input.company, role: input.role, status: input.status }),
+  remember: { ok: true },
+  forget: { removed: 1 },
+  docs_search: "No passages matched. Try other keywords.",
+  docs_read: { error: "no document" },
+  docs_add: { doc_id: "doc-1" },
+  docs_remove: { error: "no document" },
+  web_search: [],
+  web_open: { title: "", text: "" },
+  browser_open: { ok: true },
+  browser_snapshot: { title: "", text: "" },
+  browser_fields: [],
+  browser_fill: "The user declined. Nothing was changed.",
+  browser_click: "The user declined. Nothing was changed.",
+  jobs_search: [],
+  score_fit: { overall: 50, verdict: "possible", criteria: [], dealbreakers: [] },
+  mail_search: [],
+  mail_read: { error: "no message" },
+  mail_send: "The user declined. Nothing was changed.",
+  calendar_list: [],
+  calendar_add: { id: "evt-1" },
+  calendar_remove: { ok: true },
+  contacts_lookup: "No contact found.",
+  contacts_add: { ok: true }
+};

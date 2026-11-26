@@ -1,6 +1,8 @@
 name: Evals
 
 # Live model evals (evals/): Muse's real prompt and tools against the real model.
+# Default set is the three-tier suite (evals/suite/); the judged replies are
+# uploaded as an artifact: download it and run npm run evals:judge -- <file>.
 # They cost a little per run and the model's answers vary, so they don't run on
 # every PR: only on PRs that change what Muse is told or can do, and by hand.
 # (No nightly run for now; add a schedule trigger to catch the model provider
@@ -18,8 +20,11 @@ on:
   workflow_dispatch:
     inputs:
       set:
-        description: "Which cases: product, general or all"
-        default: product
+        description: "Which cases: suite, golden, trajectory, judged, product, general or all"
+        default: suite
+      trials:
+        description: "Runs per trajectory case (passes at 2/3)"
+        default: "1"
 
 permissions:
   contents: read
@@ -55,7 +60,15 @@ jobs:
           # Optional repository variables, to test another model than production's.
           OPENAI_MODEL_QUICK: ${{ vars.OPENAI_MODEL_QUICK }}
           OPENAI_EVAL_MODEL: ${{ vars.OPENAI_EVAL_MODEL }}
-          SET: ${{ github.event.inputs.set || 'product' }}
+          SET: ${{ github.event.inputs.set || 'suite' }}
+          TRIALS: ${{ github.event.inputs.trials || '1' }}
         run: |
           set -o pipefail
-          { echo '```'; npm run --silent evals -- "--$SET" 2>&1; status=$?; echo '```'; exit $status; } | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo '```'; npm run --silent evals -- "--$SET" --trials "$TRIALS" 2>&1; status=$?; echo '```'; exit $status; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload replies for author review
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: judged-replies
+          path: evals/out/judged-*.json
+          if-no-files-found: ignore

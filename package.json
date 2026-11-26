@@ -11,7 +11,9 @@
     "obs:purge": "node scripts/obs-purge.mjs",
     "test": "node --test --experimental-test-module-mocks",
     "evals": "node evals/run.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "evals:judge": "node evals/judge.mjs",
+    "evals:harvest": "node scripts/evals-harvest.mjs"
   },
   "engines": {
     "node": ">=18"
