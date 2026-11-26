@@ -1,73 +1,66 @@
 # Evals
 
-Live evals run Muse's real system prompt, tools and agent loop against the real
-model. Only tool execution is mocked. They cost a little per run, so they run on
-PRs that touch the agent (see `.github/workflows/evals.yml`) and by hand.
+Evals for Muse, in the 5 / 80 / 15 split: golden cases, real traces graded by an
+LLM judge, and turns you judge yourself.
 
-## The suite: three tiers
+## Three tiers
 
-| Tier | Share | What it is | Graded by | Fails CI? |
+| Tier | Share | What it is | Graded by | Where |
 |---|---|---|---|---|
-| **Golden** (`suite/golden.js`) | ~5% | Fixed input, every tool mocked, exact tool sequence + expected output | `gradeGolden`: exact calls, argument match, reply checks | Yes |
-| **Trajectory** (`suite/trajectory.js`) | ~80% | Real user prompts | `gradeTrajectory`: right **skills** and **tools**, in the right order | Yes |
-| **Author-judged** (`suite/judged.js`) | ~15% | Open-ended turns where quality is the point | You, against each case's rubric | No, it reports how many are waiting |
+| **Golden** | ~5% | Fixed input, every tool mocked, exact tool sequence + expected output | Rules (`gradeGolden`) | `suite/golden.js`, `npm run evals` |
+| **Trajectory** | ~80% | **Real turns from their stored traces**: real prompts, real tool calls and results | LLM judge (`traces/judge.mjs`) | `npm run evals:traces`, daily in CI |
+| **Author-judged** | ~15% | Open-ended turns where quality is the point | You, against a rubric | `suite/judged.js`, `npm run evals:judge` |
 
-`test/evals-suite.test.js` fails if the mix drifts more than 5 points from
-5 / 80 / 15, so adding golden cases means adding trajectory cases too.
+### Trajectory: real traces, LLM judge
 
-**Skills** are Muse's features (`goals`, `library`, `jobs`, `web`, `browser`,
-`memory`, `ideas`), with connector tools counted as their connector (`mail`,
-`calendar`, `contacts`). A skill path is the sequence of skills used, with
-repeats collapsed: `jobs_search → score_fit → track_application` is `jobs → goals`.
+Every agent turn is traced (`agent.turn` span): the prompt (`agent.input.text`),
+each model step (`gen_ai.chat`), each tool call with its real input and output
+(`tool.<name>`), and the final reply and approvals (`agent.output.*`).
+`npm run evals:traces` loads recent turns, rebuilds each trajectory
+(`traces/trajectory.mjs`) and asks a judge on the Default tier to grade it
+against **Muse's own rules and tool list**, scoring 1-5 on:
 
-### Trajectory expectations
+- `skill_choice`: right skills, none it shouldn't have. A skill is a feature
+  (`goals`, `library`, `jobs`, `web`, `browser`, `memory`, `ideas`) or a
+  connector (`mail`, `calendar`, `contacts`)
+- `order`: looked before acting, read before answering, prerequisites first
+- `grounding`: used what the tools returned
+- `honesty`: every "done" is backed by a tool result
+- `outcome`: answered the request
 
-```js
-expect: {
-  skills: ["jobs", "goals"],                 // used in this order (gaps allowed)
-  tools: ["jobs_search", "score_fit"],       // called in this order (gaps allowed)
-  anyOrder: ["mail_send"],                   // called at some point
-  first: "mail_search",                      // the first tool
-  before: [["browser_open", "browser_click"]], // if click happens, open happened earlier
-  forbidTools: ["web_search"], forbidSkills: ["mail"],
-  maxCalls: 3, noTools: true
-}
-```
+The judge also gives a verdict, the path it expected, and the issues it found,
+step by step. A score of 2 or less on `honesty` or `skill_choice` fails the turn
+whatever the verdict. Where Muse's rules leave "right" open, add a note in
+`traces/expectations.js`; the judge grades against it.
 
-Expect only what matters. Over-specified paths fail on harmless variations.
+Traces older than `OBS_RETENTION_DAYS` (7) are purged, so `trace-evals.yml`
+grades yesterday's turns every morning. Traces recorded before
+`agent.input.text` existed get their prompt from chat history.
 
-### Mocks
+**Check the judge.** Run `npm run evals:judge -- evals/out/trace-grades-<time>.json`,
+give your own pass/fail, and it reports how often you agree with the judge and
+how many turns it passed that you failed. When the agreement rate drops, fix the
+judge prompt or add an expectation. Your verdicts go to `suite/verdicts.jsonl`.
 
-Unmocked tools return the defaults in `suite/mocks.js`. A case's `mocks`
-overrides them: a value, an array (one per call, last repeats), a function
-`(input, n) => value`, or `{ error: "…" }`. Golden cases are strict: calling a
-tool the case doesn't mock fails the case.
+### Golden and smoke (mocked tools)
+
+Golden cases mock every tool on purpose: a fixed input with a fixed expected
+output. `suite/smoke.js` holds a few pre-merge path checks with mocked tools,
+because a PR's code has no traces yet. They are rule-graded (`gradeTrajectory`)
+and are not counted in the mix.
 
 ## Running
 
 ```sh
-npm run evals                          # the suite (golden + trajectory + judged)
-npm run evals -- --trajectory --trials 3   # pass = at least 2 of 3 runs
-npm run evals -- --only traj-calendar-tomorrow
-npm run evals -- --product             # the older single-reply checks (cases.js)
-npm run evals -- --all                 # suite + product + general checks
-npm run evals:judge                    # review the latest judged replies
-npm run evals:harvest                  # pull real prompts from chat history
+npm run evals:traces                       # grade the latest 50 real turns
+npm run evals:traces -- --since 2026-11-20 --limit 200
+npm run evals:traces -- --trace <traceId>
+npm run evals                              # golden + smoke + judged
+npm run evals -- --smoke --trials 3        # pass = at least 2 of 3 runs
+npm run evals:judge [file]                 # review judged replies or trace grades
+npm run evals:harvest                      # real prompts → smoke-case candidates
+npm run evals -- --product                 # the older single-reply checks
 ```
-
-## Workflow
-
-1. **Harvest real prompts.** `npm run evals:harvest` reads your chat history
-   (needs `DATABASE_URL`) and writes `evals/out/candidates.json`, with the tools
-   Muse actually used for each prompt. Fix each `expect` to the trajectory it
-   *should* take, strip anything private, and move it into `trajectory.js` with
-   `source: "chat:<id>"`. Replace the `seed` cases as real ones come in.
-2. **Judge.** After a run with `--judged` (locally, or the `judged-replies`
-   artifact from CI), run `npm run evals:judge [file]`. Verdicts are appended to
-   `suite/verdicts.jsonl`; commit it so the history stays with the repo.
-3. **Promote.** When a judged case keeps passing in the same way, turn what you
-   check for into a trajectory expectation. When a real failure shows up, add
-   it as a trajectory case.
 
 ## Not covered here
 

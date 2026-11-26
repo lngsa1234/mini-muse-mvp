@@ -4,26 +4,27 @@ import { fakeLlm, call } from "../testkit/agent.js";
 import { runAgent, skillOf, allSkills } from "../evals/suite/agent.mjs";
 import { gradeTrajectory, gradeGolden, mixReport, toolsNamedBy, skillsNamedBy, TARGET_MIX } from "../evals/suite/grade.mjs";
 import { GOLDEN_CASES } from "../evals/suite/golden.js";
-import { TRAJECTORY_CASES } from "../evals/suite/trajectory.js";
+import { SMOKE_CASES } from "../evals/suite/smoke.js";
 import { JUDGED_CASES } from "../evals/suite/judged.js";
 import { DEFAULT_MOCKS } from "../evals/suite/mocks.js";
 import { activeTools, allTools } from "../server/agent/tools/index.js";
 import { instructions } from "../server/agent/prompt.js";
 import { museContext } from "../evals/muse.mjs";
 
-const SUITE = [...GOLDEN_CASES, ...TRAJECTORY_CASES, ...JUDGED_CASES];
+const SUITE = [...GOLDEN_CASES, ...SMOKE_CASES, ...JUDGED_CASES];
 const runOf = (...names) => ({ text: "", calls: names.map(name => ({ name, skill: skillOf(name), input: {} })), unmocked: [] });
 
-test("the suite keeps the 5 / 80 / 15 mix (within 5 points)", () => {
-  const rows = mixReport({ golden: GOLDEN_CASES.length, trajectory: TRAJECTORY_CASES.length, judged: JUDGED_CASES.length });
-  for (const r of rows) assert.ok(Math.abs(r.share - TARGET_MIX[r.tier]) <= 0.05, `${r.tier} is ${Math.round(r.share * 100)}%, target ${r.target * 100}%`);
+test("mix report compares tier counts to 5 / 80 / 15", () => {
+  const rows = mixReport({ golden: 1, trajectory: 16, judged: 3 });
+  assert.deepEqual(rows.map(r => [r.tier, r.count, Math.round(r.share * 100)]), [["golden", 1, 5], ["trajectory", 16, 80], ["judged", 3, 15]]);
+  assert.equal(TARGET_MIX.golden + TARGET_MIX.trajectory + TARGET_MIX.judged, 1);
 });
 
 test("suite case ids are unique and every case says what it expects", () => {
   const ids = SUITE.map(c => c.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const c of GOLDEN_CASES) assert.ok(c.expect?.calls?.length && c.expect.output, c.id);
-  for (const c of TRAJECTORY_CASES) {
+  for (const c of SMOKE_CASES) {
     assert.ok(c.expect && Object.keys(c.expect).length, c.id);
     assert.match(c.source, /^(seed|chat:.+)$/, c.id);
   }
@@ -69,7 +70,7 @@ test("trajectory grading: first, forbid, before, maxCalls, noTools, anyOrder", (
 });
 
 test("the agent runner sends Muse's real prompt and tools, runs the loop and records every call", async () => {
-  const c = TRAJECTORY_CASES.find(x => x.id === "traj-summarize-my-notes-reads-doc");
+  const c = SMOKE_CASES.find(x => x.id === "traj-summarize-my-notes-reads-doc");
   const llm = fakeLlm([
     { tools: [call("docs_search", { query: "agent circle kickoff" })] },
     { tools: [call("docs_read", { doc_id: "doc-k" })] },

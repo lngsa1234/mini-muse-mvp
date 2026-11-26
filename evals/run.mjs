@@ -1,34 +1,35 @@
 /*
  * Opt-in live agent evaluation runner.
  *
- * The suite (evals/suite/), in three tiers:
+ * The suite (evals/suite/). The trajectory tier (~80%) is NOT here: it is real
+ * traces graded by an LLM judge (npm run evals:traces).
  *   --golden       fixed input, mocked tools, exact tool sequence + expected output   (~5%)
- *   --trajectory   real prompts, graded on skills and tools used, in order             (~80%)
  *   --judged       open-ended turns recorded for the author to judge (never fails)    (~15%)
+ *   --smoke        pre-merge path checks with mocked tools (not counted in the mix)
  *   --suite        all three (the default)
  * The older single-reply checks:
  *   --product      evals/cases.js       --general   evals/general-cases.js
  *   --all          the suite and both check sets
  * Options:
- *   --trials N     run each trajectory case N times; it passes when at least
+ *   --trials N     run each smoke case N times; it passes when at least
  *                  ceil(N * 2/3) runs pass (default 1)
  *   --only <id>    run one case (any tier)
  *
  * Requires OPENAI_API_KEY in .env. It makes paid model requests and exits
- * non-zero when a golden, trajectory or check case regresses.
+ * non-zero when a golden, smoke or check case regresses.
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { EVAL_CASES } from "./cases.js";
 import { GENERAL_EVAL_CASES } from "./general-cases.js";
 import { GOLDEN_CASES } from "./suite/golden.js";
-import { TRAJECTORY_CASES } from "./suite/trajectory.js";
+import { SMOKE_CASES } from "./suite/smoke.js";
 import { JUDGED_CASES } from "./suite/judged.js";
 import { makeLlm } from "../server/agent/llm.js";
 import { askMuse } from "./muse.mjs";
 import { checkReply } from "./check.mjs";
 import { runAgent } from "./suite/agent.mjs";
-import { gradeGolden, gradeTrajectory, mixReport, formatMix } from "./suite/grade.mjs";
+import { gradeGolden, gradeTrajectory } from "./suite/grade.mjs";
 
 const args = process.argv.slice(2);
 const flag = name => args.includes("--" + name);
@@ -42,9 +43,9 @@ const env = { ...process.env, ...(process.env.OPENAI_EVAL_MODEL ? { OPENAI_MODEL
 const model = env.OPENAI_MODEL_QUICK || "gpt-4o-mini";
 const llm = makeLlm({ env });
 
-const picked = ["golden", "trajectory", "judged", "product", "general"].filter(flag);
-const sets = new Set(flag("all") ? ["golden", "trajectory", "judged", "product", "general"]
-  : flag("suite") || !picked.length ? ["golden", "trajectory", "judged", ...picked] : picked);
+const picked = ["golden", "smoke", "judged", "product", "general"].filter(flag);
+const sets = new Set(flag("all") ? ["golden", "smoke", "judged", "product", "general"]
+  : flag("suite") || !picked.length ? ["golden", "smoke", "judged", ...picked] : picked);
 const trials = Math.max(1, parseInt(opt("trials") || "1", 10));
 const only = opt("only");
 const keep = list => (only ? list.filter(c => c.id === only) : list);
@@ -62,13 +63,6 @@ function report(label, results) {
   summary.push(`${label}: ${results.length - failed.length}/${results.length} passed`);
 }
 
-if (sets.has("golden") || sets.has("trajectory") || sets.has("judged")) {
-  console.log("Suite mix: " + formatMix(mixReport({ golden: GOLDEN_CASES.length, trajectory: TRAJECTORY_CASES.length, judged: JUDGED_CASES.length })));
-  const seeds = TRAJECTORY_CASES.filter(c => c.source === "seed").length;
-  if (seeds) console.log(`(${seeds} of ${TRAJECTORY_CASES.length} trajectory prompts are seeds, not yet real prompts: npm run evals:harvest)`);
-  console.log("");
-}
-
 if (sets.has("golden")) {
   console.log("Golden cases");
   const results = [];
@@ -84,11 +78,11 @@ if (sets.has("golden")) {
   console.log("");
 }
 
-if (sets.has("trajectory")) {
-  console.log("Trajectory cases" + (trials > 1 ? ` (${trials} trials each)` : ""));
+if (sets.has("smoke")) {
+  console.log("Smoke cases (mocked tools)" + (trials > 1 ? ` (${trials} trials each)` : ""));
   const need = Math.ceil(trials * 2 / 3);
   const results = [];
-  for (const c of keep(TRAJECTORY_CASES)) {
+  for (const c of keep(SMOKE_CASES)) {
     const runs = [];
     for (let i = 0; i < trials; i++) {
       const run = await runAgent(llm, c);
@@ -101,7 +95,7 @@ if (sets.has("trajectory")) {
     console.log((pass ? "PASS" : "FAIL") + "  " + c.id + (trials > 1 ? ` (${passes}/${trials})` : "") + "   [" + paths + "]");
     if (!pass) for (const f of new Set(runs.flatMap(r => r.failures))) console.log("      " + f);
   }
-  report("trajectory", results);
+  report("smoke", results);
   console.log("");
 }
 

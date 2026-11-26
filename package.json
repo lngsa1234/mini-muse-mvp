@@ -12,6 +12,7 @@
     "test": "node --test --experimental-test-module-mocks",
     "evals": "node evals/run.mjs",
     "test:browser": "playwright test",
+    "evals:traces": "node evals/grade-traces.mjs",
     "evals:judge": "node evals/judge.mjs",
     "evals:harvest": "node scripts/evals-harvest.mjs"
   },

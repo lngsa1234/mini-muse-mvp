@@ -1,12 +1,12 @@
 /*
- * Harvest real prompts from chat history into trajectory-case candidates.
+ * Harvest real prompts from chat history into smoke-case candidates.
  *
  * Run: npm run evals:harvest                    the dev user, last 200 messages
  *      npm run evals:harvest -- --user <id> --limit 500
  * Needs DATABASE_URL. Writes evals/out/candidates.json: each real user message,
  * with the tools Muse actually used for it (from the reply's action chips) as a
  * starting point. Review each one, write the trajectory it SHOULD have taken in
- * `expect`, and move it into evals/suite/trajectory.js with source "chat:<id>".
+ * `expect`, and move it into evals/suite/smoke.js with source "chat:<id>".
  * Strip anything private from the prompt before committing it.
  */
 import "dotenv/config";

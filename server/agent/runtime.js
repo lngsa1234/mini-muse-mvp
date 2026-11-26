@@ -27,7 +27,7 @@ import { runLoop } from "./loop.js";
 import { instructions, buildMessages } from "./prompt.js";
 import { activeTools } from "./tools/index.js";
 import { needsAsk } from "./tools/connectors.js";
-import { startChildSpan } from "../trace-node.js";
+import { startChildSpan, activeSpan } from "../trace-node.js";
 import { capContent } from "../trace-core.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus } from "../../public/js/agent/intent.js";
@@ -196,6 +196,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   const userMsg = { id: rid("m"), role: checkin ? "checkin" : "user", text: checkin ? "" : text, t: now().getTime() };
   const msg = { id: rid("m"), role: "assistant", text: "", acts: [], live: true, status: "Thinking…", t: userMsg.t + 1 };
   if (!resume) { await store.saveMessage(userId, userMsg); emit("user", userMsg); }
+  // The turn's input on its trace, so a trace can be graded on its own (evals/traces/).
+  activeSpan()?.set({ "agent.input.kind": resume ? "resume" : checkin ? "checkin" : "user", "agent.input.text": capContent(text), "agent.message_id": msg.id });
 
   // Persist the assistant message (throttled while streaming text).
   let lastSave = 0, saveTimer = null;
@@ -400,6 +402,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   for (const a of msg.acts) if (a.approval === "pending" && !a.parked) { a.approval = "expired"; a.label = "No answer: " + (a.card?.summary || "request"); }
   if (!msg.text && !msg.error && msg.acts.length) msg.text = "Done.";
   if (!msg.text && !msg.error && !msg.acts.length) msg.hidden = true; // stopped before anything happened
+  activeSpan()?.set({ "agent.output.text": capContent(msg.text || ""), "agent.output.error": msg.error ? String(msg.error.code || msg.error) : undefined, "agent.output.approvals": msg.acts.filter(a => a.approval).map(a => ({ tool: a.tool, approval: a.approval })) });
   await persist();
   show();
   if (changedKeys.size) emit("changed", { keys: [...changedKeys] });

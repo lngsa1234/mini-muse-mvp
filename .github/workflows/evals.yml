@@ -1,7 +1,8 @@
 name: Evals
 
 # Live model evals (evals/): Muse's real prompt and tools against the real model.
-# Default set is the three-tier suite (evals/suite/); the judged replies are
+# Default set is golden + smoke + judged (evals/suite/); the trajectory tier
+# (real traces, LLM judge) runs daily in trace-evals.yml; the judged replies are
 # uploaded as an artifact: download it and run npm run evals:judge -- <file>.
 # They cost a little per run and the model's answers vary, so they don't run on
 # every PR: only on PRs that change what Muse is told or can do, and by hand.
@@ -20,10 +21,10 @@ on:
   workflow_dispatch:
     inputs:
       set:
-        description: "Which cases: suite, golden, trajectory, judged, product, general or all"
+        description: "Which cases: suite, golden, smoke, judged, product, general or all"
         default: suite
       trials:
-        description: "Runs per trajectory case (passes at 2/3)"
+        description: "Runs per smoke case (passes at 2/3)"
         default: "1"
 
 permissions:

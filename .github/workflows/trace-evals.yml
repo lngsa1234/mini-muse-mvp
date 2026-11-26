@@ -1,0 +1,58 @@
+name: Trace evals
+
+# The trajectory tier: yesterday's real agent turns, graded from their stored
+# traces by an LLM judge (evals/grade-traces.mjs). Daily, because traces are
+# purged after OBS_RETENTION_DAYS (7 by default). Report-only: it never blocks
+# a PR. Download the trace-grades artifact and run
+#   npm run evals:judge -- <file>
+# to spot-check the judge.
+# Needs the DATABASE_URL and OPENAI_API_KEY repository secrets.
+on:
+  schedule:
+    - cron: "17 11 * * *"   # 06:17 Detroit (EST)
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Grade turns from the last N days"
+        default: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        id: keys
+        env:
+          DB: ${{ secrets.DATABASE_URL }}
+          KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -n "$DB" ] && [ -n "$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "DATABASE_URL or OPENAI_API_KEY secret missing: trace evals skipped." >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.present == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.keys.outputs.present == 'true'
+      - name: Grade traces
+        if: steps.keys.outputs.present == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_JUDGE_MODEL: ${{ vars.OPENAI_JUDGE_MODEL }}
+          DAYS: ${{ github.event.inputs.days || '1' }}
+        run: |
+          SINCE=$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
+          { echo '```'; npm run --silent evals:traces -- --since "$SINCE" --limit 200 2>&1; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.keys.outputs.present == 'true'
+        with:
+          name: trace-grades
+          path: evals/out/trace-grades-*.json
+          if-no-files-found: ignore

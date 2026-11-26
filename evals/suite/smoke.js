@@ -1,13 +1,9 @@
-// Tier 2 — trajectory cases (~80% of the suite).
-// Real user prompts, graded on whether Muse used the right skills and tools in
-// the right order (see gradeTrajectory in grade.mjs), not on its exact words.
-//
-// source: "chat:<message id>" for a prompt harvested from real chat history
-// (npm run evals:harvest), or "seed" for a starter case written to look like
-// one. Replace seeds with real prompts as you harvest them.
-// Unmocked tools get the defaults in mocks.js; add `mocks` when the path
-// depends on what a tool returns.
-export const TRAJECTORY_CASES = [
+// Pre-merge smoke checks. NOT the trajectory tier: that is real traces graded
+// by an LLM judge (npm run evals:traces). These run on PRs, before the changed
+// code has produced any traces, with mocked tools and rule-based path checks
+// (gradeTrajectory in grade.mjs). Keep them few: one per path you'd hate to
+// break. source: "seed" (written by hand) or "chat:<id>" (from evals:harvest).
+export const SMOKE_CASES = [
   {
     id: "traj-recruiter-replies-checks-gmail",
     source: "seed",
