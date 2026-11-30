@@ -16,7 +16,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   makeCollector, startSpan, parseTraceparent, traceSummaryFromSpan,
-  setActiveSpanHook, SPAN_KIND, STATUS
+  setActiveSpanHook, setCaptureHook, SPAN_KIND, STATUS
 } from "./trace-core.js";
 import { obsConfig } from "./trace.js";
 import { writeBatch, upsertTrace } from "./trace-store.js";
@@ -51,6 +51,8 @@ export function startChildSpan(name, opts = {}) {
 // Register startChildSpan as trace-core's ambient hook so runtime-neutral
 // modules (server/web.js) can open child spans without importing this file.
 setActiveSpanHook(startChildSpan);
+// Content capture follows the trace's OBS_CAPTURE_CONTENT (on outside a trace).
+setCaptureHook(() => als.getStore()?.captureContent ?? true);
 
 function headerValue(req, key) {
   const h = req && req.headers;
@@ -83,7 +85,7 @@ export function withTrace(name, fn, { env = process.env, userId = null } = {}) {
 
     let result;
     try {
-      result = await als.run({ collector, span }, () => fn(req));
+      result = await als.run({ collector, span, captureContent: cfg.captureContent }, () => fn(req));
       const ok = !result || typeof result.status !== "number" || result.status < 500;
       span.set({ "http.response.status_code": result && result.status });
       span.end(ok ? STATUS.OK : STATUS.ERROR, ok ? undefined : jsonError(result));

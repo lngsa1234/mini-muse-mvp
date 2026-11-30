@@ -88,3 +88,29 @@ test("judgeTrajectory asks the model for JSON on the Default tier", async () => 
   assert.equal(g.verdict, "fail");
   assert.equal(g.issues[0].problem, "used web search for the user's email");
 });
+
+test("with OBS_CAPTURE_CONTENT=false a turn's trace keeps only sizes, not the prompt, tool data or reply", async () => {
+  const { withTrace, activeContext } = await import("../server/trace-node.js");
+  const s = setup({ script: [{ tools: [call("remember", { fact: "likes tea" })] }, { text: "Noted: you like tea." }] });
+  let spans = [];
+  const handler = withTrace("agent.turn", async () => {
+    await s.turn({ text: "remember I like tea" });
+    const ctx = activeContext();
+    spans = [...ctx.collector.spans, ctx.span.span];
+    return { status: 200 };
+  }, { env: { OBS_ENABLED: "true", OBS_CAPTURE_CONTENT: "false" } });
+  await handler({ method: "POST", headers: {} });
+  const root = spans.find(x => x.name === "agent.turn");
+  assert.deepEqual(root.attributes["agent.input.text"], { redacted: true, length: "remember I like tea".length });
+  assert.deepEqual(root.attributes["agent.output.text"], { redacted: true, length: "Noted: you like tea.".length });
+  const tool = spans.find(x => x.name === "tool.remember");
+  assert.equal(tool.attributes["tool.input"].redacted, true);
+  assert.equal(tool.attributes["tool.output"].redacted, true);
+  for (const x of spans.filter(x => x.name === "gen_ai.chat")) {
+    const c = x.attributes["gen_ai.response.content"];
+    if (c != null) assert.equal(c.redacted, true);
+  }
+  // Outside a trace, capture stays on.
+  const { capContent } = await import("../server/trace-core.js");
+  assert.equal(capContent("hello"), "hello");
+});

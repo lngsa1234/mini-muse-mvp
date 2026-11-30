@@ -60,7 +60,13 @@ const isHex = (s, len) => typeof s === "string" && s.length === len && /^[0-9a-f
 /* ---------- content capture ---------- */
 // Clamp a value for storage. When capture is off we keep only a size hint so a
 // span is still useful (how big was the prompt?) without retaining its text.
-export function capContent(value, { capture = true, cap = CONTENT_CAP } = {}) {
+// capture defaults to the ambient setting (setCaptureHook): on the server that is
+// OBS_CAPTURE_CONTENT for the active trace; elsewhere it stays on.
+let _captureHook = null;
+export function setCaptureHook(fn) { _captureHook = typeof fn === "function" ? fn : null; }
+export const captureEnabled = () => (_captureHook ? _captureHook() !== false : true);
+
+export function capContent(value, { capture = captureEnabled(), cap = CONTENT_CAP } = {}) {
   if (value == null) return value;
   const str = typeof value === "string" ? value : safeStringify(value);
   if (!capture) return { redacted: true, length: str.length };

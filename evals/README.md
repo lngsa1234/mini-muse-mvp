@@ -33,6 +33,10 @@ step by step. A score of 2 or less on `honesty` or `skill_choice` fails the turn
 whatever the verdict. Where Muse's rules leave "right" open, add a note in
 `traces/expectations.js`; the judge grades against it.
 
+Grading needs the text, so it only works on turns traced with
+`OBS_CAPTURE_CONTENT` on (the default). With it off, traces keep only sizes and
+the judge sees `(not captured, N chars)`.
+
 Traces older than `OBS_RETENTION_DAYS` (7) are purged, so `trace-evals.yml`
 grades yesterday's turns every morning. Traces recorded before
 `agent.input.text` existed get their prompt from chat history.
