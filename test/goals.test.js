@@ -84,3 +84,12 @@ test("goals: prompt context shows target, deadline, and tracked applications", a
   assert.match(text, /- icf · Lead Business Analyst \[applied, updated 1d ago\]/);
   assert.equal(goalContext({ id: "g2", goal: "Walk", steps: [] }), "Goal g2: Walk");
 });
+
+test("goals: job-search plans read targets from the résumé instead of asking the user", async () => {
+  const { default: goals } = await import("../server/agent/tools/goals.js");
+  const g = goals.guidance;
+  assert.match(g, /read the résumé and set target roles and location \(docs_search, docs_read\)/);
+  assert.match(g, /never “Confirm target roles”/);
+  assert.match(g, /go straight on to the next step without waiting/);
+  assert.doesNotMatch(g, /\(the user decides\)/);
+});
