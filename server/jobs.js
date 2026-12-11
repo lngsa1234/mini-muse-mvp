@@ -60,35 +60,74 @@ export function workdayTitle(url) {
 
 const timeRange = days => { const d = Number(days) || 0; return !d ? undefined : d <= 1 ? "day" : d <= 7 ? "week" : d <= 31 ? "month" : "year"; };
 
+// Recruiters and job aggregators that post on employer hiring sites (their Lever or
+// Workable account looks like an employer's). Their postings are dropped in discovery
+// mode. Edit this pattern to add more.
+export const RECRUITERS = /recruit|staffing|headhunt|talentmanagement|jobgether|ziphire|whitecollars|crossover|toptal|turing/i;
+// A posting tied to a place outside the US (judged from its title and URL), and
+// signs it is open to US candidates (title, URL or snippet).
+const NON_US = /\b(?:UK|United Kingdom|London|England|Scotland|Ireland|Dublin|Canada|Toronto|Vancouver|Montreal|Germany|Berlin|Munich|France|Paris|Netherlands|Amsterdam|Spain|Madrid|Barcelona|Portugal|Lisbon|Poland|Warsaw|India|Bangalore|Bengaluru|Hyderabad|Singapore|Australia|Sydney|Melbourne|Brazil|Mexico|Philippines|Israel|Tel Aviv|EMEA|APAC|LATAM|Europe|EU)\b/i;
+const US = /\b(?:US|USA|U\.S\.?|United States|US-based|North America)\b/i;
+export function outsideUS({ title = "", url = "", snippet = "" }) {
+  const named = `${title} ${decodeURIComponent(url).replace(/[-_/]+/g, " ")}`;
+  return NON_US.test(named) && !US.test(`${named} ${snippet}`);
+}
+
+// "product manager, product lead" x "Detroit, MI or remote" -> up to MAX_QUERIES searches.
+const MAX_QUERIES = 4;
+export function discoverQueries(keywords, location) {
+  const titles = String(keywords || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 3);
+  const places = String(location || "").split(/\s+or\s+|[;|]/i).map(t => t.trim()).filter(Boolean).slice(0, 2);
+  const out = [];
+  for (const t of titles) for (const p of places.length ? places : [""]) out.push(`${t} job ${p}`.trim());
+  return out.slice(0, MAX_QUERIES);
+}
+
 // Discovery mode: search the fixed hiring sites by title keywords and location.
+// Postings from the last 30 days unless days says otherwise; recruiters dropped;
+// with region "US" (the default), postings tied to another country are dropped.
 export async function handleDiscover(body, env, fetchImpl = fetch) {
   const keywords = String(body?.keywords || "").trim();
   if (!keywords) return err(400, "bad_request", "keywords are required when no boards are given, e.g. \"business analyst\"");
   if (!env.TAVILY_API_KEY) return err(503, "no_api_key", "TAVILY_API_KEY is not set on the server.");
   const location = String(body?.location || "").trim();
-  const query = `${keywords.split(",")[0].trim()} job ${location}`.trim();
-  const payload = { query, max_results: 20, search_depth: "advanced", include_domains: JOB_SITES };
-  const range = timeRange(body?.days); if (range) payload.time_range = range;
+  const queries = discoverQueries(keywords, location);
+  const range = timeRange(Number(body?.days) || 30);
+  const region = String(body?.region || "US").toUpperCase();
+  const usOnly = region === "US" && !NON_US.test(location);
 
   const span = traceChild("jobs.discover", { kind: SPAN_KIND.HTTP });
-  span?.set({ "http.url": TAVILY_SEARCH_URL, "jobs.query": query });
-  let res;
-  try {
-    res = await fetchImpl(TAVILY_SEARCH_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.TAVILY_API_KEY}` }, body: JSON.stringify(payload) });
-  } catch { span?.fail(new Error("upstream unreachable")); return err(502, "upstream_unreachable", "Could not reach the search provider."); }
-  if (!res.ok) { span?.set({ "http.response.status_code": res.status }).end(STATUS.ERROR, `search failed (${res.status})`); return err(res.status, "search_failed", `Search failed (${res.status}).`); }
-  const data = await res.json();
-  const seen = new Set(), jobs = [];
-  for (const r of Array.isArray(data.results) ? data.results : []) {
+  span?.set({ "http.url": TAVILY_SEARCH_URL, "jobs.query": queries.join(" | ") });
+  const one = async query => {
+    const res = await fetchImpl(TAVILY_SEARCH_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.TAVILY_API_KEY}` },
+      body: JSON.stringify({ query, max_results: 20, search_depth: "advanced", include_domains: JOB_SITES, time_range: range }) });
+    if (!res.ok) throw Object.assign(new Error(`search failed (${res.status})`), { status: res.status });
+    const data = await res.json();
+    return Array.isArray(data.results) ? data.results : [];
+  };
+  const settled = await Promise.allSettled(queries.map(one));
+  const ok = settled.filter(r => r.status === "fulfilled");
+  if (!ok.length) {
+    const e = settled[0].reason || new Error("search failed");
+    span?.fail(e);
+    return e.status ? err(e.status, "search_failed", `Search failed (${e.status}).`) : err(502, "upstream_unreachable", "Could not reach the search provider.");
+  }
+  const results = ok.flatMap(r => r.value);
+  const seen = new Set(), jobs = [], skipped = { recruiters: 0, outside_us: 0 };
+  for (const r of results) {
     const url = String(r.url || "").split("#")[0], info = postingInfo(url);
     if (!info || seen.has(url)) continue;
     seen.add(url);
     const listed = String(r.title || "").replace(/^Job Application for\s+/i, "").trim();
     const title = (info.source === "workday" && workdayTitle(url)) || listed;
-    jobs.push({ source: info.source, company: info.company, title, location: "", remote: /remote/i.test(`${r.title} ${r.content}`), url, posted: null, snippet: String(r.content || "").replace(/\s+/g, " ").trim().slice(0, SNIPPET) });
+    const snippet = String(r.content || "").replace(/\s+/g, " ").trim().slice(0, SNIPPET);
+    if (RECRUITERS.test(info.company)) { skipped.recruiters++; continue; }
+    if (usOnly && outsideUS({ title, url, snippet })) { skipped.outside_us++; continue; }
+    jobs.push({ source: info.source, company: info.company, title, location: "", remote: /remote/i.test(`${r.title} ${r.content}`), url, posted: null, snippet });
   }
-  span?.set({ "jobs.results": (data.results || []).length, "jobs.postings": jobs.length }).end(STATUS.OK);
-  return { status: 200, json: { mode: "discover", sites: JOB_SITES, searched: (data.results || []).length, total: jobs.length, jobs, errors: [] } };
+  const errors = settled.filter(r => r.status === "rejected").map(r => String(r.reason?.message || r.reason));
+  span?.set({ "jobs.results": results.length, "jobs.postings": jobs.length }).end(STATUS.OK);
+  return { status: 200, json: { mode: "discover", sites: JOB_SITES, queries, searched: results.length, total: jobs.length, jobs: jobs.slice(0, MAX_RESULTS), skipped, errors } };
 }
 
 export const SOURCES = ["greenhouse", "lever", "ashby"];

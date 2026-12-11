@@ -92,9 +92,9 @@ test("discover: only single postings on the fixed hiring sites count", () => {
 });
 
 test("discover: searches the fixed sites with keywords and keeps postings only", async () => {
-  let sent;
+  let sent; const queries = [];
   const fake = async (url, init) => {
-    sent = JSON.parse(init.body);
+    sent = JSON.parse(init.body); queries.push(sent.query);
     return { ok: true, status: 200, json: async () => ({ results: [
       { title: "Job Application for Business Analyst at Acme", url: "https://boards.greenhouse.io/acme/jobs/1#app", content: "Remote friendly business analyst role." },
       { title: "Acme careers", url: "https://boards.greenhouse.io/acme", content: "All jobs" },
@@ -105,7 +105,7 @@ test("discover: searches the fixed sites with keywords and keeps postings only",
   const out = await handleSearch({ keywords: "business analyst, data analyst", location: "Detroit, MI", days: 14 }, { TAVILY_API_KEY: "k" }, fake);
   assert.equal(out.status, 200);
   assert.equal(out.json.mode, "discover");
-  assert.equal(sent.query, "business analyst job Detroit, MI");
+  assert.deepEqual(queries, ["business analyst job Detroit, MI", "data analyst job Detroit, MI"]);
   assert.deepEqual(sent.include_domains, JOB_SITES);
   assert.equal(sent.time_range, "month");
   assert.deepEqual(out.json.jobs.map(j => [j.source, j.company, j.title]), [["greenhouse", "acme", "Business Analyst at Acme"], ["workday", "ford", "Business Analyst"]]);
@@ -126,4 +126,33 @@ test("discover: Workday titles come from the posting URL, not the search result"
   ] }) });
   const out = await handleSearch({ keywords: "business analyst" }, { TAVILY_API_KEY: "k" }, fake);
   assert.equal(out.json.jobs[0].title, "IT Project Manager Remote");
+});
+
+test("discover: every title x place pair is searched, at most 4, from the last 30 days by default", async () => {
+  const { discoverQueries } = await import("../server/jobs.js");
+  assert.deepEqual(discoverQueries("senior product manager, product lead", "Detroit, MI or remote"),
+    ["senior product manager job Detroit, MI", "senior product manager job remote", "product lead job Detroit, MI", "product lead job remote"]);
+  assert.deepEqual(discoverQueries("pm", ""), ["pm job"]);
+  const sent = [];
+  const fake = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ results: [] }) }; };
+  await handleSearch({ keywords: "pm" }, { TAVILY_API_KEY: "k" }, fake);
+  assert.equal(sent[0].time_range, "month");
+});
+
+test("discover: recruiters and postings tied to another country are dropped", async () => {
+  const lever = "0f7e1f3a-1b2c-4d5e-8f90-a1b2c3d4e5f6";
+  const fake = async () => ({ ok: true, status: 200, json: async () => ({ results: [
+    { title: "Remote Product Manager Opportunity", url: `https://jobs.lever.co/jobgether/${lever}`, content: "Remote" },
+    { title: "Product Manager (Remote)", url: "https://apply.workable.com/ziphire-dot-h-r/j/5E434C9608", content: "Remote" },
+    { title: "Senior Product Manager, App o11y | UK | Remote", url: "https://job-boards.greenhouse.io/grafanalabs/jobs/6253296004", content: "Remote in the UK" },
+    { title: "Product Manager (Remote from US)", url: `https://jobs.lever.co/acme/${lever}`, content: "Remote, US" },
+    { title: "Senior Product Manager", url: "https://zillow.wd5.myworkdayjobs.com/Zillow_Group_External/job/Remote-USA/Senior-Product-Manager_P1", content: "" }
+  ] }) });
+  const out = await handleSearch({ keywords: "product manager", location: "remote" }, { TAVILY_API_KEY: "k" }, fake);
+  assert.deepEqual(out.json.jobs.map(j => j.company), ["acme", "zillow"]);
+  assert.deepEqual(out.json.skipped, { recruiters: 2, outside_us: 1 });
+  const any = await handleSearch({ keywords: "product manager", location: "remote", region: "any" }, { TAVILY_API_KEY: "k" }, fake);
+  assert.ok(any.json.jobs.some(j => j.company === "grafanalabs"));
+  const london = await handleSearch({ keywords: "product manager", location: "London" }, { TAVILY_API_KEY: "k" }, fake);
+  assert.ok(london.json.jobs.some(j => j.company === "grafanalabs"));
 });

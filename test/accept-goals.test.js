@@ -111,3 +111,25 @@ test("goals AC12: the goals API refuses a goal with fewer than 3 or more than 6 
   }
   assert.equal((await goalsApi.handleCreate("u1", { goal: "Get fit", steps: steps(4) })).status, 201);
 });
+
+test("goals: the target step needs the résumé opened with docs_read, not just found", async () => {
+  const docs = [{ id: "d_cv", title: "Ling résumé", text: "Senior Product Manager, Ford. Detroit, MI. Résumé experience skills.", t: 1 }];
+  const goal = () => ({ id: "g1", goal: "Land 1 interview", steps: ["Read your résumé and set target roles and location", "Find openings", "Apply"].map(text => ({ text, status: "todo" })), applications: [] });
+  const found = setup({ repoSeed: { goals: [goal()], docs }, script: [{ tools: [call("docs_search", { query: "résumé" })] }, { tools: [call("update_step", { goal_id: "g1", step: 1, status: "done", evidence: "docs_search" })] }, { text: "ok" }] });
+  await found.turn({ text: "work on my goal" });
+  assert.match(toolReply(found.llm, 2), /open the résumé with docs_read/);
+  assert.equal(found.repo.data.goals[0].steps[0].status, "todo");
+  const read = setup({ repoSeed: { goals: [goal()], docs }, script: [{ tools: [call("docs_search", { query: "résumé" })] }, { tools: [call("docs_read", { doc_id: "d_cv" })] }, { tools: [call("update_step", { goal_id: "g1", step: 1, status: "done", evidence: "docs_read" })] }, { text: "ok" }] });
+  await read.turn({ text: "work on my goal" });
+  assert.equal(read.repo.data.goals[0].steps[0].status, "done");
+});
+
+test("goals: a new job is saved only after score_fit, unless the user asked to save it", async () => {
+  const unscored = setup({ repoSeed: { goals: [jobGoal()] }, script: [{ tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "PM", status: "saved" })] }, { text: "ok" }] });
+  await unscored.turn({ text: "find me jobs" });
+  assert.match(toolReply(unscored.llm), /^Error: Cannot save Acme · PM: score it with score_fit first/);
+  assert.equal(unscored.repo.data.goals[0].applications.length, 0);
+  const asked = setup({ repoSeed: { goals: [jobGoal()] }, script: [{ tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "PM", status: "saved" })] }, { text: "ok" }] });
+  await asked.turn({ text: "please save the Acme PM job" });
+  assert.equal(asked.repo.data.goals[0].applications[0].status, "saved");
+});
