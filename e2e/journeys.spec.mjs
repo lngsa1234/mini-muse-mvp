@@ -15,7 +15,7 @@ const jobs = [
   { company: "Globex", title: "Product Manager, Payments", location: "Detroit, MI", url: "https://jobs.lever.co/globex/2", snippet: "Payments roadmap." }
 ];
 const fit = { scores: { role: 5, seniority: 4, skills: 4, domain: 5, logistics: 4 }, reasons: { role: "PM", seniority: "Senior", skills: "Most", domain: "Auto", logistics: "Detroit" }, keywords: ["roadmap", "SQL", "A/B testing", "telematics", "Kubernetes"], dealbreakers: [], summary: "Strong fit." };
-const goalWith = (apps = []) => ({ id: "g1", goal: "Land 3 interviews in 30 days", steps: ["Confirm target roles", "Find openings", "Tailor résumé", "Apply"].map(text => ({ text, status: "todo" })), target: { metric: "interviews", count: 3 }, deadline: "2099-01-01", applications: apps, t: 1 });
+const goalWith = (apps = []) => ({ id: "g1", goal: "Land 3 interviews in 30 days", steps: ["Read your résumé and set target roles", "Find openings", "Tailor résumé", "Apply"].map(text => ({ text, status: "todo" })), target: { metric: "interviews", count: 3 }, deadline: "2099-01-01", applications: apps, t: 1 });
 const acme = status => ({ company: "Acme", role: "Senior Product Manager", status, url: jobs[0].url, t: 1 });
 const contactsOn = { connectors: { mail: { on: false, writes: "ask" }, calendar: { on: false, writes: "ask" }, contacts: { on: true, writes: "ask" } }, contacts: [{ id: "c1", name: "Priya Shah", email: "priya@example.com", note: "" }], seeded: { contacts: true } };
 
@@ -61,7 +61,7 @@ test.describe("J1 Land interviews within a deadline", () => {
     await open(page, {
       docs: [resume], jobs, fit, google: true,
       script: [
-        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: ["Confirm target roles", "Find openings", "Tailor résumé", "Apply"], target_metric: "interviews", target_count: 3, days: 30 })] },
+        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: ["Read your résumé and set target roles", "Find openings", "Tailor résumé", "Apply"], target_metric: "interviews", target_count: 3, days: 30 })] },
         { tools: [call("jobs_search", { keywords: "product manager", location: "Detroit" })] },
         { tools: [call("score_fit", { company: "Acme", role: "Senior Product Manager", posting_text: posting })] },
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "saved", url: jobs[0].url })] },
@@ -127,7 +127,7 @@ test.describe("J1 Land interviews within a deadline", () => {
     await open(page, {
       jobs, fit,
       script: [
-        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: ["Confirm target roles", "Find and score openings", "Apply"], target_metric: "interviews", target_count: 3, days: 30 })] },
+        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: ["Read your résumé and set target roles", "Find and score openings", "Apply"], target_metric: "interviews", target_count: 3, days: 30 })] },
         { tools: [call("score_fit", { company: "Acme", role: "Senior Product Manager", posting_text: posting })] },
         { tools: [call("update_step", { goal_id: "g1", step: 2, status: "done", evidence: "score_fit" })] },
         { text: "Please add your résumé on the Library page first." }

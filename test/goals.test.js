@@ -93,3 +93,11 @@ test("goals: job-search plans read targets from the résumé instead of asking t
   assert.match(g, /go straight on to the next step without waiting/);
   assert.doesNotMatch(g, /\(the user decides\)/);
 });
+
+test("goals: a step asking the user to confirm their target is refused", async () => {
+  const { ASKS_FOR_TARGET, targetStepError } = await import("../server/agent/tools/goals.js");
+  for (const t of ["Confirm target roles and location", "Decide on target roles", "Choose the job titles to target"]) assert.match(t, ASKS_FOR_TARGET);
+  for (const t of ["Read your résumé and set target roles and location", "Find openings on employers' hiring sites", "Score the best matches and save them", "Confirm the meeting time"]) assert.doesNotMatch(t, ASKS_FOR_TARGET);
+  assert.match(targetStepError(["Confirm target roles and location", "Apply"]), /Read your résumé/);
+  assert.equal(targetStepError(["Read your résumé and set target roles and location", "Apply"]), "");
+});
