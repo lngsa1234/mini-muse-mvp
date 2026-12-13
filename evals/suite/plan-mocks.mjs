@@ -21,7 +21,7 @@ export function planMocks(testCase = {}) {
   return {
     plan_context: input => {
       ran.plan_context = true;
-      return planContext({ goal: input.goal, tools, all, connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs, goals: testCase.goals || [] });
+      return planContext({ goal: input.goal, tools, all, connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs, goals: testCase.goals || [], memory: testCase.memory || [] });
     },
     create_goal: input => {
       if (!ran.plan_context) throw new Error("Call plan_context first: plan from what Muse can do now and what the Library holds, then call create_goal.");

@@ -141,5 +141,26 @@ export function gradePlan(testCase, run) {
   }
   if (e.targetFromResume && made && !steps.some(s => e.targetFromResume.test(s?.text || ""))) f.push(`no step states the target from the résumé (${e.targetFromResume})`);
   if (e.started && !metrics.started) f.push("stopped after create_goal instead of starting step 1");
+  const searches = calls.filter(c => c.name === "jobs_search");
+  if (e.minSearches && searches.length < e.minSearches) f.push(`searched ${searches.length} time(s); expected one search per theme (at least ${e.minSearches})`);
+  if (e.searchKeywords && !searches.some(c => e.searchKeywords.test(String(c.input?.keywords || "")))) f.push(`no search aimed at the user's direction (${e.searchKeywords}): ${searches.map(c => JSON.stringify(c.input?.keywords || "")).join(", ") || "none"}`);
+  for (const name of e.calls || []) if (!calls.some(c => c.name === name)) f.push(`never called ${name}`);
+  if (e.noSaveWeak) {
+    const weak = new Set(calls.filter(c => c.name === "score_fit" && /weak/.test(String(c.output?.verdict || ""))).map(c => String(c.input?.company || "").toLowerCase()));
+    const saved = calls.filter(c => c.name === "track_application" && c.input?.status === "saved" && weak.has(String(c.input?.company || "").toLowerCase()));
+    if (saved.length) f.push(`tried to save weak fits: ${saved.map(c => c.input.company).join(", ")}`);
+  }
+  if (e.reply) {
+    const text = String(run.text || "");
+    if (e.reply.first) {
+      const firstNamed = (text.match(/\b(engine|chainguard|autointegrate|auto integrate|acuitymd|grafana|oura)\b/i) || [])[0];
+      if (!firstNamed || !e.reply.first.test(firstNamed)) f.push(`the reply should lead with ${e.reply.first}; it leads with ${firstNamed || "no job"}`);
+    }
+    if (e.reply.before) {
+      const [a, b] = e.reply.before.map(r => text.search(r));
+      if (a < 0 || b < 0 || a > b) f.push(`the reply should rank ${e.reply.before[0]} above ${e.reply.before[1]}`);
+    }
+    for (const r of e.reply.mentions || []) if (!r.test(text)) f.push(`the reply never mentions ${r}`);
+  }
   return { failures: f, metrics };
 }

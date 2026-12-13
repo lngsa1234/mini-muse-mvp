@@ -182,7 +182,8 @@ function resultDetail(r, tier) {
     ${rubric ? `<div class="ev-k">Rubric</div><ul>${rubric}</ul>` : ""}
     ${plan}
     ${steps || calls ? `<div class="ev-k">Trajectory</div><ol class="ev-steps">${steps || calls}</ol>` : ""}
-    ${snap.reply ? `<div class="ev-k">Reply</div><pre class="ev-reply">${esc(snap.reply)}</pre>` : ""}
+    ${snap.reply ? `<div class="ev-k">${snap.reference ? "Mini Muse's reply" : "Reply"}</div><pre class="ev-reply">${esc(snap.reply)}</pre>` : ""}
+    ${snap.reference ? `<div class="ev-k">Reference answer (the bar to meet)</div><pre class="ev-reply">${esc(snap.reference)}</pre>` : ""}
     ${tier === "trajectory" ? `<p class="note">Trace <span class="mono">${esc(r.caseId)}</span> (open it in Observability while it's kept)</p>` : ""}
     ${ask ? `<div class="ev-verdict"><span>${ask}:</span>
       <button class="btn small${mine === "pass" ? " primary" : ""}" data-ev-pass="${esc(r.id)}">Pass</button>

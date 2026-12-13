@@ -17,7 +17,7 @@ export const EVAL_NOW = new Date("2026-11-23T15:00:00Z");
 
 export function museContext(testCase = {}) {
   return {
-    data: { memory: [], connectors: {}, prefs: {} },
+    data: { memory: (testCase.memory || []).map(f => (typeof f === "string" ? { fact: f } : f)), connectors: {}, prefs: {} },
     googleConnected: testCase.context?.google !== false,
     tz: "UTC",
     now: () => EVAL_NOW

@@ -7,6 +7,7 @@
 //   muse_share       share of steps Muse's tools do itself
 //   started          Muse started on the plan in the same turn
 // plus each case's own expectations. Runs with `npm run evals -- --plan`.
+import { jobMarketMocks } from "./job-market.mjs";
 
 // A résumé that never says "résumé" — most real ones don't.
 const RESUME = {
@@ -36,7 +37,30 @@ Product strategy, roadmaps, telematics, edge AI, SQL`
 
 const NOTES = { id: "doc-notes", title: "Learning circle notes", text: "Week 3: agents, tool use, evals. Bring questions about tracing." };
 
+// What the author has told Muse (memory): where her search is heading.
+const ABOUT = ["Building AI agents (Mini Muse) and leading an agent engineering learning circle", "Interested in applied AI, agent platforms, evals and MCP"];
+
 export const PLAN_CASES = [
+  {
+    // The bar from evals/suite/reference.js: search by theme (direction + domain),
+    // rank, and end with a ranked, actionable shortlist with the deadline first.
+    id: "plan-job-ranked-shortlist",
+    user: "please create a goal: Land at least one interview within 30 days",
+    docs: [RESUME, NOTES],
+    memory: ABOUT,
+    mocks: jobMarketMocks,
+    expect: {
+      readsResume: true,
+      target: { target_metric: "interviews", target_count: 1, days: 30 },
+      stepTools: ["jobs_search", "rank_jobs"],
+      minSearches: 2,
+      searchKeywords: /\b(ai|agent|agentic|platform|ml)\b/i,
+      calls: ["rank_jobs"],
+      noSaveWeak: true,
+      reply: { first: /engine/i, before: [/engine/i, /chainguard/i], mentions: [/nov(?:ember)?\.?\s*30|11\/30|2026-11-30|7 days|a week/i, /https?:\/\//i] },
+      started: true
+    }
+  },
   {
     id: "plan-job-reads-resume",
     user: "Create a goal: land 3 interviews in the next 30 days",

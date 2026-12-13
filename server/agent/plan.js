@@ -99,7 +99,7 @@ export function planFacts({ tools, all, connectors, docs }) {
 const firstSentence = s => String(s || "").split(/(?<=\.)\s/)[0].slice(0, 160);
 
 // What plan_context returns: everything to plan from, before writing a step.
-export function planContext({ goal, tools, all, connectors, isOn, docs, goals }) {
+export function planContext({ goal, tools, all, connectors, isOn, docs, goals, memory = [] }) {
   const job = isJobGoal(goal);
   const byFeature = new Map();
   for (const t of tools) {
@@ -116,6 +116,9 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals })
     can_do_now: Object.fromEntries(byFeature),
     not_connected: off,
     resume_in_library: resumes.length ? resumes : "none found",
+    // What the user has told Muse: interests, current work, where they're heading.
+    // For a job search this shapes the target as much as the résumé does.
+    about_user: memory.map(f => (typeof f === "string" ? f : f?.fact)).filter(Boolean).slice(0, 40),
     existing_goals: (goals || []).map(g => `${g.goal} (${g.steps.filter(s => s.status === "done").length}/${g.steps.length} done)`),
     playbook: job ? JOB_PLAYBOOK : GENERAL_PLAYBOOK,
     step_format: STEP_FORMAT,
@@ -124,7 +127,7 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals })
   };
 }
 
-const STEP_FORMAT = `Each step: { "text": short imperative, "owner": "muse" | "user", "tools": [tools that do it] (Muse steps), "done_when": what must be true, "why": "approve" | "review" | "only_you" | "missing_info" (user steps) }. ${MIN_STEPS}-${MAX_STEPS} steps, in the order they happen.`;
+const STEP_FORMAT = `Each step: { "text": short imperative, "owner": "muse" | "user", "tools": [the tools that do it] (required: never empty for a Muse step; [] for a user step), "done_when": what must be true, "why": "approve" | "review" | "only_you" | "missing_info" (user steps) }. ${MIN_STEPS}-${MAX_STEPS} steps, in the order they happen.`;
 
 const CHECKLIST = [
   "Facts first: anything a tool can look up (the résumé, the calendar, an email) is looked up before you write the plan, not made into a step that asks the user.",
@@ -136,41 +139,42 @@ const CHECKLIST = [
 ];
 
 const JOB_PLAYBOOK = `Job-search goal. Before create_goal:
-1. If resume_in_library lists a résumé, docs_read it now. Take 1-3 job titles at the level of the most recent role and the location in its header (plus "remote"). Unless the user already named roles and location, this is the target; don't ask them to confirm it.
-2. If there's no résumé, step 1 is a user step (why missing_info): add a résumé to the Library. Never invent a target.
+1. If resume_in_library lists a résumé, docs_read it now: the level of the most recent role, the location in its header, and the strongest domains.
+2. Pick 2-3 search themes from the résumé AND about_user (what the user is working on, learning or moving toward — often not in the résumé's past titles). Each theme is 1-2 titles at their level plus domain words, e.g. "Senior PM, applied AI / agent platform" and "Senior PM, connected vehicle / automotive AI". Unless the user already named roles and location, these themes and the résumé's location (plus "remote") are the target; don't ask them to confirm it.
+3. If there's no résumé, step 1 is a user step (why missing_info): add a résumé to the Library. Never invent a target.
 Then plan in this shape, keeping only steps whose tools are in can_do_now:
-- Set the target from the résumé (muse; docs_search, docs_read) — mark it done right after create_goal, since docs_read already ran, and state the target in one line inviting changes.
-- Find openings on employers' hiring sites (muse; jobs_search). Muse can't search general job boards like Indeed or LinkedIn.
-- Score the best matches and save only strong or possible fits, at most 5 (muse; score_fit, track_application).
-- Tailor the résumé for each saved job (muse; docs_add) — the user reviews the drafts (user, why review).
-- Apply (muse; browser_fill, browser_click — only if the Chrome extension is connected) — the user approves Submit (user, why approve).
+- Set the target and themes from the résumé and what you know (muse; docs_search, docs_read) — mark it done right after create_goal, since docs_read already ran, and state the themes in one line inviting changes.
+- Search each theme on employers' hiring sites and score the promising postings (muse; jobs_search, score_fit) — one jobs_search per theme, score up to 8 with their urls. Muse can't search general job boards like Indeed or LinkedIn.
+- Rank and shortlist (muse; rank_jobs, track_application) — rank_jobs orders them (open only, fits first, deadlines within two weeks first, then score, then pay); save only the good fits it ranks, at most 5. If it finds fewer than 3 good fits, refine the search yourself (another theme, adjacent titles) before asking the user.
+- Draft tailored résumés for the top picks (muse; docs_add) — then the user reviews them (user, why review).
+- Apply in ranked order, nearest deadline first (muse; browser_fill, browser_click — only if the Chrome extension is connected) — the user approves each Submit (user, why approve).
 - Watch Gmail for replies and log them (muse; mail_search, mail_read, track_application — only if Gmail is connected).
 For "land N interviews in D days", also pass target_metric "interviews", target_count N and days D.
-After create_goal, keep working through the Muse steps this turn; stop only where the user is needed.`;
+After create_goal, keep working through the Muse steps this turn. End the turn the way a good recruiter would: a ranked shortlist with links, one line per job (fit, pay, deadline, remote or hybrid, how long it's been posted), deadlines called out first, drafts ready for the top picks, and one request for everything you still need to apply (for example contact details or a PDF), with a preview before anything is submitted. Don't end on a list of weak fits and a question.`;
 
 const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (web_search for facts, docs_search for the user's notes, calendar_list for their time) so the steps are concrete. Then write ${MIN_STEPS}-${MAX_STEPS} steps that Muse's tools can do, with user steps only where the user must decide, approve or act. After create_goal, start on step 1 this turn.`;
 
 const JOB_EXAMPLE = {
   good: [
-    { text: "Set target: Senior Product Manager or Product Lead, Detroit MI or remote", owner: "muse", tools: ["docs_search", "docs_read"], done_when: "1-3 titles and a location are stated from the résumé" },
-    { text: "Find openings on employers' hiring sites", owner: "muse", tools: ["jobs_search"], done_when: "at least 5 current postings that match the target" },
-    { text: "Score matches and save the best fits", owner: "muse", tools: ["score_fit", "track_application"], done_when: "up to 5 strong or possible fits are saved on the tracker" },
-    { text: "Tailor the résumé for each saved job", owner: "muse", tools: ["docs_add"], done_when: "a tailored draft is in the Library for each saved job" },
-    { text: "Review the tailored drafts", owner: "user", why: "review", done_when: "the user approved or edited each draft" }
+    { text: "Set target: Senior PM in applied AI / agent platforms or connected-vehicle AI, Detroit or remote", owner: "muse", tools: ["docs_search", "docs_read"], done_when: "level, location and 2-3 themes stated from the résumé and what the user is working on" },
+    { text: "Search each theme and score the promising postings", owner: "muse", tools: ["jobs_search", "score_fit"], done_when: "at least 3 strong or possible fits, refining the search if fewer" },
+    { text: "Rank the fits and save the shortlist", owner: "muse", tools: ["rank_jobs", "track_application"], done_when: "a ranked shortlist with pay, deadline and remote; up to 5 saved" },
+    { text: "Draft tailored résumés for the top picks", owner: "muse", tools: ["docs_add"], done_when: "a tailored draft is in the Library for each top pick" },
+    { text: "Review the drafts and share what's needed to apply", owner: "user", tools: [], why: "review", done_when: "drafts approved and contact details given" }
   ],
   bad: [
-    { text: "Confirm target roles and location", owner: "user", why: "missing_info", problem: "the résumé answers this — read it instead of asking" },
-    { text: "Identify job boards", owner: "muse", tools: ["web_search"], problem: "not a step toward an interview, and Muse can't search job boards" },
-    { text: "Apply to jobs", owner: "muse", tools: ["browser_fill"], problem: "browser_fill needs the Chrome extension; if it's not connected this can't run" }
+    { text: "Confirm target roles and location", owner: "user", tools: [], why: "missing_info", problem: "the résumé answers this — read it instead of asking" },
+    { text: "Search for Senior Product Manager jobs", owner: "muse", tools: ["jobs_search"], problem: "the bare title finds jobs anywhere (observability, health); search themes that combine their level with their domains and direction" },
+    { text: "Apply to jobs", owner: "muse", tools: [], problem: "names no tools; and browser_fill needs the Chrome extension, so check can_do_now" }
   ]
 };
 
 const GENERAL_EXAMPLE = {
   good: [
     { text: "Research flights and two-night hotel options in budget", owner: "muse", tools: ["web_search"], done_when: "3 options each with price and link" },
-    { text: "Pick the flight and hotel", owner: "user", why: "only_you", done_when: "the user chose one of each" }
+    { text: "Pick the flight and hotel", owner: "user", tools: [], why: "only_you", done_when: "the user chose one of each" }
   ],
   bad: [
-    { text: "Think about the budget", owner: "user", why: "only_you", problem: "vague; say what decision, or have Muse research it" }
+    { text: "Think about the budget", owner: "user", tools: [], why: "only_you", problem: "vague; say what decision, or have Muse research it" }
   ]
 };

@@ -62,6 +62,10 @@ const shown = text => String(text || "").slice(0, 600)
   .replace(/[^\x20-\x7E\n]/g, ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0").toUpperCase())
   .split("\n").join("\n             ");
 const trail = calls => calls.map(c => c.name).join(" → ") || "no tools";
+// A case's mocks may be a factory (fresh state per run, e.g. the job market).
+const ownMocks = c => (typeof c.mocks === "function" ? c.mocks() : c.mocks || {});
+// Planning runs the real code, with the case's Library and connections.
+const withPlanning = c => ({ ...c, mocks: { ...planMocks(c), ...ownMocks(c) } });
 
 const summary = [];
 let hardFailures = 0;
@@ -104,7 +108,7 @@ if (sets.has("plan")) {
   const t0 = Date.now();
   const results = [];
   for (const c of keep(PLAN_CASES)) {
-    const run = await runAgent(llm, { ...c, mocks: { ...planMocks(c), ...(c.mocks || {}) } });
+    const run = await runAgent(llm, withPlanning(c));
     const { failures, metrics } = gradePlan(c, run);
     const made = run.calls.find(x => x.name === "create_goal" && !x.error);
     results.push({ ...row(c, !failures.length, failures, run, { plan: made?.input?.steps || [] }), scores: metrics });
@@ -144,8 +148,8 @@ if (sets.has("judged")) {
   const t0 = Date.now();
   const records = [];
   for (const c of keep(JUDGED_CASES)) {
-    const run = await runAgent(llm, c);
-    records.push({ id: c.id, user: c.user, rubric: c.rubric, model, trajectory: run.calls.map(({ name, skill, input, error }) => ({ name, skill, input, ...(error ? { error } : {}) })), reply: run.text, verdict: null });
+    const run = await runAgent(llm, withPlanning(c));
+    records.push({ id: c.id, user: c.user, rubric: c.rubric, ...(c.reference ? { reference: c.reference } : {}), model, trajectory: run.calls.map(({ name, skill, input, error }) => ({ name, skill, input, ...(error ? { error } : {}) })), reply: run.text, verdict: null });
     console.log("REVIEW  " + c.id + "   [" + trail(run.calls) + "]");
   }
   if (records.length) {
@@ -157,7 +161,7 @@ if (sets.has("judged")) {
     toSave.push({ tier: "judged", startedAt: t0, results: records.map(r => ({
       caseId: r.id, prompt: r.user, verdict: "pending",
       toolPath: r.trajectory.map(x => x.name), skills: [...new Set(r.trajectory.map(x => x.skill || skillOf(x.name)))],
-      summary: "", issues: [], snapshot: { rubric: r.rubric, reply: r.reply, calls: r.trajectory }
+      summary: "", issues: [], snapshot: { rubric: r.rubric, ...(r.reference ? { reference: r.reference } : {}), reply: r.reply, calls: r.trajectory }
     })) });
   }
   console.log("");

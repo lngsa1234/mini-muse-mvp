@@ -19,7 +19,7 @@ _Written by Maya from the code on 2026-11-22. It describes the feature as built,
 
 **Lets a user set a goal, such as getting an interview within 30 days, that Muse turns into a plan of steps and works through, marking a step done only when it actually did the work.**
 
-The user creates a goal from the Goals page or in chat; every goal has 3 to 6 steps. Muse plans from facts: it calls plan_context first (what its tools can do now, which apps aren't connected, whether the Library holds a résumé, the playbook for this kind of goal), looks up what that tells it to, then writes structured steps that each say who does them (Muse, with which tools, or the user, and why) and what "done" means. Muse marks a step in progress or done only when a tool it ran that turn did the work. For job searches it finds postings on employers' hiring pages, scores the résumé against each one, and tracks applications against a target and deadline. A job counts as applied after an approved Submit click, a confirmation email, or the user saying they applied. Interviews, offers and plan changes need the user's approval.
+The user creates a goal from the Goals page or in chat; every goal has 3 to 6 steps. Muse plans from facts: it calls plan_context first (what its tools can do now, which apps aren't connected, whether the Library holds a résumé, the playbook for this kind of goal), looks up what that tells it to, then writes structured steps that each say who does them (Muse, with which tools, or the user, and why) and what "done" means. Muse marks a step in progress or done only when a tool it ran that turn did the work. For job searches it searches employers' hiring pages once per target theme (drawn from the résumé and what the user has told Muse), scores the résumé against each posting and reads its pay, deadline and work model, ranks the fits (deadlines within two weeks first, closed postings dropped), and tracks applications against a target and deadline. A job counts as applied after an approved Submit click, a confirmation email, or the user saying they applied. Interviews, offers and plan changes need the user's approval.
 
 ## User stories
 
@@ -74,6 +74,8 @@ The user creates a goal from the Goals page or in chat; every goal has 3 to 6 st
 | AC14 | the Library holds a résumé that never says "résumé" | Muse calls plan_context for a job goal | it returns the tools available now (no planning tools), apps not connected, that résumé, existing goals by title only, and the job playbook | web | ✓ | ✓ passes |
 | AC15 | the Library holds a résumé and Gmail isn't connected | Muse plans a user step asking for target roles, a Muse step using mail_search and a step naming create_goal | the tool refuses, listing every problem at once | web | ✓ | ✓ passes |
 | AC16 | a goal step names its tools | Muse marks it done after a different tool ran | the tool refuses, naming the step's tools | web | ✓ | ✓ passes |
+| AC17 | Muse scored several jobs this turn, one closing within two weeks and one closed | Muse calls rank_jobs | fits come first with the closing-soon job on top, closed postings are dropped, each job has a one-line reason, and with fewer than 3 good fits it says to refine the search | web | ✓ | ✓ passes |
+| AC18 | a posting is a weak fit | Muse scores it and then tries to save it | score_fit returns its pay, deadline and work model and says not to save it; track_application refuses | web | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
 
@@ -114,8 +116,8 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 | AC2 | `server/agent/plan.js:52` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
 | AC3 | `server/agent/tools/goals.js:99` | `no tool did any work this turn` |
 | AC4 | `server/agent/tools/goals.js:113` | `set "evidence" to the tool you used this turn for THIS step` |
-| AC5 | `server/agent/tools/jobs.js:26` | `give keywords (the job title) to search the hiring sites, or name company boards` |
-| AC6 | `server/agent/tools/jobs.js:38` | `No résumé in the Library.` |
+| AC5 | `server/agent/tools/jobs.js:27` | `give keywords (the job title) to search the hiring sites, or name company boards` |
+| AC6 | `server/agent/tools/jobs.js:40` | `No résumé in the Library.` |
 | AC7 | `server/agent/tools/goals.js:163` | `there's no proof it was submitted this turn` |
 | AC8 | `server/agent/tools/goals.js:169` | `Count this as ${app.status === "offer" ? "an offer" : "an interview"}?` |
 | AC9 | `server/agent/tools/goals.js:131` | `yes: "Update plan"` |
@@ -126,6 +128,8 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 | AC14 | `server/agent/plan.js:102` | `export function planContext(` |
 | AC15 | `server/agent/plan.js:49` | `export function checkPlan(steps, facts)` |
 | AC16 | `server/agent/tools/goals.js:108` | `its tools (${s.tools.join(", ")}) haven't run this turn` |
+| AC17 | `server/agent/jobrank.js:22` | `export function rankJobs(` |
+| AC18 | `public/js/features/jobs/fit.js:97` | `export function saveAdvice(fit)` |
 
 ## Tests
 
@@ -147,6 +151,8 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 | AC14 | goals AC14: plan_context gathers what to plan from: tools available now, apps not connected, the résumé, existing goals | `test/accept-goals.test.js` |
 | AC15 | goals AC15: a plan whose steps don't say who does them, or ask the user what the résumé says, is refused with every problem at once | `test/accept-goals.test.js` |
 | AC16 | goals AC16: a structured step is only marked done by one of its own tools | `test/accept-goals.test.js` |
+| AC17 | goals AC17: rank_jobs orders the jobs scored this turn — fits first, a deadline within two weeks first, closed dropped — with a reason each | `test/accept-goals.test.js` |
+| AC18 | goals AC18: score_fit reports the posting's pay, deadline and work model and whether to save; saving a weak or closed job is refused | `test/accept-goals.test.js` |
 
 ## Not confirmed from the code
 

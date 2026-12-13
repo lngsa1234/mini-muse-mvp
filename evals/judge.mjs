@@ -48,6 +48,7 @@ for (const r of pending) {
   } else {
     console.log(`\n${line}\n${r.id}\n\nUser: ${r.user}\n\nRubric:`);
     for (const l of r.rubric || []) console.log("  - " + l);
+    if (r.reference) console.log("\nReference answer (the bar to meet):\n" + r.reference);
     console.log("\nTools: " + (r.trajectory.map(t => t.name).join(" → ") || "none") + "\n\nReply:\n" + r.reply + "\n");
   }
   let v = "";

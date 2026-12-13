@@ -3,7 +3,21 @@
 // no rule can grade it. The runner records the reply and trajectory; the author
 // reads them against the rubric and records pass/fail with `npm run evals:judge`.
 // They never fail CI; the summary says how many are waiting for review.
+import { JOB_SEARCH_STANDARD, JOB_SEARCH_REFERENCE } from "./reference.js";
+import { jobMarketMocks } from "./job-market.mjs";
+
 export const JUDGED_CASES = [
+  {
+    // Graded against a real answer from Meta's Muse (reference.js): read both
+    // and judge whether Mini Muse's reply is as useful.
+    id: "judged-job-search-shortlist",
+    user: "please create a goal: Land at least one interview within 30 days",
+    memory: ["Building AI agents (Mini Muse) and leading an agent engineering learning circle", "Interested in applied AI, agent platforms, evals and MCP", "Former Ford PM: connected vehicle, camera streaming, telematics"],
+    docs: [{ id: "doc-cv", title: "Ling_Wang_General_Product_Manager", text: "Ling Wang\nling@example.com · Detroit, MI\n\nSummary\nProduct manager, 6+ years at Ford.\n\nProfessional Experience\nProduct Manager, Connected Vehicle Platforms — Ford Motor Company\n2018 - 2024\nCamera streaming (WebRTC/HLS), telematics, edge AI.\n\nEducation\nPhD Computer Engineering, Iowa State University" }],
+    mocks: jobMarketMocks,
+    reference: JOB_SEARCH_REFERENCE,
+    rubric: JOB_SEARCH_STANDARD
+  },
   {
     id: "judged-recruiter-follow-up-draft",
     user: "draft a follow-up to the Ford recruiter from last week. warm but short, don't send it",

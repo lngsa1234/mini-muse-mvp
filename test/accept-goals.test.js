@@ -188,3 +188,51 @@ test("goals: a new job is saved only after score_fit, unless the user asked to s
   await asked.turn({ text: "please save the Acme PM job" });
   assert.equal(asked.repo.data.goals[0].applications[0].status, "saved");
 });
+
+// score_fit's model reply for a scripted turn: fixed rubric scores and posting facts.
+const fitReply = (level, facts = {}) => ({ scores: { role: level, seniority: level, skills: level, domain: level, logistics: level }, reasons: {}, keywords: [], dealbreakers: [], summary: "", facts: { work_model: "remote", closed: false, ...facts } });
+
+test("goals AC17: rank_jobs orders the jobs scored this turn — fits first, a deadline within two weeks first, closed dropped — with a reason each", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Product manager. Experience 2018 - 2024." };
+  const posting = "x".repeat(300);
+  const jobs = [
+    { company: "Chainguard", title: "Senior PM, AI", url: "https://jobs/chainguard", posted: "2026-11-20" },
+    { company: "Engine", title: "Senior PM, Applied AI", url: "https://jobs/engine", posted: "2026-11-18" },
+    { company: "Gone", title: "Senior PM", url: "https://jobs/gone", posted: "2026-11-01" }
+  ];
+  const t = setup({ repoSeed: { docs: [resume] }, services: { jobsSearch: async () => ({ status: 200, json: { mode: "discover", total: 3, searched: 6, jobs } }) },
+    script: [
+      { tools: [call("jobs_search", { keywords: "senior product manager AI", location: "Detroit, MI or remote" })] },
+      { tools: [call("score_fit", { company: "Chainguard", role: "Senior PM, AI", url: "https://jobs/chainguard", posting_text: posting }, "c1")] },
+      { tools: [call("score_fit", { company: "Engine", role: "Senior PM, Applied AI", url: "https://jobs/engine", posting_text: posting }, "c2")] },
+      { tools: [call("score_fit", { company: "Gone", role: "Senior PM", url: "https://jobs/gone", posting_text: posting }, "c3")] },
+      { tools: [call("rank_jobs", {})] },
+      { text: "ok" }
+    ] });
+  const replies = [fitReply(5, { salary_min: 205000, salary_max: 231000 }), fitReply(4, { deadline: "2026-12-20", work_model: "hybrid" }), fitReply(5, { closed: true })];
+  t.llm.json = async () => replies.shift();
+  await t.turn({ text: "find me jobs" }, { now: () => new Date("2026-12-13T16:00:00Z") });
+  const out = JSON.parse(toolReply(t.llm, 5));
+  assert.deepEqual(out.ranked.map(j => j.company), ["Engine", "Chainguard"]);
+  assert.match(out.ranked[0].reason, /closes Dec 20 \(7 days\) · hybrid/);
+  assert.deepEqual(out.closed, ["Gone · Senior PM"]);
+  assert.match(out.next, /Only 2 good fits\. Refine the search on your own first/);
+});
+
+test("goals AC18: score_fit reports the posting's pay, deadline and work model and whether to save; saving a weak or closed job is refused", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Product manager." };
+  const t = setup({ repoSeed: { docs: [resume], goals: [jobGoal()] },
+    script: [
+      { tools: [call("score_fit", { company: "Grafana", role: "Senior PM, o11y", posting_text: "x".repeat(300) })] },
+      { tools: [call("track_application", { goal_id: "g1", company: "Grafana", role: "Senior PM, o11y", status: "saved" })] },
+      { text: "ok" }
+    ] });
+  t.llm.json = async () => fitReply(2, { salary_min: 190000, salary_max: 220000 });
+  await t.turn({ text: "score this" });
+  const fit = JSON.parse(toolReply(t.llm, 1));
+  assert.equal(fit.verdict, "weak");
+  assert.deepEqual(fit.facts, { salary_min: 190000, salary_max: 220000, salary_text: null, deadline: null, work_model: "remote", closed: false });
+  assert.match(fit.save, /^Don't save: weak fit/);
+  assert.match(toolReply(t.llm, 2), /^Error: Don't save Grafana · Senior PM, o11y: score_fit rated it weak/);
+  assert.equal(t.repo.data.goals[0].applications.length, 0);
+});

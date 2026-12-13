@@ -44,11 +44,11 @@ const PLAN_STEP = {
   properties: {
     text: { type: "string", description: "The step, short and imperative." },
     owner: { type: "string", enum: ["muse", "user"], description: "muse: a tool does it. user: only the user can." },
-    tools: { type: "array", items: S, description: "Muse steps: the tools from plan_context's can_do_now that do this step." },
+    tools: { type: "array", items: S, description: "The tools that do this step, from plan_context's can_do_now. Required: never empty for a Muse step; [] for a user step." },
     done_when: { type: "string", description: "What has to be true for this step to count as done." },
     why: { type: "string", enum: ["approve", "review", "only_you", "missing_info"], description: "User steps: why only the user can do it." }
   },
-  required: ["text", "owner", "done_when"]
+  required: ["text", "owner", "tools", "done_when"]
 };
 
 export default {
@@ -59,7 +59,7 @@ export default {
       inputSchema: { type: "object", properties: { goal: { type: "string", description: "The goal in the user's words." } }, required: ["goal"] },
       run: async ({ goal }, ctx, h) => {
         const { activeTools, allTools } = await import("./index.js");
-        const out = planContext({ goal: String(goal || ""), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: await ctx.goals() });
+        const out = planContext({ goal: String(goal || ""), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: await ctx.goals(), memory: ctx.data?.memory || [] });
         h.act(`Planning “${short(goal)}”: ${Array.isArray(out.resume_in_library) ? "résumé found" : "no résumé"}, ${out.not_connected.length ? out.not_connected.length + " app(s) not connected" : "all apps connected"}`);
         return out;
       } },
@@ -147,7 +147,7 @@ export default {
         let proof = "";
         if (app.status === "saved" && !prev) {
           const scored = h.turnActions().filter(a => a.tool === "score_fit" && sameJob(a.company, app.company) && sameJob(a.role, app.role));
-          const good = scored.find(a => VERDICTS_TO_SAVE.has(a.verdict) && !a.dealbreakers);
+          const good = scored.find(a => VERDICTS_TO_SAVE.has(a.verdict) && !a.dealbreakers && !a.facts?.closed);
           if (good) proof = `score_fit: ${good.verdict}`;
           else if (userAskedToSave(ctx.userText, app.company)) proof = "you asked to save it";
           else if (scored.length) throw new Error(`Don't save ${job}: score_fit rated it ${scored[0].verdict}${scored[0].dealbreakers ? " with dealbreakers" : ""}. Save only strong or possible fits without dealbreakers.`);

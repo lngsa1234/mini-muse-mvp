@@ -68,6 +68,21 @@ Goal planning has its own measures, because a bad plan derails every turn after 
 
 Both show on the Evals page's Planning card.
 
+### The job-search bar
+
+`evals/suite/reference.js` holds a real answer from Meta's Muse to "land at
+least one interview within 30 days" and the standard it sets: on target (where
+the user is heading, not just past titles), ranked with a reason per job, pay /
+deadline / remote / posting age / link for each, deadlines first, drafts ready,
+and one batched ask before applying. It's used three ways:
+
+- the trace judge grades real job-search turns against it (`traces/expectations.js`)
+- `plan-job-ranked-shortlist` runs against a fixed job market
+  (`suite/job-market.mjs`) where only a themed search finds the strong fits, and
+  checks the reply leads with the closing-soon job
+- `judged-job-search-shortlist` shows you Mini Muse's reply next to the reference
+  answer (in `npm run evals:judge` and on the Evals page)
+
 ## Scoreboard
 
 Every run is saved to Neon (`server/eval-store.js`: `eval_runs`, one row per
