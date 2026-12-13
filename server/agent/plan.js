@@ -153,15 +153,18 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals, m
 function sameGoalNote(goal, goals) {
   const same = sameGoals(goal, goals);
   if (!same.length) return {};
-  const newest = [...same].sort((x, y) => (y.t || 0) - (x.t || 0))[0];
+  // The one worth keeping: real applications first (applied counts most), then
+  // saved jobs and done steps, then the newest.
+  const progress = g => (g.applications || []).reduce((n, a) => n + (a.status === "saved" ? 1 : 10), 0) + (g.steps || []).filter(s => s.status === "done").length * 5;
+  const newest = [...same].sort((x, y) => progress(y) - progress(x) || (y.t || 0) - (x.t || 0))[0];
   const old = oldPlan(newest);
   return {
     same_goal_exists: {
       goal_id: newest.id, goal: newest.goal,
-      progress: `${newest.steps.filter(s => s.status === "done").length}/${newest.steps.length} steps done`,
+      progress: `${newest.steps.filter(s => s.status === "done").length}/${newest.steps.length} steps done, ${(newest.applications || []).length} tracked job${(newest.applications || []).length === 1 ? "" : "s"}`,
       old_format_plan: old,
       duplicates: same.length > 1 ? same.map(g => ({ goal_id: g.id, goal: g.goal })) : undefined,
-      what_to_do: `This goal already exists. Don't call create_goal and don't say you created a goal. Tell the user it exists and how far along it is.${old ? " Its plan is from before plans said who does each step and with which tools, so offer to replan it: revise_plan with structured steps from this playbook (the user approves the change)." : " Continue it from its first open step."}${same.length > 1 ? ` The user has ${same.length} goals like this one: offer to keep the newest and point them to the Goals page to delete the others.` : ""} If they clearly want a separate, new goal, create it.`
+      what_to_do: `This goal already exists. Don't call create_goal and don't say you created a goal. Tell the user it exists and how far along it is.${old ? " Its plan is from before plans said who does each step and with which tools, so offer to replan it: revise_plan with structured steps from this playbook (the user approves the change)." : " Continue it from its first open step."}${same.length > 1 ? ` The user has ${same.length} goals like this one: offer to keep this one (it has the most progress) and point them to the Goals page to delete the others.` : ""} If they clearly want a separate, new goal, create it.`
     }
   };
 }

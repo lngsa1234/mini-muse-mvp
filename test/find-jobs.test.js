@@ -96,10 +96,17 @@ test("same goal detection: a reworded request matches the existing goal, and old
   assert.equal(oldPlan(goals[0]), true);
   assert.equal(oldPlan(goals[1]), false);
   const c = planContext({ goal: "Land at least one interview within 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [], goals });
-  assert.equal(c.same_goal_exists.goal_id, "g2", "the newest");
+  assert.equal(c.same_goal_exists.goal_id, "g1", "g1 has a step done; progress beats newness");
+  const tie = planContext({ goal: "Land at least one interview within 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [], goals: [{ ...goals[0], steps: [] }, { ...goals[1], steps: [] }] });
+  assert.equal(tie.same_goal_exists.goal_id, "g2", "the newest, when progress is equal");
+  const withApps = planContext({ goal: "Land at least one interview within 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [],
+    goals: [{ ...goals[0], applications: [{ status: "applied" }, { status: "rejected" }] }, { ...goals[1], applications: [{ status: "saved" }, { status: "saved" }] }] });
+  assert.equal(withApps.same_goal_exists.goal_id, "g1", "the one with real applications wins");
+  assert.match(withApps.same_goal_exists.progress, /2 tracked jobs/);
   assert.equal(c.same_goal_exists.duplicates.length, 2);
   assert.match(c.same_goal_exists.what_to_do, /Don't call create_goal and don't say you created a goal/);
   assert.match(c.same_goal_exists.what_to_do, /2 goals like this one/);
   const one = planContext({ goal: "Land 1 interview in 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [], goals: [goals[0]] });
+  assert.equal(one.same_goal_exists.old_format_plan, true);
   assert.match(one.same_goal_exists.what_to_do, /offer to replan it: revise_plan/);
 });
