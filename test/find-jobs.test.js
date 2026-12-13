@@ -108,5 +108,5 @@ test("same goal detection: a reworded request matches the existing goal, and old
   assert.match(c.same_goal_exists.what_to_do, /2 goals like this one/);
   const one = planContext({ goal: "Land 1 interview in 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [], goals: [goals[0]] });
   assert.equal(one.same_goal_exists.old_format_plan, true);
-  assert.match(one.same_goal_exists.what_to_do, /offer to replan it: revise_plan/);
+  assert.match(one.same_goal_exists.what_to_do, /offer to replan it: first docs_read the résumé .* then revise_plan/);
 });

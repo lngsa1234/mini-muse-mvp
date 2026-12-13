@@ -142,7 +142,8 @@ test("job research pre-step tells the model to search now", async () => {
   const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "Searching…" }] });
   await t.turn({ text: "move my goal forward" });
   const last = t.llm.seen[0].messages.at(-1);
-  assert.match(last.content, /call jobs_search/);
+  assert.match(last.content, /call find_jobs once with 2-3 themes/);
+  assert.match(last.content, /never a bare title/);
 });
 
 test("web tools follow the Settings → Web search preference", async () => {

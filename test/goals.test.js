@@ -98,3 +98,19 @@ test("goals: job-search plans read targets from the résumé instead of asking t
   assert.match(ctx.playbook, /don't ask them to confirm it/);
   assert.ok(ctx.example.bad.some(s => s.text === "Confirm target roles and location"));
 });
+
+test("goals: 'yes, proceed' moves the goal Muse just talked about, not an older duplicate, and asks for find_jobs with themes", async () => {
+  const { makeIntents, focusGoals } = await import("../server/agent/runtime.js");
+  const older = { id: "g7", goal: "Land at least one interview within 30 days", t: 1, steps: [{ text: "Confirm target roles and location", status: "done" }, { text: "Find openings on employers' hiring sites", status: "todo" }, { text: "Apply", status: "todo" }] };
+  const replanned = { id: "g2", goal: "Land at least one interview within 30 days.", t: 2, steps: [{ text: "Set target: Senior Product Manager roles", status: "todo", owner: "muse", tools: ["docs_read"] }, { text: "Find, score, and rank openings", status: "todo", owner: "muse", tools: ["find_jobs"] }, { text: "Apply", status: "todo" }] };
+  const said = "The goal to Land at least one interview within 30 days has been successfully replanned. I'll read your résumé first.";
+  assert.deepEqual(focusGoals([older, replanned], said).map(g => g.id), ["g2"]);
+  const intents = makeIntents([{ role: "assistant", text: said }]);
+  assert.equal(intents.jobResearchStep("yes proceed", [older, replanned]), null, "the discussed goal's next step is setting the target, not research");
+  replanned.steps[0].status = "done";
+  assert.equal(intents.jobResearchStep("yes proceed", [older, replanned]).goal.id, "g2");
+  assert.deepEqual(focusGoals([older, replanned], "unrelated").map(g => g.id), ["g2", "g7"], "newest first when none is named");
+  const src = (await import("node:fs")).readFileSync(new URL("../server/agent/runtime.js", import.meta.url), "utf8");
+  assert.match(src, /call find_jobs once with 2-3 themes/);
+  assert.doesNotMatch(src, /call jobs_search with the target job title/);
+});
