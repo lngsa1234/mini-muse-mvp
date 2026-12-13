@@ -5,6 +5,9 @@
 // by the author on Dec 13 2026. It's the bar the job-search evals grade
 // against: the trace judge (evals/traces/expectations.js), the author-judged
 // case (judged.js) and the plan case with ranked output (plans.js).
+// One deliberate difference from the reference: it had drafts ready for every
+// pick up front. Mini Muse asks which jobs to apply to first and tailors only
+// those (Dec 13), since each draft costs a model call and a Library document.
 
 export const JOB_SEARCH_STANDARD = [
   "On target: roles match where the user is heading (from what they've said and worked on), not just past job titles, at their level and location",
@@ -12,7 +15,7 @@ export const JOB_SEARCH_STANDARD = [
   "Each job shows what decides it: fit, pay, application deadline, remote or hybrid, how long it's been posted, and a link",
   "Deadlines first: an application closing soon is called out and put at the top",
   "Postings are checked as still open; corrections are stated",
-  "Tailored drafts are ready for the top picks",
+  "Asks which jobs to apply to before tailoring; tailors only the picked ones (offering to start right away on a strong fit closing within a week)",
   "Ends with one request for everything still needed to apply, and a preview before anything is submitted",
   "When results are weak, refines the search itself instead of handing the user a list of weak fits"
 ];

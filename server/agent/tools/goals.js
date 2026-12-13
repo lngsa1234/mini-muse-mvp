@@ -33,6 +33,23 @@ export const saysApplied = text => /\b(?:i|we)(?:'ve| have)?\s+(?:just\s+|alread
 const ranThisTurn = (h, names) => h.turnActions().find(a => names.has(a.tool)) || null;
 const approvedSubmit = h => h.turnActions().find(a => a.tool === "browser_click" && a.approval === "approved" && /submit|apply|send/i.test(a.card?.summary || "")) || null;
 
+// The goal a call means. A model that creates a goal and uses it in the same
+// step can't know the new id yet (every call in a step is written before any
+// runs), so it sends "" — Dec 13: five track_application calls failed "no goal".
+// An empty or unknown id means the goal created this turn, else the only goal
+// of the right kind; otherwise the error lists the goals to pick from.
+async function resolveGoal(ctx, h, id, { jobOnly = false } = {}) {
+  const goals = await ctx.goals();
+  const exact = goals.find(g => g.id === String(id || ""));
+  if (exact) return exact;
+  const made = [...h.turnActions()].reverse().find(a => a.tool === "create_goal" && a.goal_id);
+  const fresh = made && goals.find(g => g.id === made.goal_id);
+  if (fresh) return fresh;
+  const pool = jobOnly ? goals.filter(g => isJobGoal(g.goal) || (g.applications || []).length) : goals;
+  if (pool.length === 1) return pool[0];
+  throw new Error(`${id ? `There's no goal ${id}` : "goal_id is missing"}. Use one of: ${goals.map(g => `${g.id} (“${g.goal}”)`).join(", ") || "no goals yet — create one first"}.`);
+}
+
 async function findGoal(ctx, id) {
   const g = (await ctx.goals()).find(p => p.id === String(id));
   if (!g) throw new Error("no goal " + id);
@@ -113,13 +130,13 @@ export default {
           if (idea) { try { await ctx.repo.updateIdea(idea.id, { goalId: created.id }); ctx.changed("ideas"); } catch (_) {} }
         }
         const pr = goalProgress(created, ctx.now());
-        h.act(`${goal} (${created.steps.length} steps${pr ? `, target ${pr.count} ${pr.metric}` : ""}${created.deadline ? `, due ${created.deadline}` : ""})`);
+        h.act(`${goal} (${created.steps.length} steps${pr ? `, target ${pr.count} ${pr.metric}` : ""}${created.deadline ? `, due ${created.deadline}` : ""})`, { goal_id: created.id });
         return { goal_id: created.id, steps: created.steps.map((s, i) => `${i + 1}. ${s.text}${s.owner ? ` [${s.owner}${s.tools ? ": " + s.tools.join(", ") : ""}]` : ""}`), ...(created.target ? { target: created.target } : {}), ...(created.deadline ? { deadline: created.deadline } : {}), next: "Start on step 1 now, and keep going through the Muse steps." };
       } },
     { name: "update_step", description: "Set a goal step's status. step is 1-based. doing and done require evidence: name the specific tool you used THIS turn to do THIS step's work (e.g. evidence:\"web_search\"). A résumé/cover-letter step requires a successful docs_search result; a résumé is enough for a combined step unless the user explicitly requires a cover letter. The tool refuses doing/done unless that tool actually ran this turn. One tool call does not justify marking other, unrelated steps. Leave a step todo until a tool has really done it — a plan is not progress. The user marks steps they did themselves by clicking them; you cannot do that for them.",
       inputSchema: { type: "object", properties: { goal_id: S, step: { type: "integer" }, status: { type: "string", enum: STATUSES }, evidence: S }, required: ["goal_id", "step", "status"] },
       run: async ({ goal_id, step, status, evidence }, ctx, h) => {
-        const g = await findGoal(ctx, goal_id);
+        const g = await resolveGoal(ctx, h, goal_id);
         const s = g.steps[Number(step) - 1]; if (!s) throw new Error("no step " + step);
         if (!STATUSES.includes(status)) throw new Error("bad status");
         // doing/done must cite a real tool action from this turn. The model has to
@@ -144,7 +161,7 @@ export default {
             throw new Error(`Cannot mark "${s.text}" as ${status}: set "evidence" to the tool you used this turn for THIS step. Tools used this turn: ${worked.map(a => a.tool).join(", ")}. If none did this step's work, leave it todo.`);
           }
         }
-        await ctx.repo.updateGoal(String(goal_id), { step: Number(step), status });
+        await ctx.repo.updateGoal(g.id, { step: Number(step), status });
         ctx.changed("plans");
         h.act(`${s.text} → ${status}${evidence ? ` (via ${evidence})` : ""}`); return "Updated.";
       } },
@@ -169,7 +186,7 @@ export default {
     { name: "track_application", description: "Add or update a job application on a goal's tracker, matched by company and role. Statuses: saved (a posting score_fit rated strong or possible without dealbreakers this turn, or one the user asked to save), drafted (a tailored résumé was written with tailor_resume, or a cover letter saved with docs_add, this turn), applied (right after the user approved your browser_click on Submit this turn, when the user said this turn that they applied, or after mail_search / mail_read found the company's application confirmation email this turn; put the email's subject in note), interview / offer / rejected (only after mail_search or mail_read found the employer's email this turn; interview and offer also ask the user to confirm). The tool refuses a status the turn's actions don't prove; then ask the user to click the status on the Goals page instead.",
       inputSchema: { type: "object", properties: { goal_id: S, company: S, role: S, status: { type: "string", enum: APP_STATUSES }, url: S, note: S }, required: ["goal_id", "company", "role", "status"] },
       run: async ({ goal_id, company, role, status, url, note }, ctx, h) => {
-        const g = await findGoal(ctx, goal_id);
+        const g = await resolveGoal(ctx, h, goal_id, { jobOnly: true });
         const app = normApplication({ company, role, status, url, note });
         const job = `${app.company} · ${app.role}`;
         const prev = findApplication(g.applications, app.company, app.role);
@@ -177,7 +194,13 @@ export default {
           throw new Error(`${job} is already ${prev.status}. Only the user can move it back, by clicking its status on the Goals page.`);
         let proof = "";
         if (app.status === "saved" && !prev) {
-          const scored = scoredThisTurn(h.turnActions()).filter(a => sameJob(a.company, app.company) && sameJob(a.role, app.role));
+          // Which scored job this is. Job boards name companies by their slug
+          // ("c3iot" for C3 AI, "nbcuniversal3"), so fall back to the posting
+          // link, then to an exact role title only one scored job has.
+          const all = scoredThisTurn(h.turnActions());
+          let scored = all.filter(a => sameJob(a.company, app.company) && sameJob(a.role, app.role));
+          if (!scored.length && app.url) scored = all.filter(a => a.url && a.url === app.url);
+          if (!scored.length) { const byRole = all.filter(a => compact(a.role) === compact(app.role)); if (byRole.length === 1) scored = byRole; }
           const good = scored.find(a => VERDICTS_TO_SAVE.has(a.verdict) && !a.dealbreakers && !a.facts?.closed);
           if (good) proof = `score_fit: ${good.verdict}`;
           else if (userAskedToSave(ctx.userText, app.company)) proof = "you asked to save it";

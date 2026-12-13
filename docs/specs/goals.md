@@ -19,7 +19,7 @@ _Written by Maya from the code on 2026-11-22. It describes the feature as built,
 
 **Lets a user set a goal, such as getting an interview within 30 days, that Muse turns into a plan of steps and works through, marking a step done only when it actually did the work.**
 
-The user creates a goal from the Goals page or in chat; every goal has 3 to 6 steps. Muse plans from facts: it calls plan_context first (what its tools can do now, which apps aren't connected, whether the Library holds a résumé, the playbook for this kind of goal), looks up what that tells it to, then writes structured steps that each say who does them (Muse, with which tools, or the user, and why) and what "done" means. Muse marks a step in progress or done only when a tool it ran that turn did the work. For job searches, find_jobs takes 2-3 target themes (titles plus domains, drawn from the résumé and what the user has told Muse), searches employers' hiring pages for each, skips postings that aren't product roles or don't touch a theme, scores the rest against the résumé in parallel (reading pay, deadline and work model), ranks the fits (deadlines within two weeks first, closed postings dropped), broadens once to adjacent titles when fewer than 3 fit, and tracks applications against a target and deadline. Asking for a goal that already exists doesn't create a duplicate. A job counts as applied after an approved Submit click, a confirmation email, or the user saying they applied. Interviews, offers and plan changes need the user's approval.
+The user creates a goal from the Goals page or in chat; every goal has 3 to 6 steps. Muse plans from facts: it calls plan_context first (what its tools can do now, which apps aren't connected, whether the Library holds a résumé, the playbook for this kind of goal), looks up what that tells it to, then writes structured steps that each say who does them (Muse, with which tools, or the user, and why) and what "done" means. Muse marks a step in progress or done only when a tool it ran that turn did the work. For job searches, find_jobs takes 2-3 target themes (titles plus domains, drawn from the résumé and what the user has told Muse), searches employers' hiring pages for each, skips postings that aren't product roles or don't touch a theme, scores the rest against the résumé in parallel (reading pay, deadline and work model), ranks the fits (deadlines within two weeks first, closed postings dropped), broadens once to adjacent titles when fewer than 3 fit, and tracks applications against a target and deadline. Asking for a goal that already exists doesn't create a duplicate. When the user asks for a goal, the runtime gathers the planning facts (and the résumé) before the model plans. Muse asks which jobs to apply to before tailoring résumés. A job counts as applied after an approved Submit click, a confirmation email, or the user saying they applied. Interviews, offers and plan changes need the user's approval.
 
 ## User stories
 
@@ -82,6 +82,10 @@ The user creates a goal from the Goals page or in chat; every goal has 3 to 6 st
 | AC22 | nothing in memory says where the user's search is heading | Muse calls plan_context for a job goal | it says to ask one question and stop; when the user answers, plan_context passes the answer on and the memory pass saves it | web | ✓ | ✓ passes |
 | AC23 | a job is saved on a goal | Muse calls tailor_resume for it | a full tailored résumé is saved from the original and the job is marked drafted; docs_add refuses a placeholder résumé | web | ✓ | ✓ passes |
 | AC24 | the model writes a stub or invents dates | Muse calls tailor_resume | nothing is saved and the tool says why | web | ✓ | ✓ passes |
+| AC25 | Muse creates a goal and saves jobs in the same step | the saves have an empty goal_id, or name the company differently from the board (C3 AI / c3iot) | they're saved on the goal created this turn, matched by company, link or exact role | web | ✓ | ✓ passes |
+| AC26 | several goals exist | a goal tool gets an empty or unknown goal_id | the error lists the goals to choose from | web | ✓ | ✓ passes |
+| AC27 | the user asks for a goal (in chat or from the Goals form) | the turn starts | the runtime runs plan_context (and, for a job goal, reads the résumé) before the model plans, so create_goal isn't refused | web | ✓ | ✓ passes |
+| AC28 | Muse asked its direction question | the user answers | the runtime gathers the facts for the goal asked for earlier | web | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
 
@@ -120,28 +124,32 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 |---|---|---|
 | AC1 | `public/js/features/goals/goals.js:51` | `say("New goal: " + t + ". Make a plan for it.` |
 | AC2 | `server/agent/plan.js:53` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
-| AC3 | `server/agent/tools/goals.js:130` | `no tool did any work this turn` |
-| AC4 | `server/agent/tools/goals.js:144` | `set "evidence" to the tool you used this turn for THIS step` |
+| AC3 | `server/agent/tools/goals.js:147` | `no tool did any work this turn` |
+| AC4 | `server/agent/tools/goals.js:161` | `set "evidence" to the tool you used this turn for THIS step` |
 | AC5 | `server/agent/tools/jobs.js:96` | `give keywords (the job title) to search the hiring sites, or name company boards` |
 | AC6 | `server/agent/tools/jobs.js:19` | `No résumé in the Library.` |
-| AC7 | `server/agent/tools/goals.js:195` | `there's no proof it was submitted this turn` |
-| AC8 | `server/agent/tools/goals.js:201` | `Count this as ${app.status === "offer" ? "an offer" : "an interview"}?` |
-| AC9 | `server/agent/tools/goals.js:162` | `yes: "Update plan"` |
+| AC7 | `server/agent/tools/goals.js:218` | `there's no proof it was submitted this turn` |
+| AC8 | `server/agent/tools/goals.js:224` | `Count this as ${app.status === "offer" ? "an offer" : "an interview"}?` |
+| AC9 | `server/agent/tools/goals.js:179` | `yes: "Update plan"` |
 | AC10 | `server/agent/plan.js:53` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
-| AC11 | `server/agent/tools/goals.js:193` | `else if (saysApplied(ctx.userText)) proof = "you said you applied";` |
+| AC11 | `server/agent/tools/goals.js:216` | `else if (saysApplied(ctx.userText)) proof = "you said you applied";` |
 | AC12 | `server/goals.js:30` | `a goal needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
-| AC13 | `server/agent/tools/goals.js:90` | `You hadn't called plan_context` |
+| AC13 | `server/agent/tools/goals.js:107` | `You hadn't called plan_context` |
 | AC14 | `server/agent/plan.js:128` | `export function planContext(` |
 | AC15 | `server/agent/plan.js:50` | `export function checkPlan(steps, facts)` |
-| AC16 | `server/agent/tools/goals.js:139` | `its tools (${s.tools.join(", ")}) haven't run this turn` |
+| AC16 | `server/agent/tools/goals.js:156` | `its tools (${s.tools.join(", ")}) haven't run this turn` |
 | AC17 | `server/agent/jobrank.js:22` | `export function rankJobs(` |
 | AC18 | `public/js/features/jobs/fit.js:97` | `export function saveAdvice(fit)` |
 | AC19 | `server/agent/findjobs.js:86` | `export async function findJobs(` |
-| AC20 | `server/agent/tools/goals.js:79` | `A goal like this already exists` |
-| AC21 | `server/agent/tools/goals.js:97` | `You hadn't read the résumé` |
+| AC20 | `server/agent/tools/goals.js:96` | `A goal like this already exists` |
+| AC21 | `server/agent/tools/goals.js:114` | `You hadn't read the résumé` |
 | AC22 | `server/agent/plan.js:162` | `function directionNote(` |
 | AC23 | `server/agent/tools/jobs.js:59` | `name: "tailor_resume"` |
 | AC24 | `public/js/features/jobs/tailor.js:36` | `export function checkTailored(` |
+| AC25 | `server/agent/tools/goals.js:41` | `async function resolveGoal(` |
+| AC26 | `server/agent/tools/goals.js:50` | `"goal_id is missing"` |
+| AC27 | `server/agent/runtime.js:419` | `Muse already gathered the facts for planning the goal` |
+| AC28 | `server/agent/runtime.js:167` | `function planningRequest(text)` |
 
 ## Tests
 
@@ -171,6 +179,10 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 | AC22 | goals AC22: with nothing remembered about direction, Muse is told to ask once; the answer is used that turn and remembered | `test/accept-goals.test.js` |
 | AC23 | goals AC23: tailor_resume writes a full résumé from the original and marks the saved job drafted; a placeholder résumé is refused | `test/accept-goals.test.js` |
 | AC24 | goals AC24: tailor_resume refuses to save a résumé that's a stub or invents dates | `test/accept-goals.test.js` |
+| AC25 | goals AC25: saving jobs in the same step as create_goal (goal_id empty) saves them on the new goal | `test/accept-goals.test.js` |
+| AC26 | goals AC26: an unknown goal_id with several goals lists the goals to choose from | `test/accept-goals.test.js` |
+| AC27 | goals AC27: asking for a goal, the runtime gathers plan_context and the résumé before the model plans, so create_goal isn't refused | `test/accept-goals.test.js` |
+| AC28 | goals AC28: answering Muse's direction question gathers the facts for the goal asked for earlier | `test/accept-goals.test.js` |
 
 ## Not confirmed from the code
 

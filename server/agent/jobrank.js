@@ -53,7 +53,7 @@ export function rankJobs(scored, postings = [], now = Date.now()) {
     closed: closed.map(j => `${j.company} · ${j.role}`),
     good,
     next: good >= 3
-      ? "Present the top fits as a ranked shortlist with links, one line each (score, pay, deadline, remote, posting age), urgent deadlines first. Draft tailored résumés for the top picks with docs_add, then ask once for anything you need to apply, and preview before submitting."
+      ? `Present the top fits as a numbered, ranked shortlist with links, one line each (score, pay, deadline, remote, posting age), urgent deadlines first. Then ask which ones to apply to ("reply with the numbers") — don't tailor résumés before the user picks: tailoring is a model call and a Library document per job, wasted on jobs they skip. One exception: a strong fit that closes within 7 days — offer to start its tailored résumé right away, and still ask. After they pick, write tailored résumés for those jobs with tailor_resume.`
       : `Only ${good} good fit${good === 1 ? "" : "s"}. Refine the search on your own first (another target theme, adjacent titles, different keywords) with jobs_search and score_fit, then rank again before asking the user.`
   };
 }

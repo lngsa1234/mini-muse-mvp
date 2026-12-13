@@ -94,3 +94,15 @@ test("the reference standard reaches the trace judge and the author-judged case"
   assert.match(judged.reference, /Engine first, given Dec 20/);
   assert.ok(judged.rubric.some(r => /Deadlines first/.test(r)));
 });
+
+test("Muse asks which jobs to apply to before tailoring, with the closing-soon exception", async () => {
+  const { planContext } = await import("../server/agent/plan.js");
+  const ranked = rankJobs([job("A", "strong", 80), job("B", "strong", 79), job("C", "possible", 70)], [], NOW);
+  for (const text of [ranked.next, planContext({ goal: "land an interview", tools: [], all: [], connectors: {}, isOn: () => true }).playbook]) {
+    assert.match(text, /which ones/);
+    assert.match(text, /(don't tailor|Tailor résumés only) /i);
+    assert.match(text, /7 days/);
+  }
+  const ex = planContext({ goal: "land an interview", tools: [], all: [], connectors: {}, isOn: () => true }).example.good.map(s => s.text);
+  assert.ok(ex.indexOf("Pick which jobs to apply to") < ex.indexOf("Write tailored résumés for the picked jobs"));
+});

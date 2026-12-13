@@ -34,7 +34,7 @@ test("goals AC2: create_goal with fewer than 3 or more than 6 steps is refused",
 
 test("goals AC13: create_goal without plan_context is refused once, with plan_context's facts, and the next call succeeds", async () => {
   const t = setup({ script: [{ tools: [call("create_goal", { goal: "Get fit", steps: plan(3) }, "c1")] }, { tools: [call("create_goal", { goal: "Get fit", steps: plan(3) }, "c2")] }, { text: "ok" }] });
-  await t.turn({ text: "make a goal" });
+  await t.turn({ text: "go" }); // no goal request, so the runtime gathers nothing: the tool's own fallback
   const first = toolReply(t.llm);
   assert.match(first, /^Error: The plan needs changes before it can be saved:\n- You hadn't called plan_context: its result is below/);
   assert.match(first, /"plan_context":\{"can_do_now"/);
@@ -80,7 +80,7 @@ test("goals AC21: a job plan made without reading the résumé is refused once, 
   const askTarget = [{ text: "Confirm target roles and location", owner: "user", tools: [], why: "missing_info", done_when: "told" }, museStep("Find openings", ["find_jobs"]), { text: "Apply", owner: "muse", tools: [], done_when: "applied" }];
   const fixed = [museStep("Set target: Senior PM, connected vehicle or applied AI", ["docs_read"]), museStep("Find openings", ["find_jobs"]), { text: "Approve each submission", owner: "user", tools: [], why: "approve", done_when: "approved" }];
   const t = setup({ repoSeed: { docs: [resume] }, script: [{ tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: askTarget }, "c1")] }, { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: fixed }, "c2")] }, { text: "ok" }] });
-  await t.turn({ text: "make a goal" });
+  await t.turn({ text: "go" }); // no goal request, so the runtime gathers nothing: the tool's own fallback
   const first = toolReply(t.llm);
   assert.match(first, /You hadn't called plan_context/);
   assert.match(first, /You hadn't read the résumé: it's below as resume/);
@@ -346,4 +346,56 @@ test("goals AC24: tailor_resume refuses to save a résumé that's a stub or inve
   await t.turn({ text: "tailor" });
   assert.match(toolReply(t.llm, 1), /^Error: Couldn't write a usable tailored résumé \(it has dates the original doesn't \(2012\)\)/);
   assert.equal(t.repo.data.docs.length, 1);
+});
+
+test("goals AC25: saving jobs in the same step as create_goal (goal_id empty) saves them on the new goal", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Product manager. Experience 2018 - 2024." };
+  const jobs = [{ company: "c3iot", title: "Senior Product Manager, Agentic AI Platform", url: "https://jobs/c3", posted: "2026-12-01", snippet: "agentic AI platform" }];
+  const steps3 = [museStep("Set target: Senior PM, AI platforms", ["docs_read"]), museStep("Find openings", ["find_jobs"]), museStep("Save the best fits", ["track_application", "find_jobs"])];
+  const t = setup({ repoSeed: { docs: [resume], goals: [{ id: "g0", goal: "Plan a trip", steps: [], applications: [] }] },
+    services: { jobsSearch: async () => ({ status: 200, json: { mode: "discover", total: 1, searched: 6, jobs } }), webOpen: async () => ({ status: 200, json: { text: "posting ".repeat(60) } }) },
+    script: [
+      { tools: [call("plan_context", { goal: "Land an interview in 30 days" }, "p"), call("docs_read", { doc_id: "d1" }, "r"), call("find_jobs", { themes: [{ titles: ["Senior Product Manager"], domains: ["agentic AI"] }], location: "remote" }, "f")] },
+      { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: steps3 }, "c"), call("track_application", { goal_id: "", company: "C3 AI", role: "Senior Product Manager, Agentic AI Platform", status: "saved" }, "s1"), call("update_step", { goal_id: "", step: 2, status: "done", evidence: "find_jobs" }, "u")] },
+      { text: "ok" }
+    ] });
+  t.llm.json = async () => fitReply(5);
+  await t.turn({ text: "make a goal" });
+  const g = t.repo.data.goals.find(x => x.goal === "Land an interview in 30 days");
+  assert.equal(g.applications.length, 1);
+  assert.equal(g.applications[0].company, "C3 AI");
+  assert.equal(g.steps[1].status, "done");
+  assert.deepEqual(t.repo.data.goals.find(x => x.id === "g0").applications, []);
+});
+
+test("goals AC26: an unknown goal_id with several goals lists the goals to choose from", async () => {
+  const t = setup({ repoSeed: { goals: [jobGoal(), { id: "g2", goal: "Land 2 interviews", steps: [], applications: [] }] },
+    script: [{ tools: [call("track_application", { goal_id: "", company: "Acme", role: "PM", status: "saved" })] }, { text: "ok" }] });
+  await t.turn({ text: "save Acme" });
+  assert.match(toolReply(t.llm), /^Error: goal_id is missing\. Use one of: g1 \(“Land 3 interviews”\), g2 \(“Land 2 interviews”\)/);
+});
+
+test("goals AC27: asking for a goal, the runtime gathers plan_context and the résumé before the model plans, so create_goal isn't refused", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Ling Wang\nling@example.com\n\nSummary\nPM\n\nExperience\nFord 2018 - 2024\nAcme 2014 - 2018\n\nEducation\nPhD" };
+  const steps3 = [museStep("Set target: Senior PM, applied AI or connected vehicle", ["docs_read"]), museStep("Find openings", ["find_jobs"]), { text: "Approve each submission", owner: "user", tools: [], why: "approve", done_when: "approved" }];
+  const t = setup({ repoSeed: { docs: [resume] }, data: { memory: [{ id: "m1", fact: "Moving toward applied AI and agent platform PM roles" }] },
+    script: [{ tools: [call("create_goal", { goal: "Land at least one interview within 30 days", steps: steps3 })] }, { text: "ok" }] });
+  await t.store.patchState(U, { memory: [{ id: "m1", fact: "Moving toward applied AI and agent platform PM roles" }] });
+  const msg = await t.turn({ text: "please create a goal: Land at least one interview within 30 days" });
+  const injected = t.llm.seen[0].messages.at(-1).content;
+  assert.match(injected, /^Muse already gathered the facts for planning the goal “Land at least one interview within 30 days” this turn: plan_context and the résumé ran/);
+  assert.match(injected, /"resume":\{"title":"My resume"/);
+  assert.deepEqual(msg.acts.map(a => a.tool).slice(0, 3), ["plan_context", "docs_read", "create_goal"]);
+  assert.match(toolReply(t.llm), /"goal_id"/, "saved on the first call");
+  assert.equal(t.repo.data.goals.length, 1);
+});
+
+test("goals AC28: answering Muse's direction question gathers the facts for the goal asked for earlier", async () => {
+  const { makeIntents } = await import("../server/agent/runtime.js");
+  const chat = [{ role: "user", text: "please create a goal: Land at least one interview within 30 days" }, { role: "assistant", text: "Before I create the goal, what kinds of roles do you want next — more connected-vehicle work, or a new field?" }];
+  const i = makeIntents(chat);
+  assert.deepEqual(i.planningRequest("new fields: AI product manager, agent platforms"), { goal: "Land at least one interview within 30 days", answering: true });
+  assert.deepEqual(i.planningRequest("please replan my interview goal"), { goal: "please replan my interview goal" });
+  assert.deepEqual(i.planningRequest("New goal: Run a 10k by March. Make a plan for it. Leave every step as todo."), { goal: "Run a 10k by March" });
+  assert.equal(makeIntents([]).planningRequest("what's on my calendar?"), null);
 });

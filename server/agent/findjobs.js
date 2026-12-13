@@ -126,7 +126,8 @@ export async function findJobs({ themes, location, days = 30 }, deps) {
     scored,
     ...(errors.length ? { errors: errors.slice(0, 5) } : {}),
     next: good
-      ? `Present the ${Math.min(good, 5)} best fits as a ranked shortlist with links, one line each (fit, pay, deadline, remote, posting age), the closing-soon ones first. Save them with track_application (status saved), write tailored résumés for the top picks with tailor_resume, then ask once for anything needed to apply, with a preview before submitting.`
+      ? `Present the ${Math.min(good, 5)} best fits as a numbered, ranked shortlist with links, one line each (fit, pay, deadline, remote, posting age), the closing-soon ones first, and save them with track_application (status saved). Then ask which ones to apply to ("reply with the numbers") — don't tailor résumés before the user picks: tailoring is a model call and a Library document per job, wasted on jobs they skip. One exception: a strong fit that closes within 7 days — offer to start its tailored résumé right away, and still ask. After they pick, write tailored résumés for those jobs with tailor_resume (pass goal_id), then preview before submitting anything.`
+
       : "No good fits even after broadening. Tell the user plainly what you searched (the themes) and why the results were weak (the most common reasons), and propose 1-2 different themes to try — don't list the weak jobs."
   };
 }

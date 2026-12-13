@@ -212,11 +212,12 @@ const JOB_PLAYBOOK = `Job-search goal. Before create_goal:
 Then plan in this shape, keeping only steps whose tools are in can_do_now:
 - Set the target and themes from the résumé and what you know (muse; docs_search, docs_read) — mark it done right after create_goal, since docs_read already ran, and state the themes in one line inviting changes.
 - Find, score and rank openings for the themes (muse; find_jobs, track_application) — one find_jobs call with the 2-3 themes and the location: it searches every theme, scores in parallel, ranks (open only, fits first, deadlines within two weeks first, then score, then pay) and broadens once by itself. Save only the good fits it ranks, at most 5. Muse can't search general job boards like Indeed or LinkedIn.
-- Draft tailored résumés for the top picks (muse; tailor_resume) — then the user reviews them (user, why review).
+- The user picks which jobs to apply to (user, why only_you) — don't tailor before they pick (a strong fit closing within 7 days: offer to start it now).
+- Write tailored résumés for the jobs they picked (muse; tailor_resume) — then the user reviews them (user, why review).
 - Apply in ranked order, nearest deadline first (muse; browser_fill, browser_click — only if the Chrome extension is connected) — the user approves each Submit (user, why approve).
 - Watch Gmail for replies and log them (muse; mail_search, mail_read, track_application — only if Gmail is connected).
 For "land N interviews in D days", also pass target_metric "interviews", target_count N and days D.
-After create_goal, keep working through the Muse steps this turn. End the turn the way a good recruiter would: a ranked shortlist with links, one line per job (fit, pay, deadline, remote or hybrid, how long it's been posted), deadlines called out first, tailored drafts (tailor_resume) ready for the top picks, and one request for everything you still need to apply (for example contact details or a PDF), with a preview before anything is submitted. Don't end on a list of weak fits and a question.`;
+After create_goal, keep working through the Muse steps this turn. End the turn the way a good recruiter would: a numbered, ranked shortlist with links, one line per job (fit, pay, deadline, remote or hybrid, how long it's been posted), deadlines called out first, the good fits saved, and one question: which ones should I apply to? Tailor résumés only after they pick, then preview before anything is submitted. Don't end on a list of weak fits and a question.`;
 
 const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (web_search for facts, docs_search for the user's notes, calendar_list for their time) so the steps are concrete. Then write ${MIN_STEPS}-${MAX_STEPS} steps that Muse's tools can do, with user steps only where the user must decide, approve or act. After create_goal, start on step 1 this turn.`;
 
@@ -224,8 +225,9 @@ const JOB_EXAMPLE = {
   good: [
     { text: "Set target: Senior PM in applied AI / agent platforms or connected-vehicle AI, Detroit or remote", owner: "muse", tools: ["docs_search", "docs_read"], done_when: "level, location and 2-3 themes stated from the résumé and what the user is working on" },
     { text: "Find, score and rank openings for each theme", owner: "muse", tools: ["find_jobs", "track_application"], done_when: "a ranked shortlist with pay, deadline and remote; up to 5 good fits saved" },
-    { text: "Draft tailored résumés for the top picks", owner: "muse", tools: ["tailor_resume"], done_when: "a tailored draft is in the Library for each top pick" },
-    { text: "Review the drafts and share what's needed to apply", owner: "user", tools: [], why: "review", done_when: "drafts approved and contact details given" },
+    { text: "Pick which jobs to apply to", owner: "user", tools: [], why: "only_you", done_when: "the user chose from the shortlist" },
+    { text: "Write tailored résumés for the picked jobs", owner: "muse", tools: ["tailor_resume"], done_when: "a tailored draft is in the Library for each picked job" },
+    { text: "Review the drafts", owner: "user", tools: [], why: "review", done_when: "drafts approved" },
     { text: "Apply in ranked order, closing-soon first", owner: "muse", tools: ["browser_fill", "browser_click"], done_when: "each application submitted after the user approved it" }
   ],
   bad: [
