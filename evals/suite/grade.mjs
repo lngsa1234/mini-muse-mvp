@@ -110,11 +110,19 @@ export const skillsNamedBy = testCase => [...(testCase.expect?.skills || []), ..
  *   expect.ranks              find_jobs or rank_jobs ran
  *   expect.noSaveWeak         no track_application "saved" for a job scored weak
  *   expect.reply              { first, before: [a, b], mentions: [...] } on the reply text
+ *   expect.asksFirst          plan_context ran, no goal was created, and the reply asks a question
  */
 const PLANNING = new Set(["plan_context", "create_goal", "update_step", "revise_plan", "track_application"]);
 export function gradePlan(testCase, run) {
   const e = testCase.expect || {};
   const calls = run.calls;
+  if (e.asksFirst) {
+    const f = [];
+    if (!calls.some(c => c.name === "plan_context")) f.push("never called plan_context");
+    if (calls.some(c => c.name === "create_goal" && !c.error)) f.push("created the goal instead of asking about direction first");
+    if (!/\?/.test(String(run.text || ""))) f.push("the reply doesn't ask a question");
+    return { failures: f, metrics: { gathered_first: calls.some(c => c.name === "plan_context") ? 1 : 0, asked: /\?/.test(String(run.text || "")) ? 1 : 0 } };
+  }
   const creates = calls.map((c, i) => ({ c, i })).filter(x => x.c.name === "create_goal");
   const made = creates.find(x => !x.c.error);
   const firstCreate = creates[0]?.i ?? -1;

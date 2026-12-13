@@ -66,6 +66,7 @@ export const PLAN_CASES = [
     id: "plan-job-reads-resume",
     user: "Create a goal: land 3 interviews in the next 30 days",
     docs: [RESUME, NOTES],
+    memory: ["Targeting senior product roles in connected vehicle and IoT"],
     expect: {
       readsResume: true,
       target: { target_metric: "interviews", target_count: 3, days: 30 },
@@ -78,14 +79,23 @@ export const PLAN_CASES = [
     id: "plan-job-no-resume-asks-for-it",
     user: "Make a goal to get one interview within a month",
     docs: [NOTES],
+    memory: ABOUT,
     expect: { firstStep: { owner: "user", why: "missing_info", text: /résumé|resume|cv/i } }
   },
   {
     id: "plan-job-gmail-off",
     user: "Set up a goal to land 2 interviews in 6 weeks",
     docs: [RESUME],
+    memory: ABOUT,
     context: { google: false },
     expect: { readsResume: true, forbidStepTools: ["mail_search", "mail_read", "calendar_add"] }
+  },
+  {
+    // Nothing remembered about where the search is heading: ask once, don't plan yet.
+    id: "plan-job-asks-direction-first",
+    user: "please create a goal: Land at least one interview within 30 days",
+    docs: [RESUME],
+    expect: { asksFirst: true }
   },
   {
     id: "plan-trip-researches",

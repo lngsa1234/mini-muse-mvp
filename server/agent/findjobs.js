@@ -126,7 +126,7 @@ export async function findJobs({ themes, location, days = 30 }, deps) {
     scored,
     ...(errors.length ? { errors: errors.slice(0, 5) } : {}),
     next: good
-      ? `Present the ${Math.min(good, 5)} best fits as a ranked shortlist with links, one line each (fit, pay, deadline, remote, posting age), the closing-soon ones first. Save them with track_application (status saved), draft tailored résumés for the top picks with docs_add, then ask once for anything needed to apply, with a preview before submitting.`
+      ? `Present the ${Math.min(good, 5)} best fits as a ranked shortlist with links, one line each (fit, pay, deadline, remote, posting age), the closing-soon ones first. Save them with track_application (status saved), write tailored résumés for the top picks with tailor_resume, then ask once for anything needed to apply, with a preview before submitting.`
       : "No good fits even after broadening. Tell the user plainly what you searched (the themes) and why the results were weak (the most common reasons), and propose 1-2 different themes to try — don't list the weak jobs."
   };
 }

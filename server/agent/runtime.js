@@ -24,6 +24,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { runLoop } from "./loop.js";
+import { rememberFromTurn } from "./automemory.js";
 import { instructions, buildMessages } from "./prompt.js";
 import { activeTools } from "./tools/index.js";
 import { needsAsk } from "./tools/connectors.js";
@@ -31,6 +32,7 @@ import { startChildSpan, activeSpan } from "../trace-node.js";
 import { capContent } from "../trace-core.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus } from "../../public/js/agent/intent.js";
+import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 
 // An approval card waits this long for an answer (from any device). Keep it under
 // the platform's function time limit (vercel.json gives api/agent.js 300s).
@@ -95,7 +97,7 @@ async function waitFor(store, userId, waitId, { timeoutMs, signal, pollMs = POLL
 }
 
 /* ---------- deterministic pre-steps (moved from public/js/agent/run.js) ---------- */
-const DOCUMENT_STEP = /\b(?:résumé|resume|cv|cover letter)\b/i;
+const DOCUMENT_STEP = RESUME_OR_LETTER;
 const COMPLETION_CLAIM = /\b(?:updated|finished|completed|done|marked|mark)\b/i;
 const GOAL_PROGRESS_REQUEST = /\b(?:goal|step|plan)\b/i;
 const GOAL_PROGRESS_ACTION = /\b(?:forward|next|progress|update)\b/i;
@@ -228,6 +230,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
 
   const ctx = {
     userId, data, env: deps.env || {}, tz: input.tz || "UTC", now, signal, llm, repo, userText: text,
+    // Muse's previous message, so a tool can tell when the user is answering its question.
+    lastAssistantText: [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "",
     services: deps.services || {}, googleConnected: !!deps.googleConnected,
     docs: cached("docs", () => repo.listDocs()),
     ideas: cached("ideas", () => repo.listIdeas()),
@@ -297,7 +301,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   });
 
   const tools = activeTools(ctx).map(t => ({
-    name: t.name, description: t.description, inputSchema: t.inputSchema, parallel: !!t.parallel && !t.client,
+    name: t.name, description: t.description, inputSchema: t.inputSchema, parallel: !!t.parallel && !t.client, early: !!t.early,
     execute: async toolInput => {
       if (signal.aborted) throw cancelled();
       phase("tool"); msg.status = "Using " + t.name + "…"; show();
@@ -414,6 +418,16 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   for (const a of msg.acts) if (a.approval === "pending" && !a.parked) { a.approval = "expired"; a.label = "No answer: " + (a.card?.summary || "request"); }
   if (!msg.text && !msg.error && msg.acts.length) msg.text = "Done.";
   if (!msg.text && !msg.error && !msg.acts.length) msg.hidden = true; // stopped before anything happened
+
+  // Remember what the user said about themselves (server/agent/automemory.js).
+  if (text && !checkin && !resume && !msg.error && !signal.aborted) {
+    const lastAssistantText = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "";
+    await rememberFromTurn({ userText: text, lastAssistantText, enabled: data.prefs?.autoMemory !== false }, {
+      llm, memory: data.memory || [], signal,
+      setMemory: list => ctx.setData({ memory: list }),
+      act: (fact, extra) => act("remember", "Remembered: " + fact, extra)
+    });
+  }
   activeSpan()?.set({ "agent.output.text": capContent(msg.text || ""), "agent.output.error": msg.error ? String(msg.error.code || msg.error) : undefined, "agent.output.approvals": msg.acts.filter(a => a.approval).map(a => ({ tool: a.tool, approval: a.approval })) });
   await persist();
   show();

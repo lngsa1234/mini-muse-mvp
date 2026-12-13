@@ -25,6 +25,7 @@
 import { PLAN_OWNERS, USER_STEP_WHY, normPlanStep } from "../../public/js/features/goals/model.js";
 import { looksLikeResume } from "../../public/js/features/library/rank.js";
 import { MIN_STEPS, MAX_STEPS } from "../goals.js";
+import { RESUME_WORD } from "../../public/js/core/words.js";
 
 // Tools that only plan or record progress: they can't prove a step's work
 // (update_step's evidence rule). track_application may still appear in a
@@ -34,7 +35,7 @@ export const PLANNING_TOOLS = new Set(["plan_context", "create_goal", "update_st
 const PLAN_ONLY = new Set(["plan_context", "create_goal", "update_step", "revise_plan"]);
 
 // A job-search goal (interviews, applications, offers, a new role).
-export const isJobGoal = text => /\b(?:interviews?|jobs?|roles?|positions?|apply|applications?|offers?|hired|hiring|career|résumé|resume|recruiters?)\b/i.test(String(text || ""));
+export const isJobGoal = text => RESUME_WORD.test(String(text || "")) || /\b(?:interviews?|jobs?|roles?|positions?|apply|applications?|offers?|hired|hiring|career|résumé|resume|recruiters?)\b/i.test(String(text || ""));
 
 // A user step that asks for the job target (roles, titles, level, location).
 const ASKS_TARGET = /\b(?:target|roles?|titles?|positions?|location|level|seniority|job\s+(?:types?|preferences?))\b/i;
@@ -120,7 +121,11 @@ export const oldPlan = g => !(g.steps || []).some(s => s.owner);
 const firstSentence = s => String(s || "").split(/(?<=\.)\s/)[0].slice(0, 160);
 
 // What plan_context returns: everything to plan from, before writing a step.
-export function planContext({ goal, tools, all, connectors, isOn, docs, goals, memory = [] }) {
+// A remembered fact about where the user's search is heading.
+const DIRECTION = /\b(?:moving|transition\w*|pivot\w*|toward|towards|targeting|target|looking for|interested in|aiming|open to|focus(?:ing)? on|want(?:s|ing)? (?:to|a|an)|prefer\w*)\b[^.]*\b(?:roles?|jobs?|positions?|work|field|industry|ai|product|career|companies|startups?)\b/i;
+export const knowsDirection = memory => (memory || []).some(f => DIRECTION.test(typeof f === "string" ? f : f?.fact || ""));
+
+export function planContext({ goal, tools, all, connectors, isOn, docs, goals, memory = [], userText = "", lastAssistantText = "" }) {
   const job = isJobGoal(goal);
   const byFeature = new Map();
   for (const t of tools) {
@@ -142,10 +147,24 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals, m
     about_user: memory.map(f => (typeof f === "string" ? f : f?.fact)).filter(Boolean).slice(0, 40),
     existing_goals: (goals || []).map(g => `${g.goal} (${g.steps.filter(s => s.status === "done").length}/${g.steps.length} done)`),
     ...sameGoalNote(goal, goals),
+    ...directionNote({ job, memory, userText, lastAssistantText, hasResume: resumes.length > 0 }),
     playbook: job ? JOB_PLAYBOOK : GENERAL_PLAYBOOK,
     step_format: STEP_FORMAT,
     example: job ? JOB_EXAMPLE : GENERAL_EXAMPLE,
     checklist: CHECKLIST
+  };
+}
+
+// A job search needs to know where the user is heading, which a résumé doesn't
+// say. If memory doesn't either, ask once, then plan from the answer. When the
+// user is answering that question this turn, use the answer right away (the
+// memory pass saves it after the turn).
+function directionNote({ job, memory, userText, lastAssistantText, hasResume }) {
+  if (!job || knowsDirection(memory)) return {};
+  const answering = /\?\s*$/.test(String(lastAssistantText || "").trim()) && /\b(?:roles?|kind|direction|moving|aim|target|field)\b/i.test(lastAssistantText) && String(userText || "").trim().split(/\s+/).length >= 2;
+  if (answering) return { direction_from_user: String(userText).slice(0, 400), direction_note: "The user just told you where their search is heading: build the themes from this answer plus the résumé." };
+  return {
+    ask_first: `Before writing the plan, ask the user one short question and stop: whether they're targeting roles like their most recent one${hasResume ? " (name it from the résumé)" : ""} or moving toward something new — and if new, which fields. Don't create the goal this turn. Their answer is remembered, and you plan from it next turn.`
   };
 }
 
@@ -187,11 +206,11 @@ const JOB_PLAYBOOK = `Job-search goal. Before create_goal:
 Then plan in this shape, keeping only steps whose tools are in can_do_now:
 - Set the target and themes from the résumé and what you know (muse; docs_search, docs_read) — mark it done right after create_goal, since docs_read already ran, and state the themes in one line inviting changes.
 - Find, score and rank openings for the themes (muse; find_jobs, track_application) — one find_jobs call with the 2-3 themes and the location: it searches every theme, scores in parallel, ranks (open only, fits first, deadlines within two weeks first, then score, then pay) and broadens once by itself. Save only the good fits it ranks, at most 5. Muse can't search general job boards like Indeed or LinkedIn.
-- Draft tailored résumés for the top picks (muse; docs_add) — then the user reviews them (user, why review).
+- Draft tailored résumés for the top picks (muse; tailor_resume) — then the user reviews them (user, why review).
 - Apply in ranked order, nearest deadline first (muse; browser_fill, browser_click — only if the Chrome extension is connected) — the user approves each Submit (user, why approve).
 - Watch Gmail for replies and log them (muse; mail_search, mail_read, track_application — only if Gmail is connected).
 For "land N interviews in D days", also pass target_metric "interviews", target_count N and days D.
-After create_goal, keep working through the Muse steps this turn. End the turn the way a good recruiter would: a ranked shortlist with links, one line per job (fit, pay, deadline, remote or hybrid, how long it's been posted), deadlines called out first, drafts ready for the top picks, and one request for everything you still need to apply (for example contact details or a PDF), with a preview before anything is submitted. Don't end on a list of weak fits and a question.`;
+After create_goal, keep working through the Muse steps this turn. End the turn the way a good recruiter would: a ranked shortlist with links, one line per job (fit, pay, deadline, remote or hybrid, how long it's been posted), deadlines called out first, tailored drafts (tailor_resume) ready for the top picks, and one request for everything you still need to apply (for example contact details or a PDF), with a preview before anything is submitted. Don't end on a list of weak fits and a question.`;
 
 const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (web_search for facts, docs_search for the user's notes, calendar_list for their time) so the steps are concrete. Then write ${MIN_STEPS}-${MAX_STEPS} steps that Muse's tools can do, with user steps only where the user must decide, approve or act. After create_goal, start on step 1 this turn.`;
 
@@ -199,7 +218,7 @@ const JOB_EXAMPLE = {
   good: [
     { text: "Set target: Senior PM in applied AI / agent platforms or connected-vehicle AI, Detroit or remote", owner: "muse", tools: ["docs_search", "docs_read"], done_when: "level, location and 2-3 themes stated from the résumé and what the user is working on" },
     { text: "Find, score and rank openings for each theme", owner: "muse", tools: ["find_jobs", "track_application"], done_when: "a ranked shortlist with pay, deadline and remote; up to 5 good fits saved" },
-    { text: "Draft tailored résumés for the top picks", owner: "muse", tools: ["docs_add"], done_when: "a tailored draft is in the Library for each top pick" },
+    { text: "Draft tailored résumés for the top picks", owner: "muse", tools: ["tailor_resume"], done_when: "a tailored draft is in the Library for each top pick" },
     { text: "Review the drafts and share what's needed to apply", owner: "user", tools: [], why: "review", done_when: "drafts approved and contact details given" },
     { text: "Apply in ranked order, closing-soon first", owner: "muse", tools: ["browser_fill", "browser_click"], done_when: "each application submitted after the user approved it" }
   ],

@@ -54,22 +54,31 @@ test("goals AC14: plan_context gathers what to plan from: tools available now, a
 
 test("goals AC15: a plan whose steps don't say who does them, or ask the user what the résumé says, is refused with every problem at once", async () => {
   const resume = { id: "d1", title: "My resume", text: "..." };
+  const readResume = { tools: [call("docs_read", { doc_id: "d1" })] };
   const bad = [
     { text: "Confirm target roles and location", owner: "user", why: "missing_info", done_when: "the user said" },
     { text: "Search Gmail for recruiter replies", owner: "muse", tools: ["mail_search"], done_when: "replies logged" },
     "Apply to jobs"
   ];
-  const t = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview"), { tools: [call("create_goal", { goal: "Land an interview", steps: bad })] }, { text: "ok" }] });
+  const t = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview"), readResume, { tools: [call("create_goal", { goal: "Land an interview", steps: bad })] }, { text: "ok" }] });
   await t.turn({ text: "make a goal" });
-  assert.match(toolReply(t.llm, 2), /not a bare string/);
+  assert.match(toolReply(t.llm, 3), /not a bare string/);
 
-  const t2 = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview"), { tools: [call("create_goal", { goal: "Land an interview", steps: bad.slice(0, 2).concat([{ text: "Tailor the résumé", owner: "muse", tools: ["create_goal"], done_when: "drafts saved" }]) })] }, { text: "ok" }] });
+  const t2 = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview"), readResume, { tools: [call("create_goal", { goal: "Land an interview", steps: bad.slice(0, 2).concat([{ text: "Tailor the résumé", owner: "muse", tools: ["create_goal"], done_when: "drafts saved" }]) })] }, { text: "ok" }] });
   await t2.turn({ text: "make a goal" });
-  const reply = toolReply(t2.llm, 2);
+  const reply = toolReply(t2.llm, 3);
   assert.match(reply, /asks the user for their target, but their résumé is in the Library/);
   assert.match(reply, /mail_search needs Gmail, which isn't connected/);
   assert.match(reply, /create_goal plans or records progress/);
   assert.equal(t2.repo.data.goals.length, 0);
+});
+
+test("goals AC21: a job plan isn't saved until the résumé has been read this turn", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Product manager." };
+  const t = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview in 30 days"), { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: plan(3) })] }, { tools: [call("docs_read", { doc_id: "d1" })] }, { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: plan(3) })] }, { text: "ok" }] });
+  await t.turn({ text: "make a goal" });
+  assert.match(toolReply(t.llm, 2), /^Error: Read the résumé first/);
+  assert.equal(t.repo.data.goals.length, 1, "saved once the résumé was read");
 });
 
 test("goals AC16: a structured step is only marked done by one of its own tools", async () => {
@@ -277,4 +286,55 @@ test("goals AC20: asking for a goal that already exists doesn't create a duplica
   const t2 = setup({ repoSeed: { goals: [existing] }, script: [planFirst("Land at least one interview within 30 days"), { tools: [call("create_goal", { goal: "Land at least one interview within 30 days", steps: plan3, separate_from_existing: true })] }, { text: "ok" }] });
   await t2.turn({ text: "make me a second, separate interview goal" });
   assert.equal(t2.repo.data.goals.length, 2);
+});
+
+test("goals AC22: with nothing remembered about direction, Muse is told to ask once; the answer is used that turn and remembered", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Product manager at Ford. Experience 2018 - 2024." };
+  const t = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land at least one interview within 30 days"), { text: "Are you targeting roles like your last one at Ford, or moving toward something new?" }] });
+  await t.turn({ text: "please create a goal: Land at least one interview within 30 days" });
+  assert.match(JSON.parse(toolReply(t.llm)).ask_first, /ask the user one short question and stop/);
+  assert.equal(t.repo.data.goals.length, 0);
+
+  t.llm.json = async () => ({ facts: ["Moving toward applied AI and agent platform PM roles"] });
+  const t2 = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land at least one interview within 30 days"), { text: "Planning now." }] });
+  await t2.store.saveMessage(U, { id: "a1", role: "assistant", text: "Are you targeting roles like your last one at Ford, or moving toward something new?", t: 1 });
+  t2.llm.json = async () => ({ facts: ["Moving toward applied AI and agent platform PM roles"] });
+  await t2.turn({ text: "Something new: applied AI and agent platforms" });
+  const ctx = JSON.parse(toolReply(t2.llm));
+  assert.equal(ctx.ask_first, undefined);
+  assert.match(ctx.direction_from_user, /applied AI and agent platforms/);
+  assert.deepEqual((await t2.store.getState(U)).memory.map(f => f.fact), ["Moving toward applied AI and agent platform PM roles"]);
+});
+
+test("goals AC23: tailor_resume writes a full résumé from the original and marks the saved job drafted; a placeholder résumé is refused", async () => {
+  const original = "Ling Wang\nling@example.com · Detroit, MI\n\nSummary\nProduct manager, connected vehicle platforms.\n\nExperience\nProduct Manager — Ford Motor Company, 2018 - 2024\n- Led camera streaming (WebRTC/HLS) and telematics products.\n\nEducation\nPhD Computer Engineering";
+  const tailored = "Ling Wang\nling@example.com · Detroit, MI\n\nSummary\nProduct manager who ships AI-powered connected vehicle features.\n\nExperience\nProduct Manager — Ford Motor Company, 2018 - 2024\n- Led AI-assisted camera streaming (WebRTC/HLS) and telematics products.\n\nEducation\nPhD Computer Engineering";
+  const goal = { id: "g1", goal: "Land 1 interview", steps: steps(3).map(text => ({ text, status: "todo" })), applications: [{ company: "autointegrate", role: "Senior Product Manager, Intelligence & AI", status: "saved", t: 1 }] };
+  const t = setup({ repoSeed: { docs: [{ id: "d1", title: "Ling resume", text: original }], goals: [goal] }, services: { webOpen: async () => ({ status: 200, json: { text: "posting ".repeat(60) } }) },
+    script: [
+      { tools: [call("tailor_resume", { company: "Auto Integrate", role: "Senior Product Manager, Intelligence & AI", url: "https://jobs/ai", goal_id: "g1" })] },
+      { tools: [call("docs_add", { title: "Tailored Résumé for Tekmetric", text: "(Draft tailored résumé for Senior Product Manager, AI at Tekmetric)" })] },
+      { text: "ok" }
+    ] });
+  t.llm.json = async () => ({ resume: tailored, changes: ["Led with AI"], gaps: ["No dealer-software experience"] });
+  await t.turn({ text: "tailor my résumé" });
+  const out = JSON.parse(toolReply(t.llm, 1));
+  assert.equal(out.title, "Résumé — Auto Integrate · Senior Product Manager, Intelligence & AI");
+  assert.deepEqual(out.gaps, ["No dealer-software experience"]);
+  assert.equal(out.tracked, "drafted");
+  assert.equal(t.repo.data.docs.find(d => d.id === out.doc_id).text, tailored);
+  assert.equal(t.repo.data.goals[0].applications[0].status, "drafted", "matched “Auto Integrate” to the board's “autointegrate”");
+  assert.match(toolReply(t.llm, 2), /^Error: “Tailored Résumé for Tekmetric” is only \d+ characters: a résumé or cover letter must be the full document/);
+  assert.equal(t.repo.data.docs.length, 2);
+});
+
+test("goals AC24: tailor_resume refuses to save a résumé that's a stub or invents dates", async () => {
+  const original = "Ling Wang\n\nExperience\nProduct Manager — Ford, 2018 - 2024\n- telematics\n".repeat(4);
+  const t = setup({ repoSeed: { docs: [{ id: "d1", title: "Ling resume", text: original }] }, services: { webOpen: async () => ({ status: 200, json: { text: "posting ".repeat(60) } }) },
+    script: [{ tools: [call("tailor_resume", { company: "Engine", role: "Senior PM", url: "https://jobs/engine" })] }, { text: "ok" }] });
+  const replies = [{ resume: "(Draft tailored résumé for Senior PM at Engine)" }, { resume: original.replace("2018", "2012") }];
+  t.llm.json = async () => replies.shift();
+  await t.turn({ text: "tailor" });
+  assert.match(toolReply(t.llm, 1), /^Error: Couldn't write a usable tailored résumé \(it has dates the original doesn't \(2012\)\)/);
+  assert.equal(t.repo.data.docs.length, 1);
 });

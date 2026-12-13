@@ -29,3 +29,13 @@ test("only read-only tools are marked parallel", () => {
   assert.deepEqual(marked, ["calendar_list", "contacts_lookup", "docs_read", "docs_search", "jobs_search", "mail_read", "mail_search", "plan_context", "score_fit", "web_open", "web_search"]);
   assert.ok(allTools().length > marked.length);
 });
+
+test("plan_context and docs_read run first in a step, whatever order the model asked for them", async () => {
+  const log = [];
+  const tool = (name, flags = {}) => ({ name, ...flags, execute: async () => { log.push(name); return name; } });
+  const tools = [tool("create_goal"), tool("plan_context", { parallel: true, early: true }), tool("docs_read", { parallel: true, early: true }), tool("find_jobs")];
+  const out = await runToolCalls(tools, [{ name: "create_goal" }, { name: "plan_context" }, { name: "docs_read" }, { name: "find_jobs" }]);
+  assert.deepEqual(log.slice(0, 2).sort(), ["docs_read", "plan_context"]);
+  assert.deepEqual(log.slice(2), ["create_goal", "find_jobs"]);
+  assert.deepEqual(out.map(r => r.content), ["create_goal", "plan_context", "docs_read", "find_jobs"], "results stay in the model's order");
+});

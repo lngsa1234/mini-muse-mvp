@@ -16,6 +16,7 @@ export const DEFAULT_MOCKS = {
   docs_search: "No passages matched. Try other keywords.",
   docs_read: { error: "no document" },
   docs_add: { doc_id: "doc-1" },
+  tailor_resume: (input) => ({ doc_id: "doc-tailored-1", title: `Résumé — ${input.company} · ${input.role}`, changes: ["Led with the role's focus"], gaps: [], next: "Tell the user it's in the Library for review." }),
   docs_remove: { error: "no document" },
   web_search: [],
   web_open: { title: "", text: "" },

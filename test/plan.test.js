@@ -115,3 +115,27 @@ test("gradePlan scores a run against a plan case", () => {
   assert.ok(lazy.failures.some(f => /never succeeded/.test(f)));
   assert.ok(lazy.failures.some(f => /before calling plan_context/.test(f)));
 });
+
+test("job planning asks once about direction when memory doesn't say, and uses the answer the same turn", async () => {
+  const { knowsDirection } = await import("../server/agent/plan.js");
+  const base = { goal: "Land at least one interview within 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [{ id: "d1", title: "My CV", text: "" }], goals: [] };
+  const ask = planContext({ ...base, memory: [] });
+  assert.match(ask.ask_first, /ask the user one short question and stop/);
+  assert.match(ask.ask_first, /name it from the résumé/);
+  const known = planContext({ ...base, memory: [{ fact: "Moving toward applied AI and agent platform PM roles" }] });
+  assert.equal(known.ask_first, undefined);
+  const answering = planContext({ ...base, memory: [], userText: "Something new: applied AI and agent platforms, also open to automotive AI", lastAssistantText: "Are you targeting roles like your last one at Ford, or moving toward something new?" });
+  assert.equal(answering.ask_first, undefined);
+  assert.match(answering.direction_from_user, /applied AI and agent platforms/);
+  assert.equal(planContext({ ...base, goal: "Plan a trip to Chicago", memory: [] }).ask_first, undefined, "only for job goals");
+  assert.equal(knowsDirection([{ fact: "Prefers remote or Detroit-area roles" }]), true);
+  assert.equal(knowsDirection([{ fact: "Vegetarian" }, { fact: "Has two cats" }]), false);
+});
+
+test("résumé matching understands accents (\\b doesn't), without matching look-alikes", async () => {
+  const { RESUME_OR_LETTER, RESUME_WORD } = await import("../public/js/core/words.js");
+  for (const s of ["Tailor the résumé for each", "Update résumé.", "Tailored Résumé for Tekmetric", "my resume", "résumés", "my CV", "a cover letter"]) assert.ok(RESUME_OR_LETTER.test(s), s);
+  for (const s of ["presumed", "CVS pharmacy", "Land an interview"]) assert.ok(!RESUME_OR_LETTER.test(s), s);
+  assert.ok(!RESUME_WORD.test("a cover letter"));
+  assert.equal(isJobGoal("Polish my résumé"), true);
+});

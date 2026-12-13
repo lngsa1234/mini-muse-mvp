@@ -53,3 +53,19 @@ test("memory AC4: forget with no matching fact removes nothing and says so", asy
   assert.equal(toolReply(t.llm), "No memory matched 'cats'.");
   assert.deepEqual(await memoryOf(t), ["Lives in Detroit"]);
 });
+
+test("memory AC7: after a turn, lasting facts the user stated are saved automatically with a chip; the setting turns it off", async () => {
+  const { setup, U } = await import("../testkit/agent.js");
+  const t = setup({ script: [{ text: "Got it." }] });
+  t.llm.json = async () => ({ facts: ["Moving toward applied AI and agent platform PM roles"] });
+  const msg = await t.turn({ text: "Just so you know, I'm moving toward applied AI and agent platform PM roles" });
+  assert.ok(msg.acts.some(a => a.tool === "remember" && a.label === "Remembered: Moving toward applied AI and agent platform PM roles" && a.auto));
+  const state = await t.store.getState(U);
+  assert.deepEqual(state.memory.map(f => f.fact), ["Moving toward applied AI and agent platform PM roles"]);
+
+  const off = setup({ script: [{ text: "Got it." }] });
+  await off.store.patchState(U, { prefs: { autoMemory: false } });
+  off.llm.json = async () => ({ facts: ["Should not be saved"] });
+  await off.turn({ text: "Just so you know, I'm moving toward applied AI and agent platform PM roles" });
+  assert.deepEqual((await off.store.getState(U)).memory || [], []);
+});

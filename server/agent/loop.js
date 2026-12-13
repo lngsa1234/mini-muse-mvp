@@ -29,14 +29,20 @@ async function runOne(tools, tu) {
 // writes, nothing in the user's browser) run at the same time; everything else
 // runs alone, in order, so a write never races a read. Results keep the
 // model's order. Eight score_fit calls take one score's time, not eight.
+//
+// Tools marked early (plan_context, docs_read) run before the rest of the step:
+// a model that asks for plan_context and create_goal together, in either
+// order, gets its plan checked against the facts instead of a refusal.
 export async function runToolCalls(tools, toolUses) {
-  const results = [];
-  const parallel = tu => !!tools.find(t => t.name === tu.name)?.parallel;
-  for (let i = 0; i < toolUses.length;) {
+  const flag = (tu, k) => !!tools.find(t => t.name === tu.name)?.[k];
+  const order = [...toolUses.keys()].sort((a, b) => flag(toolUses[b], "early") - flag(toolUses[a], "early") || a - b);
+  const results = new Array(toolUses.length);
+  for (let i = 0; i < order.length;) {
     let j = i + 1;
-    if (parallel(toolUses[i])) while (j < toolUses.length && parallel(toolUses[j])) j++;
-    const batch = toolUses.slice(i, j);
-    results.push(...(batch.length > 1 ? await Promise.all(batch.map(tu => runOne(tools, tu))) : [await runOne(tools, batch[0])]));
+    if (flag(toolUses[order[i]], "parallel")) while (j < order.length && flag(toolUses[order[j]], "parallel") && flag(toolUses[order[j]], "early") === flag(toolUses[order[i]], "early")) j++;
+    const batch = order.slice(i, j);
+    const out = batch.length > 1 ? await Promise.all(batch.map(k => runOne(tools, toolUses[k]))) : [await runOne(tools, toolUses[batch[0]])];
+    batch.forEach((k, n) => { results[k] = out[n]; });
     i = j;
   }
   return results;

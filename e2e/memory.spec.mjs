@@ -15,5 +15,5 @@ test("memory AC5: deleting a fact in Settings removes it and audits it as by you
 test("memory AC6: with nothing remembered, the list suggests telling Muse a preference in Chat", async ({ page }) => {
   await open(page);
   await goTo(page, "settings");
-  await expect(page.locator("#memList")).toContainText("Muse doesn't know anything about you yet. Tell it a preference in Chat");
+  await expect(page.locator("#memList")).toContainText("Muse doesn't know anything about you yet. Tell it about yourself in Chat");
 });

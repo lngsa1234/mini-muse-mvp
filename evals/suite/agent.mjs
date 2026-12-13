@@ -40,7 +40,7 @@ export async function runAgent(llm, testCase, { tier = "quick", strict = false }
   const calls = [], unmocked = [];
   const counts = {};
   const tools = activeTools(ctx).map(t => ({
-    name: t.name, description: t.description, inputSchema: t.inputSchema, parallel: !!t.parallel && !t.client,
+    name: t.name, description: t.description, inputSchema: t.inputSchema, parallel: !!t.parallel && !t.client, early: !!t.early,
     execute: async input => {
       const n = counts[t.name] = (counts[t.name] ?? -1) + 1;
       const call = { name: t.name, skill: skillOf(t.name), input: input || {} };

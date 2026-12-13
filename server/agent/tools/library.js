@@ -1,5 +1,6 @@
 // Library: docs_search, docs_read, docs_add, docs_remove.
 import { S } from "./schema.js";
+import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { rankDocs } from "../../../public/js/features/library/rank.js";
 
 export default {
@@ -13,7 +14,7 @@ export default {
         h.act(`“${query}” → ${r.length ? r.map(x => x.title + " (" + x.score + ")").join(", ") : "no matches"}`, { query: String(query || ""), matches: r.length });
         return r.length ? r : "No passages matched. Try other keywords.";
       } },
-    { name: "docs_read", parallel: true, description: "Read a whole document from the Library by doc_id (first 6000 characters).",
+    { name: "docs_read", parallel: true, early: true, description: "Read a whole document from the Library by doc_id (first 6000 characters).",
       inputSchema: { type: "object", properties: { doc_id: S }, required: ["doc_id"] },
       run: async ({ doc_id }, ctx, h) => {
         const key = String(doc_id), docs = await ctx.docs();
@@ -28,6 +29,9 @@ export default {
       run: async ({ title, text }, ctx, h) => {
         const t = String(title || "").trim(), body = String(text || "").trim();
         if (!t) throw new Error("title is empty"); if (!body) throw new Error("text is empty");
+        // A résumé or cover letter is a whole document, never a stub like
+        // "(Draft tailored résumé for …)". Tailored résumés come from tailor_resume.
+        if (isResumeTitle(t) && body.length < 400) throw new Error(`“${t}” is only ${body.length} characters: a résumé or cover letter must be the full document. For a tailored résumé, call tailor_resume (company, role, posting url) instead; don't save a placeholder.`);
         const doc = await ctx.repo.createDoc(t, body); ctx.changed("docs");
         h.act(`${t} (${body.length} characters)`); return { doc_id: doc.id };
       } },

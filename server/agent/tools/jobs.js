@@ -5,6 +5,8 @@ import { rankDocs } from "../../../public/js/features/library/rank.js";
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { rankJobs } from "../jobrank.js";
 import { findJobs } from "../findjobs.js";
+import { tailorPrompt, checkTailored } from "../../../public/js/features/jobs/tailor.js";
+import { RESUME_WORD } from "../../../public/js/core/words.js";
 
 // Every job scored this turn: score_fit calls and the jobs find_jobs scored.
 // rank_jobs and track_application (the save rule) read this.
@@ -25,7 +27,7 @@ async function scoreJob(ctx, { company, role, url, posting_text, preferences }) 
   return { resume, fit: buildFit(out, resume.text, posting) };
 }
 
-const RESUME_TITLE = /\b(?:résumé|resume|cv)\b/i;
+const RESUME_TITLE = RESUME_WORD;
 const call = async p => { const r = await p; if (r.status >= 400) throw new Error(r.json?.message || r.json?.error || `request failed (${r.status})`); return r.json; };
 
 // The user's résumé from the Library: a document titled like one, else the best search match.
@@ -38,7 +40,7 @@ export function findResume(docs) {
 
 export default {
   id: "jobs",
-  guidance: "Jobs: to find openings for the user, call find_jobs once with 2-3 themes and a location (their city or remote, e.g. \"Detroit, MI or remote\"). A theme is 1-2 job titles at the user's level plus 1-3 domain words, taken from the résumé AND what you know about the user — where they're strong and where they're heading (e.g. { titles: [\"Senior Product Manager\"], domains: [\"applied AI\", \"agent platform\"] } and { titles: [\"Senior Product Manager\"], domains: [\"connected vehicle\", \"automotive AI\"] }). Never search a bare title: it finds jobs in any field. find_jobs searches, filters, scores in parallel, ranks and broadens once by itself; present its ranking as it is — a ranked shortlist with links and one line per job (fit, pay, deadline, remote, how long it's been posted), the closing-soon ones first — then save the good fits (track_application, status saved, at most 5), draft tailored résumés for the top picks with docs_add, and ask once for anything you need to apply. If it finds no good fits, say what you searched and why the results were weak, and suggest different themes; don't list weak jobs. Use jobs_search and score_fit only for specific companies' boards the user names or a single posting, and rank_jobs after scoring those. Muse cannot search general job sites (LinkedIn, Indeed, Glassdoor and the like): their terms forbid automated searching; you may mention one for the user to browse themselves. Recommend applying only for strong or possible fits without dealbreakers. When tailoring a résumé or cover letter, work the missing keywords in only where the résumé truthfully supports them.",
+  guidance: "Jobs: to find openings for the user, call find_jobs once with 2-3 themes and a location (their city or remote, e.g. \"Detroit, MI or remote\"). A theme is 1-2 job titles at the user's level plus 1-3 domain words, taken from the résumé AND what you know about the user — where they're strong and where they're heading (e.g. { titles: [\"Senior Product Manager\"], domains: [\"applied AI\", \"agent platform\"] } and { titles: [\"Senior Product Manager\"], domains: [\"connected vehicle\", \"automotive AI\"] }). Never search a bare title: it finds jobs in any field. find_jobs searches, filters, scores in parallel, ranks and broadens once by itself; present its ranking as it is — a ranked shortlist with links and one line per job (fit, pay, deadline, remote, how long it's been posted), the closing-soon ones first — then save the good fits (track_application, status saved, at most 5), write tailored résumés for the top picks with tailor_resume (never docs_add with a placeholder), and ask once for anything you need to apply. If it finds no good fits, say what you searched and why the results were weak, and suggest different themes; don't list weak jobs. Use jobs_search and score_fit only for specific companies' boards the user names or a single posting, and rank_jobs after scoring those. Muse cannot search general job sites (LinkedIn, Indeed, Glassdoor and the like): their terms forbid automated searching; you may mention one for the user to browse themselves. Recommend applying only for strong or possible fits without dealbreakers. Tailored résumés come from tailor_resume, which keeps to what the original résumé truthfully supports.",
   tools: [
     { name: "find_jobs", description: "The job search, in one call: give 1-3 themes, each { titles: 1-2 job titles at the user's level, domains: 1-3 domain words from their résumé and what you know about them (where they're strong and where they're heading) }, and a location like \"Detroit, MI or remote\". It searches employers' hiring sites for every theme, skips postings that aren't product roles or don't touch a theme, scores the rest against the Library résumé in parallel, ranks them (fits first, applications closing within two weeks first, then score, then pay; closed postings dropped), and broadens to adjacent titles once if fewer than 3 are good fits. Returns the ranked shortlist with a one-line reason each. Use it for any job search; use jobs_search and score_fit only for specific companies' boards or a single posting.",
       inputSchema: { type: "object", properties: {
@@ -53,6 +55,39 @@ export default {
         const { scored, ...result } = out;
         h.act(`${out.searched.postings} postings for ${out.themes.length} theme${out.themes.length === 1 ? "" : "s"}, scored ${out.searched.scored}${out.broadened ? " (broadened)" : ""}: ${out.good} good fit${out.good === 1 ? "" : "s"}${out.ranked[0] && out.good ? `, top ${out.ranked[0].company}` : ""}`, { scored });
         return result;
+      } },
+    { name: "tailor_resume", description: "Write a tailored version of the user's Library résumé for one job and save it to the Library as a new document (the original is untouched). Uses only facts in the original résumé, leads with what the posting asks for, and reports what it emphasized and which requirements the résumé doesn't support. Pass company, role and the posting url (or posting_text); pass goal_id to mark a tracked job drafted. Use this instead of docs_add for tailored résumés.",
+      inputSchema: { type: "object", properties: { company: S, role: S, url: S, posting_text: S, goal_id: S }, required: ["company", "role"] },
+      run: async ({ company, role, url, posting_text, goal_id }, ctx, h) => {
+        const resume = findResume(await ctx.docs());
+        if (!resume) throw new Error("No résumé in the Library. Ask the user to add their résumé on the Library page first.");
+        let posting = String(posting_text || "").trim();
+        if (posting.length < 200) {
+          if (!/^https?:\/\//i.test(String(url || ""))) throw new Error("Pass the posting url or its full text.");
+          posting = (await call(ctx.services.webOpen({ url: String(url) }))).text || "";
+        }
+        if (posting.length < 200) throw new Error("Couldn't read enough of the posting. Pass its text in posting_text.");
+        let out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }), { tier: "default", signal: ctx.signal });
+        let problems = checkTailored(out?.resume, resume.text);
+        if (problems.length) {
+          // One more try, told what was wrong.
+          out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }) + `\n\nYour last attempt was rejected: ${problems.join("; ")}. Write the complete résumé.`, { tier: "default", signal: ctx.signal });
+          problems = checkTailored(out?.resume, resume.text);
+          if (problems.length) throw new Error(`Couldn't write a usable tailored résumé (${problems.join("; ")}). Tell the user, and don't save a placeholder.`);
+        }
+        const title = `Résumé — ${company} · ${role}`;
+        const doc = await ctx.repo.createDoc(title, String(out.resume).trim());
+        ctx.changed("docs");
+        let tracked = null;
+        if (goal_id) {
+          try {
+            const g = (await ctx.goals()).find(x => x.id === String(goal_id));
+            const app = g && (g.applications || []).find(a => String(a.company).toLowerCase().replace(/[^a-z0-9]/g, "") === String(company).toLowerCase().replace(/[^a-z0-9]/g, ""));
+            if (app && app.status === "saved") { await ctx.repo.updateGoal(g.id, { application: { ...app, status: "drafted", note: `tailored résumé: ${title}` } }); ctx.changed("plans"); tracked = "drafted"; }
+          } catch (_) { /* tracking is a bonus; the document is saved */ }
+        }
+        h.act(`${title} (${String(out.resume).length} characters)${tracked ? " · marked drafted" : ""}`, { company: String(company), role: String(role), doc_id: doc.id });
+        return { doc_id: doc.id, title, changes: (out.changes || []).slice(0, 6), gaps: (out.gaps || []).slice(0, 6), ...(tracked ? { tracked } : {}), next: "Tell the user it's in the Library for review, with the main changes and any gaps; don't paste the whole résumé." };
       } },
     { name: "jobs_search", parallel: true, description: "Find open roles on employers' own hiring sites. Two modes. Without boards (discovery): searches a fixed list of hiring sites (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday) and returns only single job postings at any company, from the last 30 days unless days says otherwise. Pass up to 3 comma-separated titles as keywords and up to 2 places joined by \"or\" as location (e.g. \"Detroit, MI or remote\"); it searches each pair. Recruiter and aggregator postings are dropped, and so are postings tied to another country unless region is \"any\" (default \"US\"). With boards: lists the openings on specific companies' boards, up to 15 entries like \"greenhouse:stripe\", \"lever:palantir\", \"ashby:openai\", or the board URL; keywords are comma-separated title phrases (a title matches if it has every word of any phrase). location: a place, or \"remote\". days: only recent postings. Returns up to 25 matches with url and a short snippet.",
       inputSchema: { type: "object", properties: { boards: { type: "array", items: S }, keywords: S, location: S, days: { type: "integer" }, region: S } },

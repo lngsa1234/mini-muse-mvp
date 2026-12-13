@@ -9,6 +9,11 @@ import { open, goTo, seen, serverState, call } from "./helpers.mjs";
 // ---- Test data ------------------------------------------------------------
 
 const resume = { id: "r1", title: "Résumé", text: "Senior product manager, 6 years at Ford leading connected vehicle platforms, telematics and camera streaming. Product roadmap, SQL, A/B testing, stakeholder management, Detroit." };
+// A full tailored résumé (docs_add refuses a résumé that's only a line or two).
+const tailoredForAcme = [resume.text, "", "Experience", "Senior Product Manager, Connected Vehicle Platforms — Ford Motor Company, Dearborn MI",
+  "- Owned the telematics platform roadmap across engineering and design; ran A/B tests and analyzed results with SQL.",
+  "- Led camera streaming (WebRTC/HLS) features for connected cars, from discovery to launch.",
+  "- Partnered with stakeholders across product, legal and operations on IoT data programs.", "", "Skills", "Roadmaps, SQL, A/B testing, telematics, IoT, stakeholder management"].join("\n");
 const posting = "Acme is hiring a Senior Product Manager in Detroit to own our connected-car platform. You will set the roadmap, work with engineering and design, run A/B tests and analyze data with SQL. 5+ years of product management experience required. Experience with telematics or IoT is a strong plus. Hybrid, Detroit office.";
 const jobs = [
   { company: "Acme", title: "Senior Product Manager", location: "Detroit, MI", url: "https://boards.greenhouse.io/acme/jobs/1", snippet: "Own the connected-car platform." },
@@ -62,6 +67,7 @@ test.describe("J1 Land interviews within a deadline", () => {
       docs: [resume], jobs, fit, google: true,
       script: [
         { tools: [call("plan_context", { goal: "Land 3 interviews in 30 days" })] },
+        { tools: [call("docs_read", { doc_id: resume.id })] },
         { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: [
           { text: "Read your résumé and set target roles", owner: "muse", tools: ["docs_search", "docs_read"], done_when: "target roles and location are set" },
           { text: "Find openings", owner: "muse", tools: ["jobs_search", "score_fit", "track_application"], done_when: "strong fits are saved" },
@@ -71,7 +77,7 @@ test.describe("J1 Land interviews within a deadline", () => {
         { tools: [call("score_fit", { company: "Acme", role: "Senior Product Manager", posting_text: posting })] },
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "saved", url: jobs[0].url })] },
         { text: "Acme is a strong fit. Want me to tailor your résumé and apply?" },
-        { tools: [call("docs_add", { title: "Résumé — Acme Senior PM", text: resume.text + " Telematics platform roadmap." })] },
+        { tools: [call("docs_add", { title: "Résumé — Acme Senior PM", text: tailoredForAcme })] },
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "drafted" })] },
         { tools: [call("browser_fields", {})] },
         { tools: [call("browser_fill", { fields: [{ selector: "#name", value: "Ling" }, { selector: "#email", value: "ling@example.com" }] })] },
