@@ -1,0 +1,36 @@
+// Vercel Edge functions can't bundle Node built-ins (node:crypto, node:fs, ...).
+// Walk each Edge function's static imports and fail on any node: module, so a
+// change like "trace.js imports userdata.js" fails here, not in the Vercel build.
+// Dynamic import() is fine: it is only loaded when that code path runs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const apiFiles = dir => readdirSync(dir).flatMap(f => {
+  const p = path.join(dir, f);
+  return statSync(p).isDirectory() ? apiFiles(p) : p.endsWith(".js") ? [p] : [];
+});
+const edgeFunctions = apiFiles(path.join(root, "api")).filter(f => /runtime:\s*["']edge["']/.test(readFileSync(f, "utf8")));
+
+function nodeImports(file, chain = [], seen = new Set(), found = []) {
+  if (seen.has(file)) return found;
+  seen.add(file);
+  const rel = path.relative(root, file);
+  for (const m of readFileSync(file, "utf8").matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gm)) {
+    const spec = m[1];
+    if (spec.startsWith("node:")) found.push([...chain, rel, spec].join(" -> "));
+    else if (spec.startsWith(".")) nodeImports(path.resolve(path.dirname(file), spec), [...chain, rel], seen, found);
+  }
+  return found;
+}
+
+test("there are Edge functions to check", () => assert.ok(edgeFunctions.length >= 1));
+
+for (const f of edgeFunctions) {
+  test(`Edge function ${path.relative(root, f)} imports no Node built-ins`, () => {
+    assert.deepEqual(nodeImports(f), []);
+  });
+}

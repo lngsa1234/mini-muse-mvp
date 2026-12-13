@@ -13,7 +13,6 @@
  */
 import { writeBatch, listTraces, listTurnRows, getTrace, listLogs } from "./trace-store.js";
 import { toTurn, fromChat } from "./trace-turns.js";
-import { makeDbStore } from "./userdata.js";
 import { loadScoreboard, loadRun, setAuthorVerdict, gradesForTraces } from "./eval-store.js";
 
 // Env flags (read per-call so tests/deploys can flip them without a restart).
@@ -98,7 +97,9 @@ export async function handleListTraces(userId, query = {}) {
   }
 }
 
-const listChat = userId => makeDbStore().listChat(userId, 1000);
+// Loaded only when needed: api/llm.js (an Edge function) imports this file, and
+// userdata.js -> db.js uses node:crypto, which the Edge runtime can't bundle.
+const listChat = async userId => (await import("./userdata.js")).makeDbStore().listChat(userId, 1000);
 export async function handleListTurns(userId, query = {}, deps = { listTurnRows, gradesForTraces, listChat }) {
   let rows;
   try {
