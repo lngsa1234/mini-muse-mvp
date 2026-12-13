@@ -18,6 +18,7 @@
 .obs-tools{max-width:280px;line-height:1.9}
 .obs-reply{color:var(--muted);max-width:360px}
 .obs-flags-col{width:170px}
+.obs-src{display:inline-block;margin-left:6px;font:600 10px var(--f-body);color:var(--muted);border:1px dashed var(--line);padding:0 5px;border-radius:5px;vertical-align:1px}
 .obs-kind{display:inline-block;margin-right:6px;font:600 10px var(--f-mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--sunk);padding:1px 5px;border-radius:5px}
 .obs-tool{display:inline-block;font:600 11.5px var(--f-mono);color:var(--link);background:var(--link-soft);padding:1px 6px;border-radius:6px;white-space:nowrap}
 .obs-tool.bad{color:var(--bad);background:var(--bad-soft);text-decoration:line-through}

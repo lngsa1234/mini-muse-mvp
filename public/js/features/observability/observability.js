@@ -62,11 +62,11 @@ function visible() {
 
 function turnRow(t) {
   const on = t.traceId === selected;
-  const prompt = t.prompt != null ? clip(t.prompt, 140) : t.name;
+  const prompt = t.prompt != null ? clip(t.prompt, 140) : t.name === "agent.turn" ? null : t.name;
   const sub = t.kind !== "user" ? `<span class="obs-kind">${esc(t.kind)}</span>` : "";
   return `<tr class="obs-tr${on ? " on" : ""}${t.flags.some(f => f.kind === "error") ? " has-err" : ""}" data-obs-trace="${esc(t.traceId)}" tabindex="0">
       <td class="obs-when">${esc(when(t.startedAt))}<div class="muted">${ms(t.durationMs)}</div></td>
-      <td class="obs-prompt">${sub}${esc(prompt || "(no prompt captured)")}</td>
+      <td class="obs-prompt">${sub}${prompt ? esc(prompt) : `<span class="muted" title="Turns traced before Nov 26 don't record their prompt, and no chat message matched this one">prompt not recorded</span>`}${t.recovered === "chat" ? `<span class="obs-src" title="This older turn didn't record its prompt; it's the chat message sent when the turn started">from chat</span>` : ""}</td>
       <td class="obs-tools">${toolChips(t.tools)}</td>
       <td class="obs-reply">${t.reply ? esc(clip(t.reply, 180)) : `<span class="muted">—</span>`}</td>
       <td class="obs-flags-col">${flagChips(t)}</td>
@@ -105,9 +105,10 @@ function story(spans) {
   const root = spans.find(s => s.name === "agent.turn" && !s.parentSpanId) || spans.find(s => s.name === "agent.turn") || {};
   const a = root.attributes || {};
   const steps = [...spans].filter(s => s.name === "gen_ai.chat" || String(s.name).startsWith("tool.")).sort((x, y) => x.startedAt - y.startedAt);
-  const prompt = a["agent.input.text"] != null ? attrValue(a["agent.input.text"]) : null;
+  const row = turns.find(t => t.traceId === root.traceId);
+  const prompt = a["agent.input.text"] != null ? attrValue(a["agent.input.text"]) : row?.prompt ?? null;
   const reply = a["agent.output.text"] != null ? attrValue(a["agent.output.text"])
-    : attrValue([...steps].reverse().find(s => s.name === "gen_ai.chat")?.attributes?.["gen_ai.response.content"]);
+    : attrValue([...steps].reverse().find(s => s.name === "gen_ai.chat" && s.attributes?.["gen_ai.response.content"])?.attributes?.["gen_ai.response.content"]) || row?.reply || "";
   const items = steps.map(s => {
     const at = s.attributes || {};
     if (s.name === "gen_ai.chat") {

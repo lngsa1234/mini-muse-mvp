@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTurn, claimsAction } from "../server/trace-turns.js";
+import { toTurn, claimsAction, fromChat } from "../server/trace-turns.js";
 import { handleListTurns } from "../server/trace.js";
 
 const row = (attrs, tools = [], extra = {}) => ({ traceId: "t1", name: "agent.turn", rootKind: "turn", startedAt: 1, durationMs: 900, status: "ok", rootAttributes: attrs, tools, ...extra });
@@ -39,4 +39,29 @@ test("the turns endpoint adds eval grades and still answers when the scoreboard 
   const noBoard = await handleListTurns("u", {}, { listTurnRows: async () => rows, gradesForTraces: async () => { throw new Error("no table"); } });
   assert.equal(noBoard.status, 200);
   assert.equal(noBoard.json.turns[0].grade, null);
+});
+
+test("older turns without a recorded prompt get it, and the reply, from chat history", async () => {
+  const start = Date.parse("2026-11-20T15:00:00Z");
+  const chat = [
+    { role: "user", text: "an older message", t: start - 120000 },
+    { role: "assistant", text: "old reply", t: start - 110000 },
+    { role: "user", text: "find PM roles in Detroit", t: start + 40 },
+    { role: "assistant", text: "Here are 4 roles.", t: start + 5000 }
+  ];
+  const old = { traceId: "o1", name: "agent.turn", startedAt: start, durationMs: 4000, status: "ok", rootAttributes: { "app.mode": "quick" }, tools: [{ name: "jobs_search", status: "ok" }], lastModelText: null };
+  const out = await handleListTurns("u", {}, { listTurnRows: async () => [old], gradesForTraces: async () => ({}), listChat: async () => chat });
+  const t = out.json.turns[0];
+  assert.equal(t.prompt, "find PM roles in Detroit");
+  assert.equal(t.reply, "Here are 4 roles.");
+  assert.equal(t.recovered, "chat");
+
+  const fromModel = toTurn({ ...old, lastModelText: "From the model span." });
+  assert.equal(fromModel.reply, "From the model span.");
+  assert.equal(fromModel.prompt, null);
+  assert.equal(fromModel.recovered, "none");
+
+  const checkin = toTurn({ ...old, ...fromChat(old, [{ role: "checkin", text: "", t: start + 10 }]) });
+  assert.equal(checkin.prompt, "Daily check-in");
+  assert.equal(checkin.kind, "checkin");
 });

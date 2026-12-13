@@ -5,6 +5,11 @@
  * what happened: the prompt, the tools called in order, the reply, and flags
  * worth a look. trace-store's listTurns() reads those from the turn's spans in
  * one query; toTurn() (pure, tested in test/trace-turns.test.js) shapes them.
+ *
+ * Turns traced before Nov 26 2026 don't carry agent.input.text or
+ * agent.output.text. For those, the prompt comes from chat history (the user
+ * message saved within 10s of the trace start, as the trajectory evals do) and
+ * the reply from the last model response on the trace, or the chat.
  */
 
 // Words a reply uses when it says it *did* something.
@@ -18,11 +23,13 @@ export function toTurn(row) {
   const a = row.rootAttributes || {};
   const tools = (row.tools || []).map(t => ({ name: t.name, ok: t.status !== "error" }));
   const isTurn = row.name === "agent.turn";
-  const reply = text(a["agent.output.text"]);
+  const reply = a["agent.output.text"] != null ? text(a["agent.output.text"]) : text(row.lastModelText) || row.chatReply || "";
+  let prompt = isTurn ? (a["agent.input.text"] != null ? text(a["agent.input.text"]) : row.chatPrompt ?? null) : null;
+  if (isTurn && !prompt && (a["agent.input.kind"] || row.chatKind) === "checkin") prompt = "Daily check-in";
   const error = a["agent.output.error"] || (row.status === "error" ? "error" : null);
   const approvals = Array.isArray(a["agent.output.approvals"]) ? a["agent.output.approvals"] : [];
   const flags = [];
-  if (error) flags.push({ kind: "error", label: "error: " + String(error) });
+  if (error) flags.push({ kind: "error", label: error === "error" ? "error" : "error: " + String(error) });
   const failed = tools.filter(t => !t.ok).map(t => t.name);
   if (failed.length) flags.push({ kind: "error", label: "tool failed: " + [...new Set(failed)].join(", ") });
   if (isTurn && CLAIM.test(reply) && !tools.some(t => t.ok) && !approvals.length) flags.push({ kind: "warn", label: "claims an action, no tool ran" });
@@ -30,11 +37,13 @@ export function toTurn(row) {
   return {
     traceId: row.traceId,
     name: row.name,
-    kind: isTurn ? (a["agent.input.kind"] || "user") : row.rootKind || "trace",
+    kind: isTurn ? (a["agent.input.kind"] || row.chatKind || "user") : row.rootKind || "trace",
     startedAt: row.startedAt,
     durationMs: row.durationMs,
     status: row.status,
-    prompt: isTurn ? text(a["agent.input.text"]) || null : null,
+    prompt: prompt || null,
+    // Where an older turn's prompt and reply came from, so the page can say so.
+    recovered: isTurn && a["agent.input.text"] == null ? (prompt ? "chat" : "none") : null,
     tools,
     reply,
     flags,
@@ -43,3 +52,15 @@ export function toTurn(row) {
 }
 
 export const claimsAction = reply => CLAIM.test(String(reply || ""));
+
+// For turns with no prompt on the trace: the chat messages nearest the trace's
+// start. chat: [{ role, text, t }] oldest first (userdata listChat).
+export function fromChat(row, chat) {
+  if (!row.startedAt || !chat.length) return {};
+  const near = chat.filter(m => m.role === "user" || m.role === "checkin")
+    .map(m => ({ m, d: Math.abs(m.t - row.startedAt) })).filter(x => x.d < 10000).sort((x, y) => x.d - y.d)[0]?.m;
+  if (!near) return {};
+  const end = row.startedAt + (row.durationMs || 0) + 10000;
+  const reply = chat.find(m => m.role === "assistant" && m.t >= near.t && m.t <= end);
+  return { chatPrompt: near.text || "", chatKind: near.role === "checkin" ? "checkin" : "user", chatReply: reply?.text || "" };
+}

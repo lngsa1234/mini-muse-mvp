@@ -12,7 +12,8 @@
  * never throws past the caller, so logging can't break a user request.
  */
 import { writeBatch, listTraces, listTurnRows, getTrace, listLogs } from "./trace-store.js";
-import { toTurn } from "./trace-turns.js";
+import { toTurn, fromChat } from "./trace-turns.js";
+import { makeDbStore } from "./userdata.js";
 import { loadScoreboard, loadRun, setAuthorVerdict, gradesForTraces } from "./eval-store.js";
 
 // Env flags (read per-call so tests/deploys can flip them without a restart).
@@ -97,7 +98,8 @@ export async function handleListTraces(userId, query = {}) {
   }
 }
 
-export async function handleListTurns(userId, query = {}, deps = { listTurnRows, gradesForTraces }) {
+const listChat = userId => makeDbStore().listChat(userId, 1000);
+export async function handleListTurns(userId, query = {}, deps = { listTurnRows, gradesForTraces, listChat }) {
   let rows;
   try {
     rows = await deps.listTurnRows(userId || null, clampInt(query.limit, 50));
@@ -107,7 +109,11 @@ export async function handleListTurns(userId, query = {}, deps = { listTurnRows,
   // Eval grades are a bonus: no scoreboard yet just means no grade column.
   let grades = {};
   try { grades = await deps.gradesForTraces(rows.filter(r => r.name === "agent.turn").map(r => r.traceId)); } catch {}
-  return { status: 200, json: { turns: rows.map(r => toTurn({ ...r, grade: grades[r.traceId] || null })) } };
+  // Older turns don't carry their prompt: find it in chat history.
+  const old = rows.filter(r => r.name === "agent.turn" && r.rootAttributes?.["agent.input.text"] == null);
+  let chat = [];
+  if (old.length && deps.listChat) { try { chat = await deps.listChat(userId); } catch {} }
+  return { status: 200, json: { turns: rows.map(r => toTurn({ ...r, ...(old.includes(r) ? fromChat(r, chat) : {}), grade: grades[r.traceId] || null })) } };
 }
 
 export async function handleGetTrace(traceId) {

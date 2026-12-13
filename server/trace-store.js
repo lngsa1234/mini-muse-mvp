@@ -101,11 +101,13 @@ export async function listTurnRows(userId, limit = 50) {
         order by sp.parent_span_id nulls first, sp.started_at limit 1) as root_attributes,
       (select coalesce(json_agg(json_build_object('name', coalesce(sp.attributes->>'tool.name', substr(sp.name, 6)), 'status', sp.status)
                                 order by sp.started_at), '[]'::json)
-         from spans sp where sp.trace_id = t.trace_id and sp.name like 'tool.%') as tools
+         from spans sp where sp.trace_id = t.trace_id and sp.name like 'tool.%') as tools,
+      (select sp.attributes->'gen_ai.response.content' from spans sp where sp.trace_id = t.trace_id and sp.name = 'gen_ai.chat'
+        and coalesce(sp.attributes->>'gen_ai.response.content', '') <> '' order by sp.started_at desc limit 1) as last_model_text
     from traces t
     where (${userId}::text is null or t.user_id = ${userId})
     order by t.started_at desc limit ${lim}`;
-  return rows.map(r => ({ ...toTrace(r), rootAttributes: obj(r.root_attributes), tools: arr(r.tools) }));
+  return rows.map(r => ({ ...toTrace(r), rootAttributes: obj(r.root_attributes), tools: arr(r.tools), lastModelText: r.last_model_text ?? null }));
 }
 
 export async function getTrace(traceId) {
