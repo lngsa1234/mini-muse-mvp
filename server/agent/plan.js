@@ -161,10 +161,16 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals, m
 // memory pass saves it after the turn).
 function directionNote({ job, memory, userText, lastAssistantText, hasResume }) {
   if (!job || knowsDirection(memory)) return {};
-  const answering = /\?\s*$/.test(String(lastAssistantText || "").trim()) && /\b(?:roles?|kind|direction|moving|aim|target|field)\b/i.test(lastAssistantText) && String(userText || "").trim().split(/\s+/).length >= 2;
-  if (answering) return { direction_from_user: String(userText).slice(0, 400), direction_note: "The user just told you where their search is heading: build the themes from this answer plus the résumé." };
+  const asked = /\?\s*$/.test(String(lastAssistantText || "").trim()) && /\b(?:roles?|kind|direction|moving|aim|target|field|next)\b/i.test(lastAssistantText);
+  const reply = String(userText || "").trim();
+  if (asked && reply) {
+    // Never ask twice. "yes", "ok", "same" don't name a direction: plan from the résumé.
+    if (/^(?:y(?:es|ep|eah)?|no|nope|ok(?:ay)?|sure|same|either|both|not sure|idk|i don'?t know|whatever|proceed|go ahead|continue)[.!]*$/i.test(reply))
+      return { direction_note: "The user didn't name a direction. Don't ask again: build the themes from the résumé's strongest domains, and say in one line that they can tell you a new direction anytime." };
+    return { direction_from_user: reply.slice(0, 400), direction_note: "The user just told you where their search is heading: build the themes from this answer plus the résumé." };
+  }
   return {
-    ask_first: `Before writing the plan, ask the user one short question and stop: whether they're targeting roles like their most recent one${hasResume ? " (name it from the résumé)" : ""} or moving toward something new — and if new, which fields. Don't create the goal this turn. Their answer is remembered, and you plan from it next turn.`
+    ask_first: `Before writing the plan, ask the user one open question and stop: which kinds of roles they want next${hasResume ? " — for example more like their most recent role (name its field from the résumé), or a new field" : ""}. Word it so they answer in their own words, not yes or no (e.g. “What kinds of roles do you want next — more connected-vehicle product work like at Ford, or a new field? Name a few.”). Don't create the goal this turn. You plan from their answer next turn, and it's remembered.`
   };
 }
 

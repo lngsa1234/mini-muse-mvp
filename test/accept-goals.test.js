@@ -32,11 +32,13 @@ test("goals AC2: create_goal with fewer than 3 or more than 6 steps is refused",
   }
 });
 
-test("goals AC13: create_goal without plan_context earlier in the turn is refused", async () => {
-  const t = setup({ script: [{ tools: [call("create_goal", { goal: "Get fit", steps: plan(3) })] }, { text: "ok" }] });
+test("goals AC13: create_goal without plan_context is refused once, with plan_context's facts, and the next call succeeds", async () => {
+  const t = setup({ script: [{ tools: [call("create_goal", { goal: "Get fit", steps: plan(3) }, "c1")] }, { tools: [call("create_goal", { goal: "Get fit", steps: plan(3) }, "c2")] }, { text: "ok" }] });
   await t.turn({ text: "make a goal" });
-  assert.match(toolReply(t.llm), /^Error: Call plan_context first/);
-  assert.equal(t.repo.data.goals.length, 0);
+  const first = toolReply(t.llm);
+  assert.match(first, /^Error: The plan needs changes before it can be saved:\n- You hadn't called plan_context: its result is below/);
+  assert.match(first, /"plan_context":\{"can_do_now"/);
+  assert.equal(t.repo.data.goals.length, 1, "saved on the second call, with no separate plan_context call needed");
 });
 
 test("goals AC14: plan_context gathers what to plan from: tools available now, apps not connected, the résumé, existing goals", async () => {
@@ -73,12 +75,19 @@ test("goals AC15: a plan whose steps don't say who does them, or ask the user wh
   assert.equal(t2.repo.data.goals.length, 0);
 });
 
-test("goals AC21: a job plan isn't saved until the résumé has been read this turn", async () => {
-  const resume = { id: "d1", title: "My resume", text: "Product manager." };
-  const t = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview in 30 days"), { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: plan(3) })] }, { tools: [call("docs_read", { doc_id: "d1" })] }, { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: plan(3) })] }, { text: "ok" }] });
+test("goals AC21: a job plan made without reading the résumé is refused once, with the résumé and every other problem, then saved", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Product manager at Ford, connected vehicle. Experience 2018 - 2024." };
+  const askTarget = [{ text: "Confirm target roles and location", owner: "user", tools: [], why: "missing_info", done_when: "told" }, museStep("Find openings", ["find_jobs"]), { text: "Apply", owner: "muse", tools: [], done_when: "applied" }];
+  const fixed = [museStep("Set target: Senior PM, connected vehicle or applied AI", ["docs_read"]), museStep("Find openings", ["find_jobs"]), { text: "Approve each submission", owner: "user", tools: [], why: "approve", done_when: "approved" }];
+  const t = setup({ repoSeed: { docs: [resume] }, script: [{ tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: askTarget }, "c1")] }, { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: fixed }, "c2")] }, { text: "ok" }] });
   await t.turn({ text: "make a goal" });
-  assert.match(toolReply(t.llm, 2), /^Error: Read the résumé first/);
-  assert.equal(t.repo.data.goals.length, 1, "saved once the résumé was read");
+  const first = toolReply(t.llm);
+  assert.match(first, /You hadn't called plan_context/);
+  assert.match(first, /You hadn't read the résumé: it's below as resume/);
+  assert.match(first, /asks the user for their target, but their résumé is in the Library/);
+  assert.match(first, /Step 3 .* a Muse step must name the tools/);
+  assert.match(first, /"resume":\{"doc_id":"d1"/);
+  assert.equal(t.repo.data.goals.length, 1, "one refusal, then saved");
 });
 
 test("goals AC16: a structured step is only marked done by one of its own tools", async () => {
@@ -292,7 +301,7 @@ test("goals AC22: with nothing remembered about direction, Muse is told to ask o
   const resume = { id: "d1", title: "My resume", text: "Product manager at Ford. Experience 2018 - 2024." };
   const t = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land at least one interview within 30 days"), { text: "Are you targeting roles like your last one at Ford, or moving toward something new?" }] });
   await t.turn({ text: "please create a goal: Land at least one interview within 30 days" });
-  assert.match(JSON.parse(toolReply(t.llm)).ask_first, /ask the user one short question and stop/);
+  assert.match(JSON.parse(toolReply(t.llm)).ask_first, /ask the user one open question and stop/);
   assert.equal(t.repo.data.goals.length, 0);
 
   t.llm.json = async () => ({ facts: ["Moving toward applied AI and agent platform PM roles"] });

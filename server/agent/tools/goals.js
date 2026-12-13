@@ -4,6 +4,7 @@
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
 import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal } from "../plan.js";
+import { looksLikeResume } from "../../../public/js/features/library/rank.js";
 import { CONNECTORS, isOn } from "./connectors.js";
 import { scoredThisTurn } from "./jobs.js";
 import { APP_STATUSES, TARGET_METRICS, normTarget, deadlineIn, normApplication, findApplication, goalProgress, revisePlan, diffPlan, normPlanStep } from "../../../public/js/features/goals/model.js";
@@ -68,22 +69,39 @@ export default {
         h.act(`Planning “${short(goal)}”: ${Array.isArray(out.resume_in_library) ? "résumé found" : "no résumé"}, ${out.not_connected.length ? out.not_connected.length + " app(s) not connected" : "all apps connected"}`);
         return out;
       } },
-    { name: "create_goal", description: "Create a goal on the Goals page with 3-6 ordered, structured steps. Call plan_context first (this refuses a plan made without it) and look up what it says to. Each step: { text, owner: \"muse\" | \"user\", tools (Muse steps: the tools that do it, from plan_context's can_do_now), done_when (what must be true), why (user steps: approve | review | only_you | missing_info) }. Pass idea_id if it comes from an idea. For a measurable goal, pass target_metric (interviews or applications), target_count, and days until the deadline (e.g. 3 interviews in 30 days: target_metric \"interviews\", target_count 3, days 30). Returns the goal_id and numbered steps.",
+    { name: "create_goal", description: "Create a goal on the Goals page with 3-6 ordered, structured steps. Call plan_context first and look up what it says to (for a job goal, docs_read the résumé); if you didn't, this refuses once and returns those facts so the next call can succeed. Each step: { text, owner: \"muse\" | \"user\", tools (Muse steps: the tools that do it, from plan_context's can_do_now), done_when (what must be true), why (user steps: approve | review | only_you | missing_info) }. Pass idea_id if it comes from an idea. For a measurable goal, pass target_metric (interviews or applications), target_count, and days until the deadline (e.g. 3 interviews in 30 days: target_metric \"interviews\", target_count 3, days 30). Returns the goal_id and numbered steps.",
       inputSchema: { type: "object", properties: { goal: S, steps: { type: "array", items: PLAN_STEP }, idea_id: S,
         target_metric: { type: "string", enum: TARGET_METRICS }, target_count: { type: "integer" }, days: { type: "integer" },
         separate_from_existing: { type: "boolean", description: "Only when a goal like this already exists and the user asked for a separate, new one." } }, required: ["goal", "steps"] },
       run: async ({ goal, steps, idea_id, target_metric, target_count, days, separate_from_existing }, ctx, h) => {
         if (!goal) throw new Error("need a goal");
-        if (!h.turnActions().some(a => a.tool === "plan_context")) throw new Error("Call plan_context first: plan from what Muse can do now and what the Library holds, then call create_goal.");
         const same = separate_from_existing ? [] : sameGoals(goal, await ctx.goals());
         if (same.length) throw new Error(`A goal like this already exists: “${same[0].goal}” (${same[0].id}). Don't create a duplicate, and don't tell the user you created one. Tell them it exists${oldPlan(same[0]) ? " and offer to replan it with revise_plan (its plan is in the old format)" : " and continue it"}. Only if the user asked for a separate goal, call create_goal again with separate_from_existing: true.`);
         const facts = await factsFor(ctx);
-        // A job plan is written from the résumé, not before reading it (Dec 13: the
-        // plan said only "Senior Product Manager roles" because docs_read came after).
-        if (isJobGoal(goal) && facts.hasResume && !h.turnActions().some(a => a.tool === "docs_read"))
-          throw new Error("Read the résumé first: call docs_read with the doc_id plan_context gave, then write the plan so step 1 names the themes (titles plus domains from the résumé and what you know about the user).");
-        const problems = checkPlan(steps, facts);
-        if (problems.length) throw planError(problems);
+        // Plan from facts: plan_context, and for a job goal the résumé. If either
+        // is missing, gather it here and hand it back with every problem at once,
+        // so a small model needs one retry, not three (Dec 13 1:01 PM: refused for
+        // plan_context, then the résumé, then the plan, one at a time).
+        const acts = h.turnActions();
+        const gathered = name => acts.some(a => a.tool === name || (a.gathered || []).includes(name));
+        const problems = [];
+        const handBack = {};
+        if (!gathered("plan_context")) {
+          problems.unshift("You hadn't called plan_context: its result is below as plan_context.");
+          const { activeTools, allTools } = await import("./index.js");
+          const pc = planContext({ goal: String(goal), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: await ctx.goals(), memory: ctx.data?.memory || [], userText: ctx.userText || "", lastAssistantText: ctx.lastAssistantText || "" });
+          handBack.plan_context = { can_do_now: pc.can_do_now, not_connected: pc.not_connected, about_user: pc.about_user, ...(pc.direction_from_user ? { direction_from_user: pc.direction_from_user } : {}), playbook: pc.playbook, checklist: pc.checklist };
+        }
+        if (isJobGoal(goal) && facts.hasResume && !gathered("docs_read")) {
+          const cv = (await ctx.docs()).find(looksLikeResume);
+          problems.push("You hadn't read the résumé: it's below as resume. Make step 1 name the themes (titles plus domains from it and what you know about the user).");
+          handBack.resume = { doc_id: cv.id, title: cv.title, text: String(cv.text || "").slice(0, 3000) };
+        }
+        problems.push(...checkPlan(steps, facts));
+        if (problems.length) {
+          if (Object.keys(handBack).length) h.act(`Gathered ${Object.keys(handBack).join(" and ").replace("plan_context", "the planning facts")} for the plan`, { gathered: [...(handBack.plan_context ? ["plan_context"] : []), ...(handBack.resume ? ["docs_read"] : [])] });
+          throw new Error(`The plan needs changes before it can be saved:\n- ${problems.join("\n- ")}\nFix all of these and call create_goal once more.${Object.keys(handBack).length ? "\n" + JSON.stringify(handBack) : ""}`);
+        }
         const list = steps.map(s => normPlanStep(s));
         const extra = {};
         if (target_metric || target_count) extra.target = normTarget({ metric: target_metric, count: target_count });

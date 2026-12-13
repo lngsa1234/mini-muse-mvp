@@ -120,8 +120,8 @@ test("job planning asks once about direction when memory doesn't say, and uses t
   const { knowsDirection } = await import("../server/agent/plan.js");
   const base = { goal: "Land at least one interview within 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [{ id: "d1", title: "My CV", text: "" }], goals: [] };
   const ask = planContext({ ...base, memory: [] });
-  assert.match(ask.ask_first, /ask the user one short question and stop/);
-  assert.match(ask.ask_first, /name it from the résumé/);
+  assert.match(ask.ask_first, /ask the user one open question and stop/);
+  assert.match(ask.ask_first, /name its field from the résumé/);
   const known = planContext({ ...base, memory: [{ fact: "Moving toward applied AI and agent platform PM roles" }] });
   assert.equal(known.ask_first, undefined);
   const answering = planContext({ ...base, memory: [], userText: "Something new: applied AI and agent platforms, also open to automotive AI", lastAssistantText: "Are you targeting roles like your last one at Ford, or moving toward something new?" });
@@ -138,4 +138,15 @@ test("résumé matching understands accents (\\b doesn't), without matching look
   for (const s of ["presumed", "CVS pharmacy", "Land an interview"]) assert.ok(!RESUME_OR_LETTER.test(s), s);
   assert.ok(!RESUME_WORD.test("a cover letter"));
   assert.equal(isJobGoal("Polish my résumé"), true);
+});
+
+test("the direction question is open-ended, never asked twice, and a bare 'yes' means plan from the résumé", () => {
+  const base = { goal: "Land at least one interview within 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [{ id: "d1", title: "My CV", text: "" }], goals: [], memory: [] };
+  assert.match(planContext(base).ask_first, /not yes or no/);
+  const q = "Before I create the goal, are you targeting roles similar to your most recent position, or looking to move into something new?";
+  const yes = planContext({ ...base, userText: "yes", lastAssistantText: q });
+  assert.equal(yes.ask_first, undefined, "asked once already");
+  assert.match(yes.direction_note, /didn't name a direction\. Don't ask again/);
+  const real = planContext({ ...base, userText: "AI", lastAssistantText: q });
+  assert.equal(real.direction_from_user, "AI", "a one-word real answer counts");
 });
