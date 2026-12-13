@@ -6,7 +6,7 @@ import { fakeDb, reset } from "../testkit/fake-db.js";
 import { fakeRes } from "../testkit/http.js";
 
 mock.module("../server/db.js", { namedExports: fakeDb });
-mock.module("../server/trace-store.js", { namedExports: { writeBatch: async () => ({}), upsertTrace: async () => {}, listTraces: async () => [], getTrace: async () => ({}), listLogs: async () => [] } });
+mock.module("../server/trace-store.js", { namedExports: { writeBatch: async () => ({}), upsertTrace: async () => {}, listTraces: async () => [], listTurnRows: async () => [], getTrace: async () => ({}), listLogs: async () => [] } });
 const ideas = await import("../server/ideas.js");
 const { default: ideasIndex } = await import("../api/ideas/index.js");
 // Imported after the mock so the agent runtime sees the fake database too.

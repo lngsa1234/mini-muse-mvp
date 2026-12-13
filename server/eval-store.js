@@ -141,6 +141,17 @@ export async function setAuthorVerdict(id, verdict, note = "") {
 
 /* ---------- reads ---------- */
 
+// The judge's latest grade for each of these traces: { [traceId]: { verdict, summary, authorVerdict } }.
+export async function gradesForTraces(traceIds) {
+  if (!traceIds.length) return {};
+  await ensureSchema();
+  const rows = await raw()`
+    select distinct on (case_id) case_id, verdict, summary, author_verdict
+    from eval_results where tier = 'trajectory' and case_id = any(${traceIds})
+    order by case_id, started_at desc`;
+  return Object.fromEntries(rows.map(r => [r.case_id, { verdict: r.verdict, summary: r.summary || "", authorVerdict: r.author_verdict || null }]));
+}
+
 export async function loadScoreboard({ days = 30, tz } = {}) {
   await ensureSchema();
   const s = raw();

@@ -158,6 +158,11 @@ export async function listTraces(limit = 50) {
   const data = await jcall("/api/trace?limit=" + encodeURIComponent(limit));
   return (data && data.traces) || [];
 }
+// The turn table: [{ traceId, kind, startedAt, durationMs, status, prompt, tools: [{ name, ok }], reply, flags, grade }].
+export async function listTurns(limit = 100) {
+  const data = await jcall("/api/trace?view=turns&limit=" + encodeURIComponent(limit));
+  return (data && data.turns) || [];
+}
 // One trace with its spans: { trace, spans: [...] }.
 export async function getTrace(id) {
   return jcall("/api/trace?id=" + encodeURIComponent(id));

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 const written = [];
 mock.module("../server/trace-store.js", { namedExports: {
   writeBatch: async b => { written.push(b); return { traces: b.traces.length, spans: b.spans.length, logs: b.logs.length }; },
-  upsertTrace: async () => {}, listTraces: async () => [], listLogs: async () => [],
+  upsertTrace: async () => {}, listTraces: async () => [], listTurnRows: async () => [], listLogs: async () => [],
   getTrace: async () => ({ trace: null, spans: [], logs: [] })
 } });
 const { handleIngest, handleGetTrace } = await import("../server/trace.js");

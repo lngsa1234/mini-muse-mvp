@@ -11,8 +11,9 @@
  * Everything here is best-effort: a failed write returns an error status but
  * never throws past the caller, so logging can't break a user request.
  */
-import { writeBatch, listTraces, getTrace, listLogs } from "./trace-store.js";
-import { loadScoreboard, loadRun, setAuthorVerdict } from "./eval-store.js";
+import { writeBatch, listTraces, listTurnRows, getTrace, listLogs } from "./trace-store.js";
+import { toTurn } from "./trace-turns.js";
+import { loadScoreboard, loadRun, setAuthorVerdict, gradesForTraces } from "./eval-store.js";
 
 // Env flags (read per-call so tests/deploys can flip them without a restart).
 const bool = (v, dflt) => (v == null || v === "" ? dflt : !/^(0|false|no|off)$/i.test(String(v)));
@@ -38,6 +39,7 @@ export function obsConfig(env = {}) {
  *   GET  /api/trace                 -> list traces
  *   GET  /api/trace?id=<traceId>    -> one trace (+ spans + logs)
  *   GET  /api/trace?view=logs       -> list logs
+ *   GET  /api/trace?view=turns      -> the turn table: prompt, tools called, reply, flags
  *   GET  /api/trace?view=config     -> client tracer config
  *   GET  /api/trace?view=evals      -> eval scoreboard (server/eval-store.js)
  *   GET  /api/trace?view=evals&run=<runId>  -> one eval run's results
@@ -51,6 +53,7 @@ export async function dispatch({ method, userId, query = {}, body } = {}, env = 
   if (query.view === "config") return handleConfig(env);
   if (query.view === "evals") return query.run ? handleEvalRun(query.run) : handleScoreboard(query);
   if (query.view === "logs") return handleListLogs(userId, query);
+  if (query.view === "turns") return handleListTurns(userId, query);
   if (query.id) return handleGetTrace(query.id);
   return handleListTraces(userId, query);
 }
@@ -92,6 +95,19 @@ export async function handleListTraces(userId, query = {}) {
   } catch (e) {
     return { status: 500, json: { error: e?.message || "failed to list traces" } };
   }
+}
+
+export async function handleListTurns(userId, query = {}, deps = { listTurnRows, gradesForTraces }) {
+  let rows;
+  try {
+    rows = await deps.listTurnRows(userId || null, clampInt(query.limit, 50));
+  } catch (e) {
+    return { status: 500, json: { error: e?.message || "failed to list turns" } };
+  }
+  // Eval grades are a bonus: no scoreboard yet just means no grade column.
+  let grades = {};
+  try { grades = await deps.gradesForTraces(rows.filter(r => r.name === "agent.turn").map(r => r.traceId)); } catch {}
+  return { status: 200, json: { turns: rows.map(r => toTurn({ ...r, grade: grades[r.traceId] || null })) } };
 }
 
 export async function handleGetTrace(traceId) {

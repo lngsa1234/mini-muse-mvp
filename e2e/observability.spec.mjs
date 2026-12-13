@@ -22,3 +22,53 @@ test("observability AC7: with no traces yet, it says to send a chat message and 
   await goTo(page, "observability");
   await expect(page.locator("#obsList")).toHaveText("No traces yet. Send a chat message, then refresh.");
 });
+
+// A readable turn: prompt on the root span, tool spans with input and output, reply.
+const turn = (traceId, prompt, tools, reply, { failed = [], grade } = {}) => ({
+  trace: { traceId, name: "agent.turn", rootKind: "turn", status: "ok", startedAt: Date.now(), durationMs: 2400 },
+  spans: [
+    { spanId: traceId + "r", parentSpanId: null, name: "agent.turn", kind: "server", status: "ok", startedAt: Date.now(), durationMs: 2400, attributes: { "agent.input.kind": "user", "agent.input.text": prompt, "agent.output.text": reply } },
+    { spanId: traceId + "m", parentSpanId: traceId + "r", name: "gen_ai.chat", kind: "llm", status: "ok", startedAt: Date.now() + 1, durationMs: 600, attributes: { "gen_ai.response.tool_call_count": tools.length } },
+    ...tools.map((name, i) => ({ spanId: traceId + i, parentSpanId: traceId + "r", name: "tool." + name, kind: "tool", status: failed.includes(name) ? "error" : "ok", startedAt: Date.now() + 10 + i, durationMs: 300, attributes: { "tool.name": name, "tool.input": `{"q":"${name} input"}`, "tool.output": `{"${name}":"result"}` } }))
+  ],
+  logs: [],
+  grade
+});
+
+test("observability: each turn reads as a row of prompt, tools called and reply", async ({ page }) => {
+  await open(page, { traces: [
+    turn("a", "Any replies from recruiters?", ["mail_search", "mail_read"], "One recruiter wrote back about an interview."),
+    turn("b", "Update my résumé", [], "Done! I've updated your résumé.")
+  ] });
+  await goTo(page, "observability");
+  const a = page.locator('tr[data-obs-trace="a"]');
+  await expect(a).toContainText("Any replies from recruiters?");
+  await expect(a.locator(".obs-tools")).toHaveText(/mail_search\s*→\s*mail_read/);
+  await expect(a).toContainText("One recruiter wrote back");
+  await expect(page.locator('tr[data-obs-trace="b"] .obs-flag')).toHaveText("claims an action, no tool ran");
+
+  await page.getByRole("button", { name: "Flagged only" }).click();
+  await expect(page.locator("tr[data-obs-trace]")).toHaveCount(1);
+});
+
+test("observability: opening a turn shows each tool's input and output, and timing on request", async ({ page }) => {
+  await open(page, { traces: [turn("a", "Find PM roles and save the good ones", ["jobs_search", "save_job"], "Saved 2 roles.", { failed: ["save_job"] })] });
+  await goTo(page, "observability");
+  await expect(page.locator('tr[data-obs-trace="a"] .obs-flag')).toContainText("tool failed: save_job");
+  await page.locator('tr[data-obs-trace="a"]').click();
+  const detail = page.locator("#obsDetail");
+  await expect(detail.locator(".obs-bubble.user")).toContainText("Find PM roles");
+  await expect(detail.locator(".obs-step.tool").first()).toContainText('{"q":"jobs_search input"}');
+  await expect(detail.locator(".obs-step.tool").nth(1)).toContainText("failed");
+  await expect(detail.locator(".waterfall")).toHaveCount(0);
+  await detail.getByRole("button", { name: "Show timing" }).click();
+  await expect(detail.locator(".waterfall .span-row")).toHaveCount(4);
+});
+
+test("observability: search narrows the table", async ({ page }) => {
+  await open(page, { traces: [turn("a", "Any replies from recruiters?", ["mail_search"], "None yet."), turn("b", "Plan my week", ["create_goal"], "Here's a plan.")] });
+  await goTo(page, "observability");
+  await page.getByPlaceholder("Search prompts, replies, tools").fill("create_goal");
+  await expect(page.locator("tr[data-obs-trace]")).toHaveCount(1);
+  await expect(page.locator("tr[data-obs-trace]")).toContainText("Plan my week");
+});

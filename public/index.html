@@ -150,12 +150,15 @@
       <!-- Owner: features/observability -->
       <div class="view v-observability">
         <div class="page">
-          <div><h2>Observability</h2><p class="lede">Every agent turn, traced end to end: the browser loop, each model call (prompt, response, tokens), each tool call with its input and output, and the backend spans they trigger. A turn that <em>claims</em> an action but ran no matching tool shows it here.</p></div>
-          <div class="adder" style="align-items:center"><button class="btn primary" id="obsRefresh">Refresh</button><span class="note" id="obsNote"></span></div>
-          <div class="obs">
-            <div class="obs-list" id="obsList"></div>
-            <div class="obs-detail" id="obsDetail"></div>
+          <div><h2>Observability</h2><p class="lede">Every agent turn: what you asked, which tools Muse called, and what it said back. Open a turn to see each tool's real input and output, and the timing of every step. A reply that <em>claims</em> an action no tool backs is flagged.</p></div>
+          <div class="obs-bar">
+            <button class="btn primary" id="obsRefresh" data-obs-refresh="1">Refresh</button>
+            <input class="obs-search" id="obsSearch" type="search" placeholder="Search prompts, replies, tools" aria-label="Search turns">
+            <select id="obsScope" aria-label="Show"><option value="turns">Agent turns</option><option value="all">All traces</option></select>
+            <button class="btn" id="obsFlaggedBtn" data-obs-flagged="1" aria-pressed="false">Flagged only</button>
+            <span class="note" id="obsNote"></span>
           </div>
+          <div class="obs-list" id="obsList"></div>
         </div>
       </div>
 

@@ -90,6 +90,24 @@ export async function listTraces(userId, limit = 50) {
   return rows.map(toTrace);
 }
 
+// The turn table: each trace with its turn span's attributes (prompt, reply,
+// error, approvals) and its tool calls in order. Shaped by trace-turns.js.
+export async function listTurnRows(userId, limit = 50) {
+  const s = raw();
+  const lim = Math.min(Math.max(1, limit | 0), 200);
+  const rows = await s`
+    select t.*,
+      (select sp.attributes from spans sp where sp.trace_id = t.trace_id and sp.name = 'agent.turn'
+        order by sp.parent_span_id nulls first, sp.started_at limit 1) as root_attributes,
+      (select coalesce(json_agg(json_build_object('name', coalesce(sp.attributes->>'tool.name', substr(sp.name, 6)), 'status', sp.status)
+                                order by sp.started_at), '[]'::json)
+         from spans sp where sp.trace_id = t.trace_id and sp.name like 'tool.%') as tools
+    from traces t
+    where (${userId}::text is null or t.user_id = ${userId})
+    order by t.started_at desc limit ${lim}`;
+  return rows.map(r => ({ ...toTrace(r), rootAttributes: obj(r.root_attributes), tools: arr(r.tools) }));
+}
+
 export async function getTrace(traceId) {
   const s = raw();
   const trows = await s`select * from traces where trace_id = ${traceId}`;

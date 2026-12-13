@@ -21,6 +21,7 @@ import { fakeLlm } from "./agent.js";
 import { currentUserId } from "../server/auth.js";
 import { handleCreate } from "../server/docs.js";
 import { scoreboard, withChanges } from "../server/eval-store.js";
+import { toTurn } from "../server/trace-turns.js";
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 const U = currentUserId(); // the same signed-in user the agent turn sees
@@ -105,6 +106,12 @@ app.all("/api/trace", (req, res) => {
   if (req.query.view === "config") return ok(res, { enabled: false, captureContent: false, sampleRate: 0 });
   if (req.query.view === "logs") return ok(res, { logs: [] });
   const traces = world.seed.traces || [];
+  if (req.query.view === "turns") return ok(res, { turns: traces.map(t => toTurn({
+    ...t.trace,
+    rootAttributes: (t.spans.find(s => s.name === "agent.turn" && !s.parentSpanId) || t.spans.find(s => s.name === "agent.turn") || {}).attributes || {},
+    tools: t.spans.filter(s => s.name.startsWith("tool.")).map(s => ({ name: s.attributes?.["tool.name"] || s.name.slice(5), status: s.status })),
+    grade: t.grade || null
+  })) });
   if (req.query.id) { const t = traces.find(x => x.trace.traceId === req.query.id); return t ? ok(res, t) : ok(res, { error: "trace not found" }, 404); }
   ok(res, { traces: traces.map(t => t.trace) });
 });
