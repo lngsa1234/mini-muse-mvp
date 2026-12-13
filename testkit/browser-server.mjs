@@ -5,7 +5,8 @@
 //   node testkit/browser-server.mjs        (PORT, default 4173)
 //
 // Tests drive it through /__test:
-//   POST /__test/reset  { state?, chat?, ideas?, goals?, docs?, google?, mail?, jobs?, fit?, page?, script?, json?, traces?, llmError? }
+//   POST /__test/reset  { state?, chat?, ideas?, goals?, docs?, google?, mail?, jobs?, fit?, page?, script?, json?, traces?, evals?, llmError? }
+//     evals: { runs, results } the eval scoreboard reads (eval-store's shapes, newest first)
 //     mail: Gmail messages mail_search returns · jobs: postings jobs_search returns ·
 //     fit: the model's JSON reply for score_fit · page: what web_open reads
 //   GET  /__test/seen   -> { turns: [model requests], json: [prompts], google, state }
@@ -19,6 +20,7 @@ import { dispatchState } from "../server/state.js";
 import { fakeLlm } from "./agent.js";
 import { currentUserId } from "../server/auth.js";
 import { handleCreate } from "../server/docs.js";
+import { scoreboard, withChanges } from "../server/eval-store.js";
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 const U = currentUserId(); // the same signed-in user the agent turn sees
@@ -98,6 +100,7 @@ app.post("/api/llm", (req, res) => {
 
 // Observability: config off for the tracer; seeded traces for the viewer.
 app.all("/api/trace", (req, res) => {
+  if (req.query.view === "evals") return evals(req, res);
   if (req.method === "POST") return ok(res, { written: {} }, 202);
   if (req.query.view === "config") return ok(res, { enabled: false, captureContent: false, sampleRate: 0 });
   if (req.query.view === "logs") return ok(res, { logs: [] });
@@ -105,6 +108,25 @@ app.all("/api/trace", (req, res) => {
   if (req.query.id) { const t = traces.find(x => x.trace.traceId === req.query.id); return t ? ok(res, t) : ok(res, { error: "trace not found" }, 404); }
   ok(res, { traces: traces.map(t => t.trace) });
 });
+// Eval scoreboard: the same aggregation as server/eval-store.js over seeded rows.
+function evals(req, res) {
+  const e = world.seed.evals || (world.seed.evals = { runs: [], results: [] });
+  if (req.method === "POST") {
+    const r = e.results.find(x => x.id === req.body?.id);
+    if (!r) return ok(res, { error: "eval result not found" }, 404);
+    r.authorVerdict = req.body.verdict; r.authorNote = req.body.note || null;
+    if (r.tier === "judged") r.verdict = req.body.verdict;
+    return ok(res, { id: r.id, verdict: r.verdict });
+  }
+  if (req.query.run) {
+    const run = e.runs.find(r => r.runId === req.query.run);
+    if (!run) return ok(res, { error: "eval run not found" }, 404);
+    const prev = run.tier === "trajectory" ? null : e.runs.find(r => r.tier === run.tier && r.startedAt < run.startedAt);
+    const of = id => e.results.filter(x => x.runId === id);
+    return ok(res, { run, results: withChanges(of(run.runId), prev && of(prev.runId)), previousRunId: prev?.runId || null });
+  }
+  ok(res, scoreboard(e.runs, e.results, { tz: req.query.tz }));
+}
 app.get(["/healthz", "/api/healthz"], (_q, res) => ok(res, { ok: true }));
 
 const PORT = Number(process.env.PORT) || 4173;

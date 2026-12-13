@@ -12,6 +12,7 @@
  * never throws past the caller, so logging can't break a user request.
  */
 import { writeBatch, listTraces, getTrace, listLogs } from "./trace-store.js";
+import { loadScoreboard, loadRun, setAuthorVerdict } from "./eval-store.js";
 
 // Env flags (read per-call so tests/deploys can flip them without a restart).
 const bool = (v, dflt) => (v == null || v === "" ? dflt : !/^(0|false|no|off)$/i.test(String(v)));
@@ -38,11 +39,17 @@ export function obsConfig(env = {}) {
  *   GET  /api/trace?id=<traceId>    -> one trace (+ spans + logs)
  *   GET  /api/trace?view=logs       -> list logs
  *   GET  /api/trace?view=config     -> client tracer config
+ *   GET  /api/trace?view=evals      -> eval scoreboard (server/eval-store.js)
+ *   GET  /api/trace?view=evals&run=<runId>  -> one eval run's results
+ *   POST /api/trace?view=evals      -> the author's verdict on a result { id, verdict, note }
+ * (Evals share this function rather than adding a Vercel function of their own.)
  */
 export async function dispatch({ method, userId, query = {}, body } = {}, env = {}) {
+  if (method === "POST" && query.view === "evals") return handleEvalVerdict(body);
   if (method === "POST") return handleIngest(userId, body, env);
   if (method !== "GET") return { status: 405, json: { error: "method not allowed" } };
   if (query.view === "config") return handleConfig(env);
+  if (query.view === "evals") return query.run ? handleEvalRun(query.run) : handleScoreboard(query);
   if (query.view === "logs") return handleListLogs(userId, query);
   if (query.id) return handleGetTrace(query.id);
   return handleListTraces(userId, query);
@@ -109,6 +116,39 @@ export async function handleListLogs(userId, query = {}) {
     return { status: 200, json: { logs } };
   } catch (e) {
     return { status: 500, json: { error: e?.message || "failed to list logs" } };
+  }
+}
+
+/* ---------- eval scoreboard ---------- */
+export async function handleScoreboard(query = {}) {
+  try {
+    const days = Math.min(90, clampInt(query.days, 30));
+    return { status: 200, json: await loadScoreboard({ days, tz: query.tz ? String(query.tz).slice(0, 64) : undefined }) };
+  } catch (e) {
+    return { status: 500, json: { error: e?.message || "failed to load the scoreboard" } };
+  }
+}
+
+export async function handleEvalRun(runId) {
+  try {
+    const out = await loadRun(String(runId));
+    if (!out) return { status: 404, json: { error: "eval run not found" } };
+    return { status: 200, json: out };
+  } catch (e) {
+    return { status: 500, json: { error: e?.message || "failed to load the eval run" } };
+  }
+}
+
+export async function handleEvalVerdict(body = {}) {
+  const id = String(body?.id || "").trim();
+  const verdict = body?.verdict;
+  if (!id || !["pass", "fail"].includes(verdict)) return { status: 400, json: { error: "id and a verdict of pass or fail are required" } };
+  try {
+    const out = await setAuthorVerdict(id, verdict, String(body.note || "").slice(0, 1000));
+    if (!out) return { status: 404, json: { error: "eval result not found" } };
+    return { status: 200, json: out };
+  } catch (e) {
+    return { status: 500, json: { error: e?.message || "failed to save the verdict" } };
   }
 }
 

@@ -53,6 +53,26 @@ output. `suite/smoke.js` holds a few pre-merge path checks with mocked tools,
 because a PR's code has no traces yet. They are rule-graded (`gradeTrajectory`)
 and are not counted in the mix.
 
+## Scoreboard
+
+Every run is saved to Neon (`server/eval-store.js`: `eval_runs`, one row per
+tier per run, and `eval_results`, one per graded turn or case) whenever
+`DATABASE_URL` is set: in CI through the repository secret, or locally. The
+tables create themselves on first use. Each result keeps a snapshot of its
+trajectory and reply, so a grade still opens after its trace is purged.
+
+The **Evals** page in the app reads them (`GET /api/trace?view=evals`):
+
+- trajectory pass rate for the last 7 days and by day, judge scores per
+  dimension, pass rate per skill, and the worst turns this week
+- the latest golden, smoke and judged runs, and for each run what newly
+  failed or got fixed against the previous run of that tier
+- **your verdict on any graded turn**: pass or fail, and the page shows how
+  often the judge agrees with you. `npm run evals:judge` saves verdicts there too.
+
+Already-graded traces are skipped by checking the scoreboard, so the daily CI
+run doesn't regrade them.
+
 ## Running
 
 ```sh

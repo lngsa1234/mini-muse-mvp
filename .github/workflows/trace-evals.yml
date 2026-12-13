@@ -3,9 +3,9 @@ name: Trace evals
 # The trajectory tier: yesterday's real agent turns, graded from their stored
 # traces by an LLM judge (evals/grade-traces.mjs). Daily, because traces are
 # purged after OBS_RETENTION_DAYS (7 by default). Report-only: it never blocks
-# a PR. Download the trace-grades artifact and run
-#   npm run evals:judge -- <file>
-# to spot-check the judge.
+# a PR. Every run is saved to the eval scoreboard (the Evals page in the app),
+# where you can also agree or disagree with each grade to spot-check the judge.
+# Turns already on the scoreboard are skipped.
 # Needs the DATABASE_URL and OPENAI_API_KEY repository secrets.
 on:
   schedule:

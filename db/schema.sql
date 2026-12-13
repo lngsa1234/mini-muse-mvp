@@ -133,6 +133,59 @@ create index if not exists logs_created
   on logs (created_at);
 
 -- ---------------------------------------------------------------------------
+-- Eval scoreboard (server/eval-store.js, which also creates these on first use).
+-- One eval_runs row per tier per run (trajectory, golden, smoke, judged, product,
+-- general) and one eval_results row per graded turn or case. snapshot keeps the
+-- graded trajectory and reply, so a grade outlives its trace (not purged).
+
+create table if not exists eval_runs (
+  run_id      text primary key,
+  tier        text not null,
+  source      text,                               -- ci | local
+  git_sha     text,
+  git_ref     text,
+  model       text,
+  judge_model text,
+  started_at  timestamptz not null,
+  total       integer not null default 0,         -- graded (pass + fail)
+  passed      integer not null default 0,
+  averages    jsonb not null default '{}'::jsonb, -- judge score per dimension
+  meta        jsonb not null default '{}'::jsonb
+);
+
+create index if not exists eval_runs_tier_started
+  on eval_runs (tier, started_at desc);
+
+create table if not exists eval_results (
+  id             text primary key,                -- run_id:case_id
+  run_id         text not null,
+  tier           text not null,
+  case_id        text not null,                   -- trace id, or the case id
+  started_at     timestamptz not null,
+  prompt         text,
+  verdict        text not null,                   -- pass | fail | pending
+  scores         jsonb not null default '{}'::jsonb,
+  skills         jsonb not null default '[]'::jsonb,
+  tool_path      jsonb not null default '[]'::jsonb,
+  expected_path  jsonb not null default '[]'::jsonb,
+  summary        text,
+  issues         jsonb not null default '[]'::jsonb,
+  snapshot       jsonb not null default '{}'::jsonb,
+  author_verdict text,                            -- pass | fail, the author's own
+  author_note    text,
+  author_at      timestamptz
+);
+
+create index if not exists eval_results_run
+  on eval_results (run_id);
+
+create index if not exists eval_results_tier_started
+  on eval_results (tier, started_at desc);
+
+create index if not exists eval_results_case
+  on eval_results (tier, case_id);
+
+-- ---------------------------------------------------------------------------
 -- Per-user app state, chat history and agent waits (see ADR-0008).
 -- These used to live in each browser's localStorage, so every device had its
 -- own chat and memory. Now one copy lives here, keyed by user_id.

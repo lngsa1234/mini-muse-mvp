@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/css/chat.css">
 <link rel="stylesheet" href="/css/hood.css">
 <link rel="stylesheet" href="/css/observability.css">
+<link rel="stylesheet" href="/css/evals.css">
 <link rel="stylesheet" href="/css/layout.css">
 </head><body>
 <!-- Page markup. Each view is rendered by the feature noted above it; see docs/ARCHITECTURE.md. -->
@@ -28,6 +29,7 @@
     <button role="tab" aria-selected="false" data-tab="connectors">Connectors</button>
     <button role="tab" aria-selected="false" data-tab="settings">Settings</button>
     <button role="tab" aria-selected="false" data-tab="observability">Observability</button>
+    <button role="tab" aria-selected="false" data-tab="evals">Evals</button>
     <button role="tab" aria-selected="false" data-tab="hood" class="learn-only">How it works</button>
   </nav>
 
@@ -42,6 +44,7 @@
       </nav>
       <nav class="nav bottom" aria-label="Settings">
         <button data-go="observability"><span class="glyph">O</span>Observability</button>
+        <button data-go="evals"><span class="glyph">E</span>Evals</button>
         <button data-go="settings"><span class="glyph">S</span>Settings</button>
       </nav>
     </aside>
@@ -153,6 +156,16 @@
             <div class="obs-list" id="obsList"></div>
             <div class="obs-detail" id="obsDetail"></div>
           </div>
+        </div>
+      </div>
+
+      <!-- Owner: features/evals -->
+      <div class="view v-evals">
+        <div class="page">
+          <div><h2>Evals</h2><p class="lede">How Muse is doing on its evals over time. Real turns graded from their traces by an LLM judge every morning, golden and smoke cases on agent PRs, and the replies you grade yourself. Give your own pass or fail on any graded turn to check the judge.</p></div>
+          <div class="adder" style="align-items:center"><button class="btn primary" id="evRefresh" data-ev-refresh="1">Refresh</button><span class="note" id="evNote"></span></div>
+          <div class="ev-board" id="evBoard"></div>
+          <div id="evRunDetail"></div>
         </div>
       </div>
     </section>

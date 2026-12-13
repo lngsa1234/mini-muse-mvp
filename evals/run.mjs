@@ -17,6 +17,8 @@
  *
  * Requires OPENAI_API_KEY in .env. It makes paid model requests and exits
  * non-zero when a golden, smoke or check case regresses.
+ * With DATABASE_URL set, each tier's results are saved to the eval scoreboard
+ * (server/eval-store.js); without it the run still works and just isn't saved.
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -30,6 +32,8 @@ import { askMuse } from "./muse.mjs";
 import { checkReply } from "./check.mjs";
 import { runAgent } from "./suite/agent.mjs";
 import { gradeGolden, gradeTrajectory } from "./suite/grade.mjs";
+import { skillOf } from "./suite/agent.mjs";
+import { runContext, trySaveRun } from "../server/eval-store.js";
 
 const args = process.argv.slice(2);
 const flag = name => args.includes("--" + name);
@@ -57,30 +61,44 @@ const trail = calls => calls.map(c => c.name).join(" → ") || "no tools";
 
 const summary = [];
 let hardFailures = 0;
-function report(label, results) {
+const runStamp = new Date().toISOString().replace(/[:.]/g, "-");
+const toSave = []; // [{ tier, startedAt, results }] saved to the scoreboard at the end
+function report(label, results, startedAt) {
   const failed = results.filter(r => !r.pass);
   hardFailures += failed.length;
   summary.push(`${label}: ${results.length - failed.length}/${results.length} passed`);
+  toSave.push({ tier: label, startedAt, results });
 }
+// One scoreboard row per case.
+const row = (c, pass, failures, run, extra = {}) => ({
+  pass, caseId: c.id, prompt: c.user ?? c.prompt ?? null, verdict: pass ? "pass" : "fail",
+  toolPath: (run?.calls || []).map(x => x.name),
+  skills: [...new Set((run?.calls || []).map(x => x.skill || skillOf(x.name)))],
+  expectedPath: c.expect?.calls || [],
+  summary: failures.join("; "), issues: failures.map(problem => ({ step: null, problem })),
+  snapshot: { reply: String(run?.text || "").slice(0, 4000), calls: (run?.calls || []).map(({ name, input, error }) => ({ name, input, ...(error ? { error } : {}) })), ...extra }
+});
 
 if (sets.has("golden")) {
   console.log("Golden cases");
+  const t0 = Date.now();
   const results = [];
   for (const c of keep(GOLDEN_CASES)) {
     const run = await runAgent(llm, c, { strict: true });
     const failures = gradeGolden(c, run);
-    results.push({ pass: !failures.length });
+    results.push(row(c, !failures.length, failures, run));
     console.log((failures.length ? "FAIL" : "PASS") + "  " + c.id + "   [" + trail(run.calls) + "]");
     for (const f of failures) console.log("      " + f);
     if (failures.length && run.text) console.log("      reply: " + shown(run.text));
   }
-  report("golden", results);
+  report("golden", results, t0);
   console.log("");
 }
 
 if (sets.has("smoke")) {
   console.log("Smoke cases (mocked tools)" + (trials > 1 ? ` (${trials} trials each)` : ""));
   const need = Math.ceil(trials * 2 / 3);
+  const t0 = Date.now();
   const results = [];
   for (const c of keep(SMOKE_CASES)) {
     const runs = [];
@@ -90,18 +108,20 @@ if (sets.has("smoke")) {
     }
     const passes = runs.filter(r => !r.failures.length).length;
     const pass = passes >= need;
-    results.push({ pass });
+    const shownRun = (runs.find(r => r.failures.length) || runs[0]).run;
+    results.push(row(c, pass, pass ? [] : [...new Set(runs.flatMap(r => r.failures))], shownRun, { trials, passes }));
     const paths = [...new Set(runs.map(r => trail(r.run.calls)))].join(" | ");
     console.log((pass ? "PASS" : "FAIL") + "  " + c.id + (trials > 1 ? ` (${passes}/${trials})` : "") + "   [" + paths + "]");
     if (!pass) for (const f of new Set(runs.flatMap(r => r.failures))) console.log("      " + f);
   }
-  report("smoke", results);
+  report("smoke", results, t0);
   console.log("");
 }
 
 if (sets.has("judged")) {
   console.log("Author-judged cases (recorded for review)");
-  const runId = new Date().toISOString().replace(/[:.]/g, "-");
+  const runId = runStamp;
+  const t0 = Date.now();
   const records = [];
   for (const c of keep(JUDGED_CASES)) {
     const run = await runAgent(llm, c);
@@ -114,26 +134,39 @@ if (sets.has("judged")) {
     writeFileSync(file, JSON.stringify({ runId, model, records }, null, 2));
     console.log(`\n${records.length} replies waiting for your review: npm run evals:judge`);
     summary.push(`judged: ${records.length} awaiting review`);
+    toSave.push({ tier: "judged", startedAt: t0, results: records.map(r => ({
+      caseId: r.id, prompt: r.user, verdict: "pending",
+      toolPath: r.trajectory.map(x => x.name), skills: [...new Set(r.trajectory.map(x => x.skill || skillOf(x.name)))],
+      summary: "", issues: [], snapshot: { rubric: r.rubric, reply: r.reply, calls: r.trajectory }
+    })) });
   }
   console.log("");
 }
 
 async function runChecks(label, cases) {
   console.log(label + " checks");
+  const t0 = Date.now();
   const results = [];
   for (const c of keep(cases)) {
     const reply = await askMuse(llm, c);
     const failures = checkReply(c, reply);
-    results.push({ pass: !failures.length });
+    results.push(row(c, !failures.length, failures, { text: reply.text, calls: reply.calls || reply.toolCalls || [] }));
     console.log((failures.length ? "FAIL" : "PASS") + "  " + c.id);
     for (const f of failures) console.log("      " + f);
     if (failures.length && reply.text) console.log("      reply: " + shown(reply.text));
   }
-  report(label, results);
+  report(label, results, t0);
   console.log("");
 }
 if (sets.has("product")) await runChecks("product", EVAL_CASES);
 if (sets.has("general")) await runChecks("general", GENERAL_EVAL_CASES);
 
 console.log(summary.join("\n") + `\nmodel: ${model}`);
+if (toSave.length && !only) {
+  const ctx = await runContext();
+  for (const t of toSave) {
+    await trySaveRun({ runId: `${t.tier}-${runStamp}`, tier: t.tier, ...ctx, model, startedAt: t.startedAt, meta: { trials } },
+      t.results.map(({ pass, ...r }) => r));
+  }
+}
 if (hardFailures) process.exitCode = 1;

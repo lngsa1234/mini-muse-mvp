@@ -11,11 +11,15 @@
  * then reports how often you agree with the judge. That agreement rate is the
  * check on the judge: when it drops, fix evals/traces/judge.mjs or add an
  * expectation in evals/traces/expectations.js.
- * Every verdict is appended to evals/suite/verdicts.jsonl (commit it).
+ * Every verdict is appended to evals/suite/verdicts.jsonl (commit it), and,
+ * with DATABASE_URL set, saved on the matching scoreboard result too. (You can
+ * also give verdicts on the Evals page.)
  */
 import { readdirSync, readFileSync, writeFileSync, appendFileSync, statSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import "dotenv/config";
+import { setAuthorVerdict } from "../server/eval-store.js";
 
 const outDir = fileURLToPath(new URL("./out/", import.meta.url));
 const file = process.argv[2] || (() => {
@@ -56,6 +60,11 @@ for (const r of pending) {
     ? { kind: "trace", runId: run.runId, judgeModel: run.judgeModel, traceId: r.traceId, prompt: r.prompt, judge: r.grade.verdict, ...verdict }
     : { kind: "judged", runId: run.runId, model: run.model, id: r.id, ...verdict }) + "\n");
   writeFileSync(file, JSON.stringify(run, null, 2));
+  if (process.env.DATABASE_URL) {
+    const id = isTraces ? `trajectory-${run.runId}:${r.traceId}` : `judged-${run.runId}:${r.id}`;
+    try { if (!(await setAuthorVerdict(id, verdict.result, note))) console.log("(this run isn't on the scoreboard; saved to verdicts.jsonl only)"); }
+    catch (e) { console.log("(couldn't save to the scoreboard: " + e.message + ")"); }
+  }
 }
 rl.close();
 

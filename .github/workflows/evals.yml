@@ -9,6 +9,7 @@ name: Evals
 # (No nightly run for now; add a schedule trigger to catch the model provider
 # changing behavior with no code change.)
 # Needs the OPENAI_API_KEY repository secret; without it the run is skipped with a note.
+# With the DATABASE_URL secret too, each tier's results go to the eval scoreboard.
 on:
   pull_request:
     paths:
@@ -58,6 +59,8 @@ jobs:
         if: steps.key.outputs.present == 'true'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Optional: with it, results are saved to the eval scoreboard (Evals page).
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # Optional repository variables, to test another model than production's.
           OPENAI_MODEL_QUICK: ${{ vars.OPENAI_MODEL_QUICK }}
           OPENAI_EVAL_MODEL: ${{ vars.OPENAI_EVAL_MODEL }}

@@ -15,7 +15,10 @@
  * Expectations: evals/traces/expectations.js can add an author note for a
  * prompt pattern; the judge grades against it.
  * Traces are purged after OBS_RETENTION_DAYS (7 by default), so run this at
- * least weekly. Already-graded trace ids are skipped (evals/out/graded.json).
+ * least weekly. Already-graded trace ids are skipped (evals/out/graded.json,
+ * plus the scoreboard's eval_results so CI's fresh checkout skips them too).
+ * Every run is also saved to the scoreboard (server/eval-store.js), with a
+ * snapshot of each trajectory so the grade outlives the trace.
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
@@ -29,6 +32,7 @@ import { expectationFor } from "./traces/expectations.js";
 import { GOLDEN_CASES } from "./suite/golden.js";
 import { JUDGED_CASES } from "./suite/judged.js";
 import { mixReport, formatMix } from "./suite/grade.mjs";
+import { gradedCaseIds, runContext, trySaveRun } from "../server/eval-store.js";
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? args[i + 1] : d; };
@@ -46,6 +50,11 @@ const outDir = new URL("./out/", import.meta.url);
 mkdirSync(outDir, { recursive: true });
 const seenFile = new URL("./out/graded.json", import.meta.url);
 const seen = new Set(existsSync(seenFile) ? JSON.parse(readFileSync(seenFile, "utf8")) : []);
+if (process.env.DATABASE_URL && !regrade) {
+  try { for (const id of await gradedCaseIds("trajectory")) seen.add(id); }
+  catch (e) { console.log("(couldn't read already-graded traces from the scoreboard: " + e.message + ")"); }
+}
+const startedAt = Date.now();
 
 const ids = opt("trace")
   ? [opt("trace")]
@@ -78,8 +87,25 @@ const avg = Object.fromEntries(Object.keys(DIMENSIONS).map(k => [k, +(results.re
 const runId = new Date().toISOString().replace(/[:.]/g, "-");
 writeFileSync(new URL(`./out/trace-grades-${runId}.json`, import.meta.url), JSON.stringify({ runId, judgeModel, userId, pass, total: results.length, averages: avg, results }, null, 2));
 writeFileSync(seenFile, JSON.stringify([...seen]));
+await trySaveRun(
+  { runId: "trajectory-" + runId, tier: "trajectory", ...(await runContext()), judgeModel, startedAt, averages: avg, meta: { userId } },
+  results.map(r => ({
+    caseId: r.traceId, startedAt: r.startedAt, prompt: r.prompt || (r.kind === "checkin" ? "(check-in)" : null),
+    verdict: r.grade.verdict, scores: r.grade.scores,
+    skills: [...new Set(r.steps.filter(s => s.type === "tool").map(s => s.skill))],
+    toolPath: toolPath(r), expectedPath: r.grade.expectedPath,
+    summary: r.grade.summary, issues: r.grade.issues,
+    snapshot: { kind: r.kind, steps: r.steps.map(clip), reply: r.reply, approvals: r.approvals, error: r.error, failedFloors: r.grade.failedFloors || [] }
+  }))
+);
 console.log(`\n${pass}/${results.length} turns passed (judge: ${judgeModel})`);
 console.log("averages: " + Object.entries(avg).map(([k, v]) => `${k} ${v}`).join(" · "));
 // Golden and judged cases run once per eval run; this run's graded traces are the trajectory tier.
 console.log("mix this run: " + formatMix(mixReport({ golden: GOLDEN_CASES.length, trajectory: results.length, judged: JUDGED_CASES.length })));
 console.log(`saved evals/out/trace-grades-${runId}.json. Spot-check the judge: npm run evals:judge -- evals/out/trace-grades-${runId}.json`);
+
+// Keep snapshots small: tool outputs can be whole documents.
+function clip(step) {
+  const cut = v => (typeof v === "string" && v.length > 4000 ? v.slice(0, 4000) + ` …(${v.length} chars)` : v);
+  return { ...step, ...(step.input != null ? { input: cut(step.input) } : {}), ...(step.output != null ? { output: cut(step.output) } : {}), ...(step.text != null ? { text: cut(step.text) } : {}) };
+}

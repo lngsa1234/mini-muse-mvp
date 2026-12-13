@@ -1,0 +1,69 @@
+/* Eval scoreboard (features/evals). Reuses .dot, .chip, .chips from observability.css. */
+.ev-board{display:flex;flex-direction:column;gap:16px}
+.ev-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.ev-tile{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.ev-k{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.ev-v{font:700 30px/1.15 var(--f-display);color:var(--ink)}
+.ev-sub{font-size:12.5px;color:var(--muted)}
+.ev-delta{font:600 12px var(--f-mono);color:var(--muted)}
+.ev-delta.up{color:var(--accent)}
+.ev-delta.down{color:var(--bad)}
+
+.ev-card{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.ev-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ev-head h3{margin:0;font:700 16px var(--f-display)}
+.ev-head .btn{margin-left:auto}
+.ev-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:860px){.ev-two{grid-template-columns:1fr}}
+
+/* trend chart: one series, recessive grid and axes */
+.ev-chart{width:100%;height:auto;max-height:220px}
+.ev-grid{stroke:var(--line);stroke-width:1}
+.ev-axis{fill:var(--muted);font:11px var(--f-mono)}
+.ev-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ev-dot{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+.ev-hit{fill:transparent}
+.ev-pt:hover .ev-dot{r:6}
+.ev-endlabel{fill:var(--ink);font:600 12px var(--f-mono)}
+
+/* meters */
+.ev-meter{display:grid;grid-template-columns:110px 1fr 44px 72px;align-items:center;gap:10px;font-size:13px}
+.ev-name{text-transform:capitalize}
+.ev-track{height:8px;background:var(--sunk);border-radius:4px;overflow:hidden}
+.ev-fill{display:block;height:100%;background:var(--accent);border-radius:4px}
+.ev-fill.low{background:var(--bad)}
+.ev-num{font:600 13px var(--f-mono);text-align:right}
+
+/* lists */
+.ev-row{display:flex;flex-direction:column;gap:4px;text-align:left;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:9px 11px;cursor:pointer;font:inherit;color:var(--ink)}
+.ev-row:hover{border-color:var(--muted)}
+.ev-row .r1{display:flex;align-items:center;gap:7px}
+.ev-row .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ev-row .tm{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap}
+.ev-row .r2{color:var(--muted);font-size:12.5px}
+.dot.wait{background:var(--wait)}
+.ev-board .chip.ev,.ev-detail .chip.ev{color:var(--accent);font-weight:600}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}
+.mono{font-family:var(--f-mono);font-size:12px}
+.muted{color:var(--muted)}
+
+.ev-table{width:100%;border-collapse:collapse;font-size:13px}
+.ev-table th{text-align:left;font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:4px 8px;border-bottom:1px solid var(--line)}
+.ev-table td{padding:6px 8px;border-bottom:1px solid var(--line)}
+.ev-table tr.on td{background:var(--accent-soft)}
+.ev-table td:last-child{text-align:right}
+
+.ev-badge{font:600 11px var(--f-mono);padding:1px 6px;border-radius:6px;background:var(--sunk);color:var(--muted)}
+.ev-badge.bad{background:var(--bad-soft);color:var(--bad)}
+.ev-badge.good{background:var(--accent-soft);color:var(--accent)}
+
+.ev-result{display:flex;flex-direction:column;gap:0}
+.ev-result.open .ev-row{border-color:var(--accent);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.ev-detail{border:1px solid var(--accent);border-top:0;border-radius:0 0 var(--r) var(--r);padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:8px}
+.ev-detail p{margin:0}
+.ev-detail .chips,.ev-row .chips{justify-content:flex-start;align-self:stretch}
+.ev-detail ul,.ev-detail ol{margin:0;padding-left:20px}
+.ev-issues li{color:var(--bad)}
+.ev-steps li{margin:3px 0}
+.ev-steps pre,.ev-reply{margin:3px 0 0;padding:6px 8px;background:var(--sunk);border-radius:8px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 var(--f-mono)}
+.ev-verdict{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--line)}

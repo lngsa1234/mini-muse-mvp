@@ -170,6 +170,20 @@ export async function listLogs({ traceId, limit = 100 } = {}) {
   return (data && data.logs) || [];
 }
 
+/* ---------- Eval scoreboard (/api/trace?view=evals → Neon) ---------- */
+export async function evalScoreboard(days = 30) {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  return jcall(`/api/trace?view=evals&days=${encodeURIComponent(days)}&tz=${encodeURIComponent(tz)}`);
+}
+// One run with its results; case-based tiers carry change: new_fail | fixed | new.
+export async function evalRun(runId) {
+  return jcall("/api/trace?view=evals&run=" + encodeURIComponent(runId));
+}
+// The author's own pass/fail on a result.
+export async function evalVerdict(id, verdict, note = "") {
+  return jcall("/api/trace?view=evals", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, verdict, note }) });
+}
+
 function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
