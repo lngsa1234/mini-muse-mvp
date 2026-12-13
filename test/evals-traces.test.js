@@ -63,7 +63,7 @@ test("a real turn records its prompt, reply and tool calls on the trace", async 
 test("the judge sees Muse's rules, every step with its result, the reply and any expectation", () => {
   const t = { prompt: "did Acme reply to my email?", kind: "user", steps: [{ type: "tool", name: "web_search", skill: "web", input: '{"q":"acme"}', output: "[]", ok: true }], reply: "No reply yet.", approvals: [], error: null };
   const p = judgePrompt(t, { expectation: expectationFor(t.prompt) });
-  assert.match(p, /Goals: for a goal bigger than one step/);        // feature guidance
+  assert.match(p, /Goals: to make a goal/);        // feature guidance
   assert.match(p, /TOOL web_search \[web\]\n   input: \{"q":"acme"\}\n   output: \[\]/);
   assert.match(p, /Final reply: No reply yet\./);
   assert.match(p, /author's expectation for this prompt: Check Gmail/);

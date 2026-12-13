@@ -61,7 +61,12 @@ test.describe("J1 Land interviews within a deadline", () => {
     await open(page, {
       docs: [resume], jobs, fit, google: true,
       script: [
-        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: ["Read your résumé and set target roles", "Find openings", "Tailor résumé", "Apply"], target_metric: "interviews", target_count: 3, days: 30 })] },
+        { tools: [call("plan_context", { goal: "Land 3 interviews in 30 days" })] },
+        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: [
+          { text: "Read your résumé and set target roles", owner: "muse", tools: ["docs_search", "docs_read"], done_when: "target roles and location are set" },
+          { text: "Find openings", owner: "muse", tools: ["jobs_search", "score_fit", "track_application"], done_when: "strong fits are saved" },
+          { text: "Tailor résumé", owner: "muse", tools: ["docs_add"], done_when: "a tailored draft is saved" },
+          { text: "Apply", owner: "user", why: "approve", done_when: "the application is submitted" }], target_metric: "interviews", target_count: 3, days: 30 })] },
         { tools: [call("jobs_search", { keywords: "product manager", location: "Detroit" })] },
         { tools: [call("score_fit", { company: "Acme", role: "Senior Product Manager", posting_text: posting })] },
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "saved", url: jobs[0].url })] },
@@ -127,7 +132,11 @@ test.describe("J1 Land interviews within a deadline", () => {
     await open(page, {
       jobs, fit,
       script: [
-        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: ["Read your résumé and set target roles", "Find and score openings", "Apply"], target_metric: "interviews", target_count: 3, days: 30 })] },
+        { tools: [call("plan_context", { goal: "Land 3 interviews in 30 days" })] },
+        { tools: [call("create_goal", { goal: "Land 3 interviews in 30 days", steps: [
+          { text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" },
+          { text: "Find and score openings", owner: "muse", tools: ["jobs_search", "score_fit"], done_when: "strong fits are saved" },
+          { text: "Apply", owner: "user", why: "approve", done_when: "the application is submitted" }], target_metric: "interviews", target_count: 3, days: 30 })] },
         { tools: [call("score_fit", { company: "Acme", role: "Senior Product Manager", posting_text: posting })] },
         { tools: [call("update_step", { goal_id: "g1", step: 2, status: "done", evidence: "score_fit" })] },
         { text: "Please add your résumé on the Library page first." }
@@ -369,7 +378,11 @@ test.describe("J6 Turn an idea into a goal", () => {
         { tools: [call("save_idea", { title, why: "Warm intros lead to interviews." })] },
         { text: "Saved that idea." },
         // The memory repo numbers the first idea i1.
-        { tools: [call("create_goal", { goal: title, steps: ["List former colleagues", "Draft a short note", "Send three notes"], idea_id: "i1" })] },
+        { tools: [call("plan_context", { goal: title })] },
+        { tools: [call("create_goal", { goal: title, steps: [
+          { text: "List former colleagues", owner: "user", why: "only_you", done_when: "a list of names" },
+          { text: "Draft a short note", owner: "muse", tools: ["docs_add"], done_when: "a draft is in the Library" },
+          { text: "Send three notes", owner: "user", why: "only_you", done_when: "three notes sent" }], idea_id: "i1" })] },
         { text: "Here's a plan." }
       ]
     });

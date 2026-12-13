@@ -11,20 +11,75 @@ const { setup, call, waitForEvent, toolReply, U } = await import("../testkit/age
 const { answerWait } = await import("../server/agent/runtime.js");
 
 const steps = n => Array.from({ length: n }, (_, i) => `Step ${i + 1}`);
+// A structured plan step, as create_goal and revise_plan take them.
+const museStep = (text, tools = ["docs_search"]) => ({ text, owner: "muse", tools, done_when: "it's done" });
+const plan = n => steps(n).map(t => museStep(t));
+const planFirst = goal => ({ tools: [call("plan_context", { goal })] });
 const jobGoal = (applications = []) => ({ id: "g1", goal: "Land 3 interviews", steps: steps(3).map(text => ({ text, status: "todo" })), applications });
 
 test("goals AC2: create_goal with fewer than 3 or more than 6 steps is refused", async () => {
   for (const n of [0, 2, 7]) {
-    const t = setup({ script: [{ tools: [call("create_goal", { goal: "Get fit", steps: steps(n) })] }, { text: "ok" }] });
+    const t = setup({ script: [planFirst("Get fit"), { tools: [call("create_goal", { goal: "Get fit", steps: plan(n) })] }, { text: "ok" }] });
     await t.turn({ text: "make a goal" });
-    assert.match(toolReply(t.llm), /^Error: a goal needs 3 to 6 steps/);
+    assert.match(toolReply(t.llm, 2), /A plan needs 3 to 6 steps/);
     assert.equal(t.repo.data.goals.length, 0);
   }
   for (const n of [3, 6]) {
-    const t = setup({ script: [{ tools: [call("create_goal", { goal: "Get fit", steps: steps(n) })] }, { text: "ok" }] });
+    const t = setup({ script: [planFirst("Get fit"), { tools: [call("create_goal", { goal: "Get fit", steps: plan(n) })] }, { text: "ok" }] });
     await t.turn({ text: "make a goal" });
     assert.equal(t.repo.data.goals[0].steps.length, n);
+    assert.deepEqual(t.repo.data.goals[0].steps[0], { text: "Step 1", status: "todo", owner: "muse", tools: ["docs_search"], doneWhen: "it's done" });
   }
+});
+
+test("goals AC13: create_goal without plan_context earlier in the turn is refused", async () => {
+  const t = setup({ script: [{ tools: [call("create_goal", { goal: "Get fit", steps: plan(3) })] }, { text: "ok" }] });
+  await t.turn({ text: "make a goal" });
+  assert.match(toolReply(t.llm), /^Error: Call plan_context first/);
+  assert.equal(t.repo.data.goals.length, 0);
+});
+
+test("goals AC14: plan_context gathers what to plan from: tools available now, apps not connected, the résumé, existing goals", async () => {
+  const resume = { id: "d1", title: "Ling_Wang_PM_120426", text: "Ling Wang\nling@example.com\n\nSummary\nProduct manager.\n\nExperience\nFord 2019 - 2025\nAcme 2015 - 2019\n\nEducation\nPhD" };
+  const t = setup({ repoSeed: { docs: [resume], goals: [jobGoal()] }, script: [planFirst("Land 3 interviews in 30 days"), { text: "ok" }] });
+  await t.turn({ text: "make a goal" });
+  const out = JSON.parse(toolReply(t.llm));
+  assert.deepEqual(out.resume_in_library, [{ doc_id: "d1", title: "Ling_Wang_PM_120426" }]);
+  assert.ok(Object.values(out.can_do_now).flat().some(l => l.startsWith("docs_read:")));
+  assert.ok(!Object.values(out.can_do_now).flat().some(l => l.startsWith("create_goal:")), "planning tools aren't work");
+  assert.deepEqual(out.existing_goals, ["Land 3 interviews (0/3 done)"]);
+  assert.match(out.playbook, /^Job-search goal/);
+  assert.ok(out.example.good.length && out.example.bad.length);
+});
+
+test("goals AC15: a plan whose steps don't say who does them, or ask the user what the résumé says, is refused with every problem at once", async () => {
+  const resume = { id: "d1", title: "My resume", text: "..." };
+  const bad = [
+    { text: "Confirm target roles and location", owner: "user", why: "missing_info", done_when: "the user said" },
+    { text: "Search Gmail for recruiter replies", owner: "muse", tools: ["mail_search"], done_when: "replies logged" },
+    "Apply to jobs"
+  ];
+  const t = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview"), { tools: [call("create_goal", { goal: "Land an interview", steps: bad })] }, { text: "ok" }] });
+  await t.turn({ text: "make a goal" });
+  assert.match(toolReply(t.llm, 2), /not a bare string/);
+
+  const t2 = setup({ repoSeed: { docs: [resume] }, script: [planFirst("Land an interview"), { tools: [call("create_goal", { goal: "Land an interview", steps: bad.slice(0, 2).concat([{ text: "Tailor the résumé", owner: "muse", tools: ["create_goal"], done_when: "drafts saved" }]) })] }, { text: "ok" }] });
+  await t2.turn({ text: "make a goal" });
+  const reply = toolReply(t2.llm, 2);
+  assert.match(reply, /asks the user for their target, but their résumé is in the Library/);
+  assert.match(reply, /mail_search needs Gmail, which isn't connected/);
+  assert.match(reply, /create_goal plans or records progress/);
+  assert.equal(t2.repo.data.goals.length, 0);
+});
+
+test("goals AC16: a structured step is only marked done by one of its own tools", async () => {
+  const goal = { id: "g1", goal: "Plan a trip", steps: [museStep("Find hotels", ["web_search"]), museStep("Read my notes", ["docs_search"]), museStep("Book", ["web_search"])].map(s => ({ ...s, doneWhen: s.done_when, done_when: undefined, status: "todo" })), applications: [] };
+  const t = setup({ repoSeed: { goals: [goal], docs: [{ id: "d1", title: "trip notes", text: "hotel ideas" }] },
+    script: [{ tools: [call("docs_search", { query: "hotel" })] }, { tools: [call("update_step", { goal_id: "g1", step: 1, status: "done", evidence: "docs_search" })] }, { tools: [call("update_step", { goal_id: "g1", step: 2, status: "done", evidence: "docs_search" })] }, { text: "ok" }] });
+  await t.turn({ text: "work on my trip" });
+  assert.match(toolReply(t.llm, 2), /its tools \(web_search\) haven't run this turn/);
+  assert.equal(t.repo.data.goals[0].steps[0].status, "todo");
+  assert.equal(t.repo.data.goals[0].steps[1].status, "done");
 });
 
 test("goals AC4: marking a step done citing a tool that didn't run is refused, naming the tools that did", async () => {
@@ -73,9 +128,9 @@ test("goals AC8: counting an interview from an employer's email asks the user to
 });
 
 test("goals AC9: revise_plan shows a before/after card and changes nothing unless approved", async () => {
-  const t = setup({ repoSeed: { goals: [jobGoal()] }, script: [{ tools: [call("revise_plan", { goal_id: "g1", steps: ["Step 1", "Step 2", "Call a recruiter"] })] }, { text: "ok" }] });
+  const t = setup({ repoSeed: { goals: [jobGoal()] }, script: [planFirst("Land 3 interviews"), { tools: [call("revise_plan", { goal_id: "g1", steps: [museStep("Step 1"), museStep("Step 2"), { text: "Call a recruiter", owner: "user", why: "only_you", done_when: "the call happened" }] })] }, { text: "ok" }] });
   const running = t.turn({ text: "swap the last step for calling a recruiter" });
-  const msg = await waitForEvent(t.events, "msg", 3);
+  const msg = await waitForEvent(t.events, "msg", 4);
   const card = msg.acts.find(a => a.approval === "pending");
   assert.match(card.card.heading, /^Change the plan for/);
   assert.ok(card.card.rows.length > 0);
@@ -86,9 +141,9 @@ test("goals AC9: revise_plan shows a before/after card and changes nothing unles
 
 test("goals AC10: revise_plan with fewer than 3 or more than 6 steps is refused", async () => {
   for (const n of [2, 7]) {
-    const t = setup({ repoSeed: { goals: [jobGoal()] }, script: [{ tools: [call("revise_plan", { goal_id: "g1", steps: steps(n) })] }, { text: "ok" }] });
+    const t = setup({ repoSeed: { goals: [jobGoal()] }, script: [planFirst("Land 3 interviews"), { tools: [call("revise_plan", { goal_id: "g1", steps: plan(n) })] }, { text: "ok" }] });
     await t.turn({ text: "change the plan" });
-    assert.match(toolReply(t.llm), /^Error: a plan needs 3 to 6 steps/);
+    assert.match(toolReply(t.llm, 2), /A plan needs 3 to 6 steps/);
   }
 });
 

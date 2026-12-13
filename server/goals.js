@@ -9,7 +9,7 @@
  * add or update ({ application: { company, role, status, url?, note? } }).
  */
 import { listGoals, getGoal, createGoal, updateGoal, deleteGoal } from "./db.js";
-import { normTarget, normDeadline, normApplication, upsertApplication } from "../public/js/features/goals/model.js";
+import { normTarget, normDeadline, normApplication, upsertApplication, normPlanStep } from "../public/js/features/goals/model.js";
 
 const STATUSES = ["todo", "doing", "done", "blocked"];
 // Every goal has 3 to 6 steps (the same rule the agent's create_goal follows).
@@ -24,7 +24,7 @@ export async function handleCreate(userId, body) {
   body = body || {};
   const goal = String(body.goal || "").trim();
   const steps = (Array.isArray(body.steps) ? body.steps : [])
-    .map(s => (typeof s === "string" ? { text: s, status: "todo" } : { text: String(s?.text || ""), status: s?.status || "todo" }))
+    .map(s => ({ ...normPlanStep(s), status: (typeof s === "object" && s?.status) || "todo" }))
     .filter(s => s.text);
   if (!goal) return err(400, "goal is required");
   if (steps.length < MIN_STEPS || steps.length > MAX_STEPS) return err(400, `a goal needs ${MIN_STEPS} to ${MAX_STEPS} steps`);

@@ -87,17 +87,12 @@ test("goals: prompt context shows target, deadline, and tracked applications", a
 
 test("goals: job-search plans read targets from the résumé instead of asking the user", async () => {
   const { default: goals } = await import("../server/agent/tools/goals.js");
+  const { planContext } = await import("../server/agent/plan.js");
   const g = goals.guidance;
-  assert.match(g, /read the résumé and set target roles and location \(docs_search, docs_read\)/);
-  assert.match(g, /never “Confirm target roles”/);
-  assert.match(g, /go straight on to the next step without waiting/);
-  assert.doesNotMatch(g, /\(the user decides\)/);
-});
-
-test("goals: a step asking the user to confirm their target is refused", async () => {
-  const { ASKS_FOR_TARGET, targetStepError } = await import("../server/agent/tools/goals.js");
-  for (const t of ["Confirm target roles and location", "Decide on target roles", "Choose the job titles to target"]) assert.match(t, ASKS_FOR_TARGET);
-  for (const t of ["Read your résumé and set target roles and location", "Find openings on employers' hiring sites", "Score the best matches and save them", "Confirm the meeting time"]) assert.doesNotMatch(t, ASKS_FOR_TARGET);
-  assert.match(targetStepError(["Confirm target roles and location", "Apply"]), /Read your résumé/);
-  assert.equal(targetStepError(["Read your résumé and set target roles and location", "Apply"]), "");
+  assert.match(g, /first call plan_context with the goal, then look up what it tells you to \(for a job search, docs_read the résumé it found\)/);
+  assert.match(g, /go straight on without waiting for a reply/);
+  const ctx = planContext({ goal: "land 3 interviews in 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [], goals: [] });
+  assert.match(ctx.playbook, /docs_read it now/);
+  assert.match(ctx.playbook, /don't ask them to confirm it/);
+  assert.ok(ctx.example.bad.some(s => s.text === "Confirm target roles and location"));
 });

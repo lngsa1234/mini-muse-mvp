@@ -6,7 +6,9 @@
  *   --golden       fixed input, mocked tools, exact tool sequence + expected output   (~5%)
  *   --judged       open-ended turns recorded for the author to judge (never fails)    (~15%)
  *   --smoke        pre-merge path checks with mocked tools (not counted in the mix)
- *   --suite        all three (the default)
+ *   --plan         goal planning, with the real plan_context and plan check
+ *                  (evals/suite/plans.js; not counted in the mix)
+ *   --suite        golden, smoke, judged and plan (the default)
  * The older single-reply checks:
  *   --product      evals/cases.js       --general   evals/general-cases.js
  *   --all          the suite and both check sets
@@ -27,11 +29,13 @@ import { GENERAL_EVAL_CASES } from "./general-cases.js";
 import { GOLDEN_CASES } from "./suite/golden.js";
 import { SMOKE_CASES } from "./suite/smoke.js";
 import { JUDGED_CASES } from "./suite/judged.js";
+import { PLAN_CASES } from "./suite/plans.js";
+import { planMocks } from "./suite/plan-mocks.mjs";
 import { makeLlm } from "../server/agent/llm.js";
 import { askMuse } from "./muse.mjs";
 import { checkReply } from "./check.mjs";
 import { runAgent } from "./suite/agent.mjs";
-import { gradeGolden, gradeTrajectory } from "./suite/grade.mjs";
+import { gradeGolden, gradeTrajectory, gradePlan } from "./suite/grade.mjs";
 import { skillOf } from "./suite/agent.mjs";
 import { runContext, trySaveRun } from "../server/eval-store.js";
 
@@ -47,9 +51,9 @@ const env = { ...process.env, ...(process.env.OPENAI_EVAL_MODEL ? { OPENAI_MODEL
 const model = env.OPENAI_MODEL_QUICK || "gpt-4o-mini";
 const llm = makeLlm({ env });
 
-const picked = ["golden", "smoke", "judged", "product", "general"].filter(flag);
-const sets = new Set(flag("all") ? ["golden", "smoke", "judged", "product", "general"]
-  : flag("suite") || !picked.length ? ["golden", "smoke", "judged", ...picked] : picked);
+const picked = ["golden", "smoke", "judged", "plan", "product", "general"].filter(flag);
+const sets = new Set(flag("all") ? ["golden", "smoke", "judged", "plan", "product", "general"]
+  : flag("suite") || !picked.length ? ["golden", "smoke", "judged", "plan", ...picked] : picked);
 const trials = Math.max(1, parseInt(opt("trials") || "1", 10));
 const only = opt("only");
 const keep = list => (only ? list.filter(c => c.id === only) : list);
@@ -92,6 +96,22 @@ if (sets.has("golden")) {
     if (failures.length && run.text) console.log("      reply: " + shown(run.text));
   }
   report("golden", results, t0);
+  console.log("");
+}
+
+if (sets.has("plan")) {
+  console.log("Plan cases");
+  const t0 = Date.now();
+  const results = [];
+  for (const c of keep(PLAN_CASES)) {
+    const run = await runAgent(llm, { ...c, mocks: { ...planMocks(c), ...(c.mocks || {}) } });
+    const { failures, metrics } = gradePlan(c, run);
+    const made = run.calls.find(x => x.name === "create_goal" && !x.error);
+    results.push({ ...row(c, !failures.length, failures, run, { plan: made?.input?.steps || [] }), scores: metrics });
+    console.log((failures.length ? "FAIL" : "PASS") + "  " + c.id + "   [" + trail(run.calls) + "]  " + Object.entries(metrics).map(([k, v]) => `${k}=${v}`).join(" "));
+    for (const f of failures) console.log("      - " + f);
+  }
+  report("plan", results, t0);
   console.log("");
 }
 

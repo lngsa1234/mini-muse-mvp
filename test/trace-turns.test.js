@@ -23,6 +23,11 @@ test("a reply that claims an action with no tool behind it is flagged", () => {
   assert.equal(claimsAction("It's on your calendar for Thursday."), true);
 });
 
+test("a tool refused and then fixed on retry is flagged as retried, not failed", () => {
+  const t = toTurn(row({ "agent.output.text": "Created your goal." }, [{ name: "create_goal", status: "error" }, { name: "create_goal", status: "ok" }, { name: "save_job", status: "error" }]));
+  assert.deepEqual(t.flags.map(f => [f.kind, f.label]), [["error", "tool failed: save_job"], ["info", "retried: create_goal"]]);
+});
+
 test("errors and failed tools are flagged; non-turn traces have no prompt", () => {
   const t = toTurn(row({ "agent.output.error": "rate_limit" }, [{ name: "save_job", status: "error" }], { status: "error" }));
   assert.deepEqual(t.flags.map(f => f.kind), ["error", "error"]);

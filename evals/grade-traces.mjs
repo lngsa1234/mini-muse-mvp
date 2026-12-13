@@ -33,6 +33,7 @@ import { GOLDEN_CASES } from "./suite/golden.js";
 import { JUDGED_CASES } from "./suite/judged.js";
 import { mixReport, formatMix } from "./suite/grade.mjs";
 import { gradedCaseIds, runContext, trySaveRun } from "../server/eval-store.js";
+import { planningFromTrajectory } from "./traces/planning.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? args[i + 1] : d; };
@@ -98,6 +99,19 @@ await trySaveRun(
     snapshot: { kind: r.kind, steps: r.steps.map(clip), reply: r.reply, approvals: r.approvals, error: r.error, failedFloors: r.grade.failedFloors || [] }
   }))
 );
+// Planning metrics for the turns that created a goal (no model call).
+const planned = results.map(r => ({ r, p: planningFromTrajectory(r) })).filter(x => x.p);
+if (planned.length) {
+  console.log(`Planning: ${planned.filter(x => x.p.verdict === "pass").length}/${planned.length} goals planned from facts and saved first try`);
+  await trySaveRun(
+    { runId: "planning-" + runId, tier: "planning", ...(await runContext()), startedAt, meta: { userId } },
+    planned.map(({ r, p }) => ({
+      caseId: r.traceId, startedAt: r.startedAt, prompt: r.prompt || null, verdict: p.verdict, scores: p.scores,
+      skills: ["goals"], toolPath: toolPath(r), summary: p.summary, issues: p.issues,
+      snapshot: { plan: p.plan, steps: r.steps.map(clip), reply: r.reply }
+    }))
+  );
+}
 console.log(`\n${pass}/${results.length} turns passed (judge: ${judgeModel})`);
 console.log("averages: " + Object.entries(avg).map(([k, v]) => `${k} ${v}`).join(" · "));
 // Golden and judged cases run once per eval run; this run's graded traces are the trajectory tier.

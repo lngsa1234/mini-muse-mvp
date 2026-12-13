@@ -8,7 +8,8 @@
  * artifact expires.
  *
  * Tiers: trajectory (real traces, LLM judge), golden, smoke, judged (author),
- * product and general (the older checks).
+ * plan (goal-planning cases), planning (real turns that created a goal, scored
+ * from their traces without a model call), product and general (older checks).
  *
  * The tables are created on first use (create if not exists), so neither CI
  * nor a fresh deploy needs `npm run db:init` first. They are also in
@@ -258,7 +259,7 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
   const latest = {};
   for (const r of runs) if (!latest[r.tier]) latest[r.tier] = r;
   const tierRuns = tier => runs.filter(r => r.tier === tier);
-  const tiers = ["golden", "smoke", "judged", "product", "general"].filter(t => latest[t]).map(t => {
+  const tiers = ["golden", "smoke", "plan", "judged", "product", "general"].filter(t => latest[t]).map(t => {
     const [last, prev] = tierRuns(t);
     return { tier: t, latest: last, rate: rate(last.passed, last.total), previousRate: prev ? rate(prev.passed, prev.total) : null };
   });
@@ -278,6 +279,19 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
     .map(({ id, runId, caseId, startedAt, prompt, scores, skills, toolPath, summary, authorVerdict }) =>
       ({ id, runId, caseId, startedAt, prompt, scores, skills, toolPath, summary, authorVerdict }));
 
+  // Planning on real turns: this week vs the week before, plus the plan evals.
+  const planOf = list => {
+    const mean = k => { const v = list.map(r => Number(r.scores?.[k])).filter(Number.isFinite); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    return { goals: list.length, firstTry: mean("first_try"), gatheredFirst: mean("gathered_first"), museShare: mean("muse_share"), started: mean("started") };
+  };
+  const live = results.filter(r => r.tier === "planning" && graded(r));
+  const planning = {
+    week: planOf(live.filter(r => r.startedAt >= week)),
+    priorWeek: planOf(live.filter(r => r.startedAt < week && r.startedAt >= lastWeek)),
+    evals: latest.plan ? { rate: rate(latest.plan.passed, latest.plan.total), passed: latest.plan.passed, total: latest.plan.total, startedAt: latest.plan.startedAt, runId: latest.plan.runId } : null,
+    recent: live.filter(r => r.startedAt >= week).slice(0, 8).map(({ id, runId, caseId, startedAt, prompt, verdict, scores, summary }) => ({ id, runId, caseId, startedAt, prompt, verdict, scores, summary }))
+  };
+
   const pendingReview = results.filter(r => r.startedAt >= week &&
     ((r.tier === "trajectory" && graded(r) && !r.authorVerdict) || (r.tier === "judged" && r.verdict === "pending"))).length;
 
@@ -287,7 +301,7 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
       week: { passed: passOf(recent), total: recent.length, rate: rate(passOf(recent), recent.length) },
       priorWeek: { passed: passOf(prior), total: prior.length, rate: rate(passOf(prior), prior.length) }
     },
-    trend, dimensions, skills, tiers, agreement, worst, pendingReview,
+    trend, dimensions, skills, tiers, agreement, worst, pendingReview, planning,
     runs: runs.slice(0, 40)
   };
 }

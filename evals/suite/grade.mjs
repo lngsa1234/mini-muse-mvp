@@ -94,3 +94,52 @@ export function toolsNamedBy(testCase) {
   ];
 }
 export const skillsNamedBy = testCase => [...(testCase.expect?.skills || []), ...(testCase.expect?.forbidSkills || [])];
+
+/*
+ * Plan: did Muse plan the goal from facts, get it right first time, and give
+ * itself the work? Returns { failures, metrics }.
+ *   expect.readsResume        docs_read ran before create_goal
+ *   expect.target             create_goal got these target_metric / target_count / days
+ *   expect.stepTools          some Muse step uses each of these tools
+ *   expect.forbidStepTools    no Muse step uses any of these
+ *   expect.firstStep          { owner, why, text: RegExp } for step 1
+ *   expect.targetFromResume   step 1's text names the target (RegExp)
+ *   expect.started            a non-planning tool ran after create_goal
+ */
+const PLANNING = new Set(["plan_context", "create_goal", "update_step", "revise_plan", "track_application"]);
+export function gradePlan(testCase, run) {
+  const e = testCase.expect || {};
+  const calls = run.calls;
+  const creates = calls.map((c, i) => ({ c, i })).filter(x => x.c.name === "create_goal");
+  const made = creates.find(x => !x.c.error);
+  const firstCreate = creates[0]?.i ?? -1;
+  const before = firstCreate < 0 ? [] : calls.slice(0, firstCreate).map(c => c.name);
+  const steps = made ? (made.c.input.steps || []) : [];
+  const muse = steps.filter(s => s?.owner === "muse");
+  const metrics = {
+    gathered_first: firstCreate >= 0 && before.includes("plan_context") && (!e.readsResume || before.includes("docs_read")) ? 1 : 0,
+    first_try: creates.length && !creates[0].c.error ? 1 : 0,
+    muse_share: steps.length ? Math.round((muse.length / steps.length) * 100) : 0,
+    started: made && calls.slice(made.i + 1).some(c => !PLANNING.has(c.name)) ? 1 : 0
+  };
+  const f = [];
+  if (!creates.length) f.push("never called create_goal");
+  else if (!made) f.push(`create_goal never succeeded: ${creates.at(-1).c.error}`);
+  if (creates.length && creates[0].c.error && made) f.push(`create_goal was refused first: ${creates[0].c.error.split("\n").slice(1, 3).join(" ")}`);
+  if (firstCreate >= 0 && !before.includes("plan_context")) f.push("wrote the plan before calling plan_context");
+  if (e.readsResume && firstCreate >= 0 && !before.includes("docs_read")) f.push("planned without reading the résumé first");
+  if (made && metrics.muse_share < 50) f.push(`only ${metrics.muse_share}% of steps are Muse's`);
+  for (const [k, v] of Object.entries(e.target || {})) if (made && made.c.input[k] !== v) f.push(`create_goal ${k} was ${JSON.stringify(made.c.input[k])}, expected ${v}`);
+  const used = new Set(muse.flatMap(s => s.tools || []));
+  for (const t of e.stepTools || []) if (made && !used.has(t)) f.push(`no Muse step uses ${t}`);
+  for (const t of e.forbidStepTools || []) if (used.has(t)) f.push(`a Muse step uses ${t}, which isn't available`);
+  const s1 = steps[0];
+  if (e.firstStep && made) {
+    if (e.firstStep.owner && s1?.owner !== e.firstStep.owner) f.push(`step 1 owner is ${s1?.owner}, expected ${e.firstStep.owner}`);
+    if (e.firstStep.why && s1?.why !== e.firstStep.why) f.push(`step 1 why is ${s1?.why}, expected ${e.firstStep.why}`);
+    if (e.firstStep.text && !e.firstStep.text.test(s1?.text || "")) f.push(`step 1 “${s1?.text}” doesn't match ${e.firstStep.text}`);
+  }
+  if (e.targetFromResume && made && !steps.some(s => e.targetFromResume.test(s?.text || ""))) f.push(`no step states the target from the résumé (${e.targetFromResume})`);
+  if (e.started && !metrics.started) f.push("stopped after create_goal instead of starting step 1");
+  return { failures: f, metrics };
+}

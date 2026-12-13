@@ -30,8 +30,13 @@ export function toTurn(row) {
   const approvals = Array.isArray(a["agent.output.approvals"]) ? a["agent.output.approvals"] : [];
   const flags = [];
   if (error) flags.push({ kind: "error", label: error === "error" ? "error" : "error: " + String(error) });
-  const failed = tools.filter(t => !t.ok).map(t => t.name);
+  // A tool that failed and then succeeded later in the turn was refused (a guard
+  // like create_goal's plan check) and fixed on retry: worth knowing, not an error.
+  const failedAt = tools.map((t, i) => ({ t, i })).filter(x => !x.t.ok);
+  const fixed = failedAt.filter(x => tools.slice(x.i + 1).some(u => u.name === x.t.name && u.ok)).map(x => x.t.name);
+  const failed = failedAt.map(x => x.t.name).filter(n => !fixed.includes(n));
   if (failed.length) flags.push({ kind: "error", label: "tool failed: " + [...new Set(failed)].join(", ") });
+  if (fixed.length) flags.push({ kind: "info", label: "retried: " + [...new Set(fixed)].join(", ") });
   if (isTurn && CLAIM.test(reply) && !tools.some(t => t.ok) && !approvals.length) flags.push({ kind: "warn", label: "claims an action, no tool ran" });
   if (approvals.length) flags.push({ kind: "info", label: "waiting on approval" });
   return {

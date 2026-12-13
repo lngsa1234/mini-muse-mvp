@@ -94,11 +94,33 @@ export function goalProgress(goal, now = new Date()) {
   return { metric: target.metric, count: target.count, done, daysLeft };
 }
 
+// A plan step: { text, status, owner?, tools?, doneWhen?, why? }.
+//   owner     "muse" (a tool does it) or "user" (only the user can)
+//   tools     for a Muse step, the tools that do it (update_step checks them)
+//   doneWhen  what "done" means, so progress is checkable
+//   why       for a user step: approve | review | only_you | missing_info
+// Steps from before plans were structured are just { text, status }.
+export const PLAN_OWNERS = ["muse", "user"];
+export const USER_STEP_WHY = ["approve", "review", "only_you", "missing_info"];
+export function normPlanStep(s) {
+  if (typeof s === "string") return { text: s.trim(), status: "todo" };
+  const out = { text: String(s?.text ?? "").trim(), status: s?.status || "todo" };
+  if (PLAN_OWNERS.includes(s?.owner)) out.owner = s.owner;
+  const tools = Array.isArray(s?.tools) ? s.tools.map(t => String(t).trim()).filter(Boolean) : [];
+  if (tools.length) out.tools = [...new Set(tools)];
+  const done = String(s?.doneWhen ?? s?.done_when ?? "").trim();
+  if (done) out.doneWhen = done;
+  if (USER_STEP_WHY.includes(s?.why)) out.why = s.why;
+  return out;
+}
+
 // revise_plan helpers: keep a step's status if its text survives (anywhere) or is
-// reworded in the same position; brand-new steps start as todo.
+// reworded in the same position; brand-new steps start as todo. `texts` may be
+// strings or plan steps; a step's owner, tools and doneWhen come with it.
 export function revisePlan(old, texts) {
+  const steps = texts.map(t => normPlanStep(t));
   const byText = new Map(old.map(s => [s.text.toLowerCase(), s.status]));
-  return texts.map((text, i) => ({ text, status: byText.get(text.toLowerCase()) ?? (old[i] && !texts.some(t => t.toLowerCase() === old[i].text.toLowerCase()) ? old[i].status : "todo") }));
+  return steps.map((s, i) => ({ ...s, status: byText.get(s.text.toLowerCase()) ?? (old[i] && !steps.some(t => t.text.toLowerCase() === old[i].text.toLowerCase()) ? old[i].status : "todo") }));
 }
 // [[label, value]] rows describing what changed, for the approval card.
 export function diffPlan(before, after) {
@@ -115,7 +137,8 @@ export function diffPlan(before, after) {
 // One goal as prompt text: steps, then target, deadline and tracked
 // applications, so the model can plan check-ins and look for replies.
 export function goalContext(g, now = new Date()) {
-  const lines = [`Goal ${g.id}: ${g.goal}`, ...g.steps.map((s, i) => `  ${i + 1}. [${s.status}] ${s.text}`)];
+  const who = s => (s.owner === "user" ? ` (you${s.why ? ": " + s.why.replace("_", " ") : ""})` : s.owner === "muse" ? ` (Muse${s.tools?.length ? ": " + s.tools.join(", ") : ""})` : "");
+  const lines = [`Goal ${g.id}: ${g.goal}`, ...g.steps.map((s, i) => `  ${i + 1}. [${s.status}] ${s.text}${who(s)}${s.doneWhen ? ` — done when ${s.doneWhen}` : ""}`)];
   const pr = goalProgress(g, now);
   if (pr) lines.push(`  Target: ${pr.done}/${pr.count} ${pr.metric}${g.deadline ? `, deadline ${g.deadline} (${pr.daysLeft} days left)` : ""}`);
   else if (g.deadline) lines.push(`  Deadline: ${g.deadline}`);

@@ -12,6 +12,8 @@ import { updateStep, removeGoal, saveApplication } from "../../core/api.js";
 import { nextStatus, goalProgress } from "./model.js";
 import { renderGoalSuggs, maybeUpdateGoals, initGoalSuggestions } from "./suggestions.js";
 import { renderDaily } from "../../workflow/checkin.js";
+// Why a step needs the user (plan steps carry owner and why).
+const USER_WHY = { approve: "Needs your approval", review: "Needs your review", only_you: "Only you can do this", missing_info: "Muse needs information from you" };
 
 // Keep the in-memory cache (state.plans/state.ideas) in sync with the server.
 export function replaceGoal(g) { const i = state.plans.findIndex(p => p.id === g.id); if (i >= 0) state.plans[i] = g; else state.plans.push(g); }
@@ -36,7 +38,7 @@ function renderGoals() {
     const d = g.steps.filter(s => s.status === "done").length, all = g.steps.length && d === g.steps.length;
     return `<article class="goal${all ? " complete" : ""}"><div class="head"><h3>${esc(g.goal)}</h3><button class="x" data-del-plan="${g.id}" aria-label="Delete goal">×</button></div>
       ${targetHtml(g)}<div class="sub">${d} of ${g.steps.length} steps · started ${fmtDay(g.t)}${g.deadline ? ` · due ${esc(g.deadline)}` : ""}</div><div class="bar"><i style="width:${g.steps.length ? d / g.steps.length * 100 : 0}%"></i></div>
-      <ul class="steps">${g.steps.map((s, i) => `<li><button class="s-${s.status}" data-step="${g.id}:${i}" title="Click to mark done or undo"><span class="dot"></span><span class="t">${esc(s.text)}</span>${s.status === "doing" || s.status === "blocked" ? `<span class="st">${s.status}</span>` : ""}</button></li>`).join("")}</ul>
+      <ul class="steps">${g.steps.map((s, i) => `<li><button class="s-${s.status}" data-step="${g.id}:${i}" title="${esc((s.doneWhen ? "Done when " + s.doneWhen + ". " : "") + "Click to mark done or undo")}"><span class="dot"></span><span class="t">${esc(s.text)}</span>${s.owner === "user" ? `<span class="own you" title="${esc(USER_WHY[s.why] || "Needs you")}">You</span>` : s.owner === "muse" ? `<span class="own muse" title="${esc("Muse does this with " + (s.tools || []).join(", "))}">Muse</span>` : ""}${s.status === "doing" || s.status === "blocked" ? `<span class="st">${s.status}</span>` : ""}</button></li>`).join("")}</ul>
       ${appsHtml(g)}${all ? "" : `<div><button class="btn small" data-nudge="${g.id}">Ask Muse to move this forward</button></div>`}</article>`;
   }).join("") : `<p class="empty">No goals yet. Type one above and Muse will plan it.</p>`;
 }

@@ -8,6 +8,7 @@
  */
 import { neon } from "@neondatabase/serverless";
 import { randomBytes } from "node:crypto";
+import { normPlanStep } from "../public/js/features/goals/model.js";
 import { startChildSpan } from "./trace-node.js";
 import { SPAN_KIND, STATUS, capContent } from "./trace-core.js";
 
@@ -257,4 +258,4 @@ export async function deleteGoal(userId, id) {
   return rows[0] ? { id: rows[0].id } : null;
 }
 
-const normStep = s => ({ text: String(s?.text ?? s ?? ""), status: s?.status || "todo" });
+const normStep = s => ({ ...normPlanStep(typeof s === "string" ? s : s || {}), status: s?.status || "todo" });

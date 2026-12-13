@@ -53,6 +53,21 @@ output. `suite/smoke.js` holds a few pre-merge path checks with mocked tools,
 because a PR's code has no traces yet. They are rule-graded (`gradeTrajectory`)
 and are not counted in the mix.
 
+## Planning
+
+Goal planning has its own measures, because a bad plan derails every turn after it.
+
+- **Plan evals** (`npm run evals -- --plan`, part of the default suite):
+  `evals/suite/plans.js` runs Muse's real loop with the real `plan_context` and
+  `create_goal` plan check, each case with its own Library and connections.
+  `gradePlan` scores facts-first, first-try, Muse's share of steps and whether
+  it started, plus each case's expectations (reads the résumé, asks for one
+  when there's none, plans no Gmail steps when Gmail is off).
+- **Live planning** (`npm run evals:traces`): every real turn that created a
+  goal is scored from its trace, with no model call (`evals/traces/planning.mjs`).
+
+Both show on the Evals page's Planning card.
+
 ## Scoreboard
 
 Every run is saved to Neon (`server/eval-store.js`: `eval_runs`, one row per

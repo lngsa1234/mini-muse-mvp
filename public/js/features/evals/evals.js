@@ -22,7 +22,7 @@ let run = null;         // open run { run, results, previousRunId }
 let openResult = null;  // id of the expanded result
 let allRuns = false;    // show every run, not just the latest
 
-const TIER_LABEL = { trajectory: "Trajectory", golden: "Golden", smoke: "Smoke", judged: "Author-judged", product: "Product checks", general: "General checks" };
+const TIER_LABEL = { trajectory: "Trajectory", golden: "Golden", smoke: "Smoke", plan: "Plan evals", planning: "Planning (real goals)", judged: "Author-judged", product: "Product checks", general: "General checks" };
 const pct = r => (r == null ? "—" : Math.round(r * 100) + "%");
 const when = t => (t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const short = s => (s ? String(s).slice(0, 7) : "");
@@ -49,6 +49,7 @@ function tiles(b) {
     ${tile("Trajectory, last 7 days", pct(t.week.rate), `${t.week.passed}/${t.week.total} real turns passed`, delta(t.week.rate, t.priorWeek.rate))}
     ${tierTile("golden")}
     ${tierTile("smoke")}
+    ${tierTile("plan")}
     ${tile("Judge agrees with you", pct(a.rate), a.reviewed ? `on ${a.agreed}/${a.reviewed} you reviewed` : "review a few turns below",
       a.judgePassedAuthorFailed ? `<span class="ev-delta down">${a.judgePassedAuthorFailed} passed that you failed</span>` : "")}
     ${tile("Waiting for your review", String(b.pendingReview), "graded turns and judged replies, last 7 days")}
@@ -93,6 +94,29 @@ function skillRows(skills) {
     <span class="ev-track"><span class="ev-fill${s.rate < 0.8 ? " low" : ""}" style="width:${(s.rate ?? 0) * 100}%"></span></span>
     <span class="ev-num">${pct(s.rate)}</span><span class="ev-delta">${s.passed}/${s.total}</span>
   </div>`).join("");
+}
+
+/* ---------- planning: real goals this week, and the plan evals ---------- */
+function planningCard(p) {
+  if (!p) return "";
+  const w = p.week, b = p.priorWeek;
+  const pctOrDash = v => (v == null ? "—" : Math.round(v * 100) + "%");
+  const metric = (label, now, before, help, asPct = true) => `<div class="ev-meter" title="${esc(help)}">
+    <span class="ev-name">${esc(label)}</span>
+    <span class="ev-track"><span class="ev-fill${now != null && (asPct ? now : now / 100) < 0.8 ? " low" : ""}" style="width:${now == null ? 0 : (asPct ? now : now / 100) * 100}%"></span></span>
+    <span class="ev-num">${asPct ? pctOrDash(now) : now == null ? "—" : Math.round(now) + "%"}</span>${delta(asPct ? now : now / 100, asPct ? before : before == null ? null : before / 100)}
+  </div>`;
+  const evals = p.evals ? `<button class="btn small" data-ev-run="${esc(p.evals.runId)}">Plan evals: ${p.evals.passed}/${p.evals.total} · ${esc(when(p.evals.startedAt))}</button>` : `<span class="note">No plan eval runs yet (npm run evals -- --plan).</span>`;
+  const recent = p.recent.length ? p.recent.map(r => `<button class="ev-row" data-ev-open="${esc(r.runId + "|" + r.id)}">
+      <div class="r1"><span class="dot ${r.verdict === "pass" ? "ok" : "err"}"></span><span class="nm">${esc(r.prompt || "(no prompt)")}</span><span class="tm">${esc(when(r.startedAt))}</span></div>
+      <div class="r2">${esc(r.summary || "")}</div></button>`).join("") : "";
+  return `<section class="ev-card"><div class="ev-head"><h3>Planning</h3><span class="note">${w.goals ? `${w.goals} goal${w.goals === 1 ? "" : "s"} created in the last 7 days` : "no goals created in the last 7 days"}</span>${evals}</div>
+    ${metric("Facts first", w.gatheredFirst, b.gatheredFirst, "plan_context ran before create_goal")}
+    ${metric("Saved first try", w.firstTry, b.firstTry, "create_goal accepted the plan on its first call")}
+    ${metric("Muse's steps", w.museShare, b.museShare, "share of plan steps Muse's tools do itself", false)}
+    ${metric("Started right away", w.started, b.started, "a working tool ran after the goal was created")}
+    ${recent}
+  </section>`;
 }
 
 /* ---------- worst turns and runs ---------- */
@@ -149,12 +173,14 @@ function resultDetail(r, tier) {
   const rubric = (snap.rubric || []).map(l => `<li>${esc(l)}</li>`).join("");
   const mine = r.authorVerdict;
   const ask = tier === "judged" ? "Your grade" : tier === "trajectory" ? "Your verdict (checks the judge)" : "";
+  const plan = (snap.plan || []).length ? `<div class="ev-k">Plan</div><ol class="ev-plan">${snap.plan.map(s => `<li>${esc(s.text || s)}${s.owner ? ` <span class="ev-badge ${s.owner === "user" ? "" : "good"}">${s.owner === "user" ? "you" + (s.why ? ": " + esc(s.why.replace("_", " ")) : "") : "Muse: " + esc((s.tools || []).join(", "))}</span>` : ""}${s.done_when || s.doneWhen ? `<div class="muted">done when ${esc(s.done_when || s.doneWhen)}</div>` : ""}</li>`).join("")}</ol>` : "";
   return `<div class="ev-detail">
     ${r.summary ? `<p><b>${tier === "trajectory" ? "Judge" : "Why"}:</b> ${esc(r.summary)}</p>` : ""}
     ${Object.keys(r.scores || {}).length ? `<div class="chips">${scoreChips(r.scores)}</div>` : ""}
     ${(r.issues || []).length && r.issues.map(i => i.problem).join("; ") !== r.summary ? `<ul class="ev-issues">${r.issues.map(i => `<li>${i.step != null ? `step ${esc(i.step)}: ` : ""}${esc(i.problem)}</li>`).join("")}</ul>` : ""}
     ${r.expectedPath?.length ? `<p class="mono"><b>expected:</b> ${esc(r.expectedPath.join(" → "))}<br><b>actual:</b> ${esc(r.toolPath.join(" → ") || "no tools")}</p>` : ""}
     ${rubric ? `<div class="ev-k">Rubric</div><ul>${rubric}</ul>` : ""}
+    ${plan}
     ${steps || calls ? `<div class="ev-k">Trajectory</div><ol class="ev-steps">${steps || calls}</ol>` : ""}
     ${snap.reply ? `<div class="ev-k">Reply</div><pre class="ev-reply">${esc(snap.reply)}</pre>` : ""}
     ${tier === "trajectory" ? `<p class="note">Trace <span class="mono">${esc(r.caseId)}</span> (open it in Observability while it's kept)</p>` : ""}
@@ -193,6 +219,7 @@ function render() {
       <section class="ev-card"><div class="ev-head"><h3>Judge scores</h3><span class="note">1–5, last 7 days vs the week before</span></div>${dimensionRows(board.dimensions)}</section>
       <section class="ev-card"><div class="ev-head"><h3>Pass rate by skill</h3><span class="note">last 7 days, weakest first</span></div>${skillRows(board.skills)}</section>
     </div>
+    ${planningCard(board.planning)}
     <section class="ev-card"><div class="ev-head"><h3>Worst turns this week</h3><span class="note">failures, lowest scores first</span></div>${worstList(board.worst)}</section>
     <section class="ev-card"><div class="ev-head"><h3>Runs</h3></div>${runRows(board.runs)}</section>`;
   renderRun();

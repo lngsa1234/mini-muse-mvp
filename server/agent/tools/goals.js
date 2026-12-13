@@ -1,17 +1,20 @@
-// Goals: create_goal, update_step, revise_plan, track_application.
+// Goals: plan_context, create_goal, update_step, revise_plan, track_application.
+// Planning (plan_context, the step structure and its check) lives in ../plan.js.
 // The evidence rules (a step is only doing/done when a tool really did its work
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
-import { MIN_STEPS, MAX_STEPS } from "../../goals.js";
-import { APP_STATUSES, TARGET_METRICS, normTarget, deadlineIn, normApplication, findApplication, goalProgress, revisePlan, diffPlan } from "../../../public/js/features/goals/model.js";
+import { checkPlan, planFacts, planContext, PLANNING_TOOLS } from "../plan.js";
+import { CONNECTORS, isOn } from "./connectors.js";
+import { APP_STATUSES, TARGET_METRICS, normTarget, deadlineIn, normApplication, findApplication, goalProgress, revisePlan, diffPlan, normPlanStep } from "../../../public/js/features/goals/model.js";
 
 const STATUSES = ["todo", "doing", "done", "blocked"];
 // Tools that only record intent, not real work — they can't count as proof of
 // progress when the model tries to mark a step doing/done.
-export const BOOKKEEPING = new Set(["create_goal", "update_step", "track_application", "revise_plan"]);
+export const BOOKKEEPING = PLANNING_TOOLS;
 const MAIL_TOOLS = new Set(["mail_search", "mail_read"]);
 const TARGET_STEP = /\b(?:set|read)\b[^.]*\btarget\b|\btarget roles\b/i;
 const VERDICTS_TO_SAVE = new Set(["strong", "possible"]);
+const short = v => { const t = String(v || ""); return t.length > 60 ? t.slice(0, 59) + "…" : t; };
 const norm = v => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const sameJob = (a, b) => { const x = norm(a), y = norm(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
 // The user asked this turn to save or track this company's job themselves.
@@ -20,13 +23,6 @@ const DOCUMENT_STEP = /\b(?:résumé|resume|cv|cover letter)\b/i;
 // The user's own word this turn that they applied ("I applied", "I've submitted it").
 export const saysApplied = text => /\b(?:i|we)(?:'ve| have)?\s+(?:just\s+|already\s+|finally\s+)?(?:applied|submitted)\b/i.test(String(text || "")) && !/\b(?:not|n't|haven't|didn't)\b[^.?!]*\b(?:applied|submitted)\b/i.test(String(text || ""));
 
-// A step that hands the user a question their résumé already answers. Muse reads
-// the target from the Library instead; plans copied from older goals still carry it.
-export const ASKS_FOR_TARGET = /^\s*(?:confirm|choose|pick|decide(?:\s+on)?|define|clarify)\b[^.]*\b(?:target|roles?|titles?|jobs?)\b/i;
-export const targetStepError = steps => {
-  const bad = steps.find(t => ASKS_FOR_TARGET.test(t));
-  return bad ? `Step “${bad}” asks the user to confirm their target. Don't: Muse reads it from the résumé. Use “Read your résumé and set target roles and location” instead (and don't copy steps from older goals), then call this again.` : "";
-};
 
 const ranThisTurn = (h, names) => h.turnActions().find(a => names.has(a.tool)) || null;
 const approvedSubmit = h => h.turnActions().find(a => a.tool === "browser_click" && a.approval === "approved" && /submit|apply|send/i.test(a.card?.summary || "")) || null;
@@ -37,19 +33,45 @@ async function findGoal(ctx, id) {
   return g;
 }
 
+// What checkPlan needs this turn. index.js imports this module, so load it lazily.
+async function factsFor(ctx) {
+  const { activeTools, allTools } = await import("./index.js");
+  return planFacts({ tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, docs: await ctx.docs() });
+}
+const planError = problems => new Error(`The plan needs changes before it can be saved:\n- ${problems.join("\n- ")}\nFix these and call again.`);
+const PLAN_STEP = {
+  type: "object",
+  properties: {
+    text: { type: "string", description: "The step, short and imperative." },
+    owner: { type: "string", enum: ["muse", "user"], description: "muse: a tool does it. user: only the user can." },
+    tools: { type: "array", items: S, description: "Muse steps: the tools from plan_context's can_do_now that do this step." },
+    done_when: { type: "string", description: "What has to be true for this step to count as done." },
+    why: { type: "string", enum: ["approve", "review", "only_you", "missing_info"], description: "User steps: why only the user can do it." }
+  },
+  required: ["text", "owner", "done_when"]
+};
+
 export default {
   id: "goals",
-  guidance: "Goals: for a goal bigger than one step, or when asked to turn an idea into a goal, call create_goal with 3-6 concrete steps (pass idea_id if it came from an idea). New steps are todo. Mark a step doing or done only for the specific step a tool just did this turn, and pass evidence naming that tool; update_step refuses otherwise. One action (e.g. a web search) only advances the step it did — not other steps you merely intend to do or assume are done. If no tool can do a step, do not silently skip it: set that step to blocked and tell the user what you need from them (or offer an alternative). For a step about a document like a résumé or cover letter, never try to edit the user's files — use docs_search to check the Library: a suitable résumé is enough for a combined “résumé and cover letter” step unless the user explicitly requires a cover letter. If none exists, ask the user to add one or offer to draft one with docs_add. Never assume a document or result exists. If the user says they did a step themselves, tell them to click it — you cannot mark it for them. For a job-search goal, plan steps Muse's tools can actually do, in this shape: read the résumé and set target roles and location (docs_search, docs_read), find openings on employers' hiring sites (jobs_search), score the best matches and save only strong or possible fits, at most 5 (score_fit, then track_application), tailor the résumé for each saved job (docs_add; the user reviews), apply (browser_fill when the Chrome extension is connected; the user approves Submit), and watch Gmail for employer replies and log them (mail_search). Don't make the user confirm what their résumé already says: word the first step like “Read your résumé and set target roles and location”, never “Confirm target roles” (create_goal and revise_plan refuse that step). Don't copy steps from an older goal: plan fresh in this shape even when a goal with the same title already exists. Unless the user already named roles and location, work the target out yourself right after create_goal, in the same turn: docs_search for “résumé”, docs_read the best match (update_step refuses the step until docs_read ran; if the only résumé looks like a sample or template rather than the user's, ask), and take 1-3 job titles at the level of their most recent role plus the location in the résumé's header (with “remote” as an alternative). State the target in one line and invite changes (e.g. “Targeting Senior Product Manager and Product Lead roles in Detroit, MI or remote — tell me if you want something different”), mark the step done with evidence docs_read, and go straight on to the next step without waiting for a reply. Ask the user only when the Library has no résumé (set the step blocked and ask them to add one) or it shows no clear title or location. Never invent compensation, sponsorship or other constraints the résumé doesn't show; leave them open instead of asking up front. Keep working through the steps Muse can do itself (read, search, score, save, draft) in the same turn, and stop only where the user is needed: reviewing a tailored résumé and approving a submission. Don't write steps like “identify job boards” or “search Indeed/LinkedIn”: Muse can't search general job sites. For a measurable goal like “land 3 interviews in 30 days”, also pass target_metric (interviews or applications), target_count, and days, so the Goals page can show progress against the target and the days left. For a job-search goal, track each job with track_application: saved when you find a posting worth applying to; drafted after you save a tailored résumé or cover letter with docs_add; applied right after the user approved your browser_click on the Submit button, when the user tells you this turn that they applied, or when mail_search / mail_read found the company's application confirmation email (“thank you for applying”, “application received”) this turn; interview, offer, or rejected only after mail_search or mail_read found the employer's email this turn (interview and offer also need the user to confirm). Otherwise ask the user to click the application's status on the Goals page. When the user says they applied or submitted an application, work out which tracked job they mean (ask if it's unclear) and mark it applied with track_application; their word is enough. If Gmail is connected you can also watch for the employer's replies. Never count an interview you only expect. To change a goal's plan (reword, add, or remove steps) when the user asks, call revise_plan; it shows the user the before and after and changes nothing unless they approve. Never use it to change a step's status.",
+  guidance: "Goals: to make a goal (anything bigger than one step, or an idea the user wants to turn into a goal), plan from facts: first call plan_context with the goal, then look up what it tells you to (for a job search, docs_read the résumé it found), then call create_goal with structured steps that follow its playbook and checklist (pass idea_id if it came from an idea). create_goal refuses a plan made without plan_context this turn, and checks every step: a Muse step names tools that are available now, a user step says why only the user can do it, and every step has done_when. After create_goal, start on step 1 in the same turn and keep working through the Muse steps; stop only where the user is needed (reviewing a draft, approving a submission, information no tool can find). New steps are todo. Mark a step doing or done only for the specific step a tool just did this turn, and pass evidence naming that tool; for a step with tools, the evidence must be one of them. update_step refuses otherwise. One action (e.g. a web search) only advances the step it did — not other steps you merely intend to do or assume are done. If no tool can do a step, do not silently skip it: set that step to blocked and tell the user what you need from them (or offer an alternative). For a step about a document like a résumé or cover letter, never try to edit the user's files — use docs_search to check the Library: a suitable résumé is enough for a combined “résumé and cover letter” step unless the user explicitly requires a cover letter. If none exists, ask the user to add one or offer to draft one with docs_add. Never assume a document or result exists. If the user says they did a step themselves, tell them to click it — you cannot mark it for them. When you set a job target from the résumé, state it in one line and invite changes (e.g. “Targeting Senior Product Manager and Product Lead roles in Detroit, MI or remote — tell me if you want something different”), mark that step done with evidence docs_read, and go straight on without waiting for a reply. Never invent compensation, sponsorship or other constraints the résumé doesn't show. For a measurable goal like “land 3 interviews in 30 days”, also pass target_metric (interviews or applications), target_count, and days, so the Goals page can show progress against the target and the days left. For a job-search goal, track each job with track_application: saved when you find a posting worth applying to; drafted after you save a tailored résumé or cover letter with docs_add; applied right after the user approved your browser_click on the Submit button, when the user tells you this turn that they applied, or when mail_search / mail_read found the company's application confirmation email (“thank you for applying”, “application received”) this turn; interview, offer, or rejected only after mail_search or mail_read found the employer's email this turn (interview and offer also need the user to confirm). Otherwise ask the user to click the application's status on the Goals page. When the user says they applied or submitted an application, work out which tracked job they mean (ask if it's unclear) and mark it applied with track_application; their word is enough. If Gmail is connected you can also watch for the employer's replies. Never count an interview you only expect. To change a goal's plan (reword, add, or remove steps) when the user asks, call plan_context, then revise_plan with the full list of structured steps; it shows the user the before and after and changes nothing unless they approve. Never use it to change a step's status.",
   tools: [
-    { name: "create_goal", description: "Create a goal on the Goals page with 3-6 ordered steps. Pass idea_id if it comes from an idea. For a measurable goal, pass target_metric (interviews or applications), target_count, and days until the deadline (e.g. 3 interviews in 30 days: target_metric \"interviews\", target_count 3, days 30). Returns the goal_id and numbered steps.",
-      inputSchema: { type: "object", properties: { goal: S, steps: { type: "array", items: S }, idea_id: S,
+    { name: "plan_context", description: "Call before create_goal or revise_plan. Returns what to plan from: the tools Muse can use right now (and which apps aren't connected), whether the Library holds a résumé, existing goals by title, the playbook for this kind of goal, the step format with a good and a bad example, and a checklist. Look up what it tells you to before writing the plan.",
+      inputSchema: { type: "object", properties: { goal: { type: "string", description: "The goal in the user's words." } }, required: ["goal"] },
+      run: async ({ goal }, ctx, h) => {
+        const { activeTools, allTools } = await import("./index.js");
+        const out = planContext({ goal: String(goal || ""), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: await ctx.goals() });
+        h.act(`Planning “${short(goal)}”: ${Array.isArray(out.resume_in_library) ? "résumé found" : "no résumé"}, ${out.not_connected.length ? out.not_connected.length + " app(s) not connected" : "all apps connected"}`);
+        return out;
+      } },
+    { name: "create_goal", description: "Create a goal on the Goals page with 3-6 ordered, structured steps. Call plan_context first (this refuses a plan made without it) and look up what it says to. Each step: { text, owner: \"muse\" | \"user\", tools (Muse steps: the tools that do it, from plan_context's can_do_now), done_when (what must be true), why (user steps: approve | review | only_you | missing_info) }. Pass idea_id if it comes from an idea. For a measurable goal, pass target_metric (interviews or applications), target_count, and days until the deadline (e.g. 3 interviews in 30 days: target_metric \"interviews\", target_count 3, days 30). Returns the goal_id and numbered steps.",
+      inputSchema: { type: "object", properties: { goal: S, steps: { type: "array", items: PLAN_STEP }, idea_id: S,
         target_metric: { type: "string", enum: TARGET_METRICS }, target_count: { type: "integer" }, days: { type: "integer" } }, required: ["goal", "steps"] },
       run: async ({ goal, steps, idea_id, target_metric, target_count, days }, ctx, h) => {
-        const given = (Array.isArray(steps) ? steps : []).map(s => String(s).trim()).filter(Boolean);
         if (!goal) throw new Error("need a goal");
-        if (given.length < MIN_STEPS || given.length > MAX_STEPS) throw new Error(`a goal needs ${MIN_STEPS} to ${MAX_STEPS} steps; you gave ${given.length}. Plan it again with ${MIN_STEPS} to ${MAX_STEPS} concrete steps.`);
-        const bad = targetStepError(given); if (bad) throw new Error(bad);
-        const list = given;
+        if (!h.turnActions().some(a => a.tool === "plan_context")) throw new Error("Call plan_context first: plan from what Muse can do now and what the Library holds, then call create_goal.");
+        const problems = checkPlan(steps, await factsFor(ctx));
+        if (problems.length) throw planError(problems);
+        const list = steps.map(s => normPlanStep(s));
         const extra = {};
         if (target_metric || target_count) extra.target = normTarget({ metric: target_metric, count: target_count });
         if (days) extra.deadline = deadlineIn(days, ctx.now());
@@ -61,7 +83,7 @@ export default {
         }
         const pr = goalProgress(created, ctx.now());
         h.act(`${goal} (${created.steps.length} steps${pr ? `, target ${pr.count} ${pr.metric}` : ""}${created.deadline ? `, due ${created.deadline}` : ""})`);
-        return { goal_id: created.id, steps: created.steps.map((s, i) => `${i + 1}. ${s.text}`), ...(created.target ? { target: created.target } : {}), ...(created.deadline ? { deadline: created.deadline } : {}) };
+        return { goal_id: created.id, steps: created.steps.map((s, i) => `${i + 1}. ${s.text}${s.owner ? ` [${s.owner}${s.tools ? ": " + s.tools.join(", ") : ""}]` : ""}`), ...(created.target ? { target: created.target } : {}), ...(created.deadline ? { deadline: created.deadline } : {}), next: "Start on step 1 now, and keep going through the Muse steps." };
       } },
     { name: "update_step", description: "Set a goal step's status. step is 1-based. doing and done require evidence: name the specific tool you used THIS turn to do THIS step's work (e.g. evidence:\"web_search\"). A résumé/cover-letter step requires a successful docs_search result; a résumé is enough for a combined step unless the user explicitly requires a cover letter. The tool refuses doing/done unless that tool actually ran this turn. One tool call does not justify marking other, unrelated steps. Leave a step todo until a tool has really done it — a plan is not progress. The user marks steps they did themselves by clicking them; you cannot do that for them.",
       inputSchema: { type: "object", properties: { goal_id: S, step: { type: "integer" }, status: { type: "string", enum: STATUSES }, evidence: S }, required: ["goal_id", "step", "status"] },
@@ -80,7 +102,12 @@ export default {
           if (TARGET_STEP.test(s.text) && !worked.some(a => a.tool === "docs_read")) {
             throw new Error(`Cannot mark "${s.text}" as ${status}: open the résumé with docs_read and take the target roles, level and location from what it says. Finding it with docs_search is not enough.`);
           }
-          if (DOCUMENT_STEP.test(s.text)) {
+          if (s.tools?.length) {
+            // A structured step names the tools that do it: one of them must have run.
+            const did = worked.filter(a => s.tools.includes(a.tool));
+            if (!did.length) throw new Error(`Cannot mark "${s.text}" as ${status}: its tools (${s.tools.join(", ")}) haven't run this turn. Tools used this turn: ${worked.map(a => a.tool).join(", ")}. Do the step with one of its tools first, otherwise leave it ${s.status}.`);
+            if (cite && !s.tools.some(t => cite.includes(t.toLowerCase()))) throw new Error(`Cannot mark "${s.text}" as ${status}: evidence should be one of its tools (${s.tools.join(", ")}).`);
+          } else if (DOCUMENT_STEP.test(s.text)) {
             if (!documentProof) throw new Error(`Cannot mark "${s.text}" as ${status}: first use docs_search for a résumé and find a matching Library document. A cover letter is optional unless the user explicitly requires one.`);
           } else if (!cite || !worked.some(a => cite.includes(a.tool.toLowerCase()))) {
             throw new Error(`Cannot mark "${s.text}" as ${status}: set "evidence" to the tool you used this turn for THIS step. Tools used this turn: ${worked.map(a => a.tool).join(", ")}. If none did this step's work, leave it todo.`);
@@ -90,14 +117,15 @@ export default {
         ctx.changed("plans");
         h.act(`${s.text} → ${status}${evidence ? ` (via ${evidence})` : ""}`); return "Updated.";
       } },
-    { name: "revise_plan", description: "Change a goal's plan when the user asks: reword a step, add a step, or remove one. Pass the goal_id and the full new list of step texts, in order (keep the wording of steps you aren't changing). Existing steps keep their status when their text is unchanged or reworded in the same position; new steps start as todo. The user approves the change first. Never use it to mark progress.",
-      inputSchema: { type: "object", properties: { goal_id: S, steps: { type: "array", items: S }, reason: S }, required: ["goal_id", "steps"] },
+    { name: "revise_plan", description: "Change a goal's plan when the user asks: reword a step, add a step, or remove one. Call plan_context first. Pass the goal_id and the full new list of structured steps (same format as create_goal), in order, keeping the wording of steps you aren't changing. Existing steps keep their status when their text is unchanged or reworded in the same position; new steps start as todo. The user approves the change first. Never use it to mark progress.",
+      inputSchema: { type: "object", properties: { goal_id: S, steps: { type: "array", items: PLAN_STEP }, reason: S }, required: ["goal_id", "steps"] },
       run: async ({ goal_id, steps, reason }, ctx, h) => {
         const g = await findGoal(ctx, goal_id);
-        const texts = (Array.isArray(steps) ? steps : []).map(s => String(s).trim()).filter(Boolean);
-        if (texts.length < MIN_STEPS || texts.length > MAX_STEPS) throw new Error(`a plan needs ${MIN_STEPS} to ${MAX_STEPS} steps; you gave ${texts.length}`);
-        const bad = targetStepError(texts); if (bad) throw new Error(bad);
-        const next = revisePlan(g.steps, texts);
+        if (!h.turnActions().some(a => a.tool === "plan_context")) throw new Error("Call plan_context first, then revise_plan with structured steps.");
+        const problems = checkPlan(steps, await factsFor(ctx));
+        if (problems.length) throw planError(problems);
+        const next = revisePlan(g.steps, steps);
+        const texts = next.map(s => s.text);
         const before = g.steps.map(s => s.text), changed = diffPlan(before, texts);
         if (!changed.length) return "No change: the new plan matches the current one.";
         const ok = await h.ask("revise_plan", { heading: `Change the plan for “${g.goal}”?`, rows: changed, body: reason ? String(reason) : undefined, yes: "Update plan", summary: `${changed.length} change${changed.length === 1 ? "" : "s"} to “${g.goal}”` });

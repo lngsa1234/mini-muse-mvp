@@ -61,7 +61,7 @@ test("evals: the scoreboard shows the week's trajectory pass rate, the latest go
   await expect(tiles.nth(0)).toContainText("Trajectory, last 7 days");
   await expect(tiles.nth(1)).toContainText("0%");          // golden-b failed
   await expect(tiles.nth(2)).toContainText("4/5");
-  await expect(tiles.nth(3)).toContainText("Judge agrees with you");
+  await expect(tiles.nth(4)).toContainText("Judge agrees with you");
   await expect(page.locator(".ev-chart")).toBeVisible();
   await expect(page.locator(".ev-meter .ev-name").first()).toBeVisible();
 });

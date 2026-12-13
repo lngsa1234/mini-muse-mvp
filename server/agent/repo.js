@@ -8,7 +8,7 @@
 import * as docs from "../docs.js";
 import * as ideas from "../ideas.js";
 import * as goals from "../goals.js";
-import { normApplication, upsertApplication } from "../../public/js/features/goals/model.js";
+import { normApplication, upsertApplication, normPlanStep } from "../../public/js/features/goals/model.js";
 
 // Unwrap a { status, json } handler result, turning an error status into a throw.
 const ok = r => { if (r.status >= 400) throw new Error(r.json?.error || `request failed (${r.status})`); return r.json; };
@@ -43,7 +43,7 @@ export function makeMemoryRepo(seed = {}) {
     updateIdea: async (ideaId, patch) => { const i = d.ideas.find(v => v.id === ideaId); if (!i) throw new Error("no such idea"); Object.assign(i, patch); return clone(i); },
     listGoals: async () => clone(d.goals),
     createGoal: async body => {
-      const g = { id: id("g"), goal: body.goal, steps: body.steps.map(s => ({ text: String(s), status: "todo" })), target: body.target || null, deadline: body.deadline || null, applications: [], t: Date.now() };
+      const g = { id: id("g"), goal: body.goal, steps: body.steps.map(s => ({ ...normPlanStep(s), status: "todo" })), target: body.target || null, deadline: body.deadline || null, applications: [], t: Date.now() };
       d.goals.push(g); return clone(g);
     },
     updateGoal: async (goalId, body) => {

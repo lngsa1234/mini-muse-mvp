@@ -14,10 +14,40 @@ function chunks(docs) {
   return out;
 }
 
+// Does this document look like a résumé? Real résumés rarely contain the word
+// "résumé", so a keyword search for it misses them. Signals: the word in the
+// title, or at least three résumé section headings plus contact details or
+// dated roles. Pure and cheap: used by docs_search and plan_context.
+const RESUME_WORDS = new Set(["resume", "cv", "curriculum", "vitae"]);
+const SECTIONS = /^\s*(?:professional\s+)?(?:experience|work\s+(?:experience|history)|employment(?:\s+history)?|education|skills|technical\s+skills|summary|profile|objective|certifications?|projects|publications|awards|leadership)\s*:?\s*$/gim;
+export function looksLikeResume(doc) {
+  if (!doc) return false;
+  if (toks(doc.title || "").some(w => RESUME_WORDS.has(w))) return true;
+  const text = String(doc.text || "").slice(0, 20000);
+  const sections = new Set((text.match(SECTIONS) || []).map(s => s.trim().toLowerCase().replace(/:$/, "")));
+  const contact = /[\w.+-]+@[\w-]+\.[\w.]+/.test(text) || /\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/.test(text) || /linkedin\.com\//i.test(text);
+  const dated = (text.match(/\b(?:19|20)\d{2}\s*(?:-|–|—|to)\s*(?:(?:19|20)\d{2}|present|current|now)\b/gi) || []).length >= 2;
+  return sections.size >= 3 && (contact || dated);
+}
+
 // Returns the top k passages: [{ doc_id, title, score, passage }]
+// A query for "résumé" / "resume" / "CV" also finds documents that look like a
+// résumé, with their first passage, even when the word never appears.
 export function rankDocs(docs, query, k = 3) {
   const cs = chunks(docs), q = [...new Set(toks(query))];
   if (!cs.length || !q.length) return [];
+  if (q.some(w => RESUME_WORDS.has(w))) {
+    const found = rankWords(cs, q, k);
+    const have = new Set(found.map(r => r.doc_id));
+    const resumes = (docs || []).filter(d => !have.has(d.id) && looksLikeResume(d));
+    const first = resumes.map(d => cs.find(c => c.doc === d)).filter(Boolean)
+      .map(c => ({ doc_id: c.doc.id, title: c.doc.title, score: 1, passage: c.text, looks_like: "résumé" }));
+    return [...first, ...found].slice(0, k);
+  }
+  return rankWords(cs, q, k);
+}
+
+function rankWords(cs, q, k) {
   const df = {}; const tf = cs.map(c => { const m = {}; for (const w of toks(c.doc.title + " " + c.text)) m[w] = (m[w] || 0) + 1; return m; });
   for (const w of q) df[w] = tf.filter(m => m[w]).length;
   return cs.map((c, i) => ({ c, score: q.reduce((s, w) => s + (tf[i][w] ? (1 + Math.log(tf[i][w])) * Math.log(1 + cs.length / df[w]) : 0), 0) }))
