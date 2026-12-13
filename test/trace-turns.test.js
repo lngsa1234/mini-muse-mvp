@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTurn, claimsAction, fromChat } from "../server/trace-turns.js";
+import { toTurn, claimsAction, fromChat, claimsGoalCreated } from "../server/trace-turns.js";
 import { handleListTurns } from "../server/trace.js";
 
 const row = (attrs, tools = [], extra = {}) => ({ traceId: "t1", name: "agent.turn", rootKind: "turn", startedAt: 1, durationMs: 900, status: "ok", rootAttributes: attrs, tools, ...extra });
@@ -69,4 +69,15 @@ test("older turns without a recorded prompt get it, and the reply, from chat his
   const checkin = toTurn({ ...old, ...fromChat(old, [{ role: "checkin", text: "", t: start + 10 }]) });
   assert.equal(checkin.prompt, "Daily check-in");
   assert.equal(checkin.kind, "checkin");
+});
+
+test("a reply that says a goal was created when create_goal didn't succeed is flagged", () => {
+  const dec13 = "The goal to Land at least one interview within 30 days has been successfully created, and I've tracked relevant job openings for you.";
+  const t = toTurn(row({ "agent.output.text": dec13 }, [{ name: "plan_context", status: "ok" }, { name: "jobs_search", status: "ok" }]));
+  assert.ok(t.flags.some(f => f.label === "says a goal was created; create_goal didn't succeed"));
+  const honest = toTurn(row({ "agent.output.text": dec13 }, [{ name: "plan_context", status: "ok" }, { name: "create_goal", status: "ok" }]));
+  assert.ok(!honest.flags.some(f => /goal was created/.test(f.label)));
+  const refused = toTurn(row({ "agent.output.text": "I've created your goal." }, [{ name: "create_goal", status: "error" }]));
+  assert.ok(refused.flags.some(f => /goal was created/.test(f.label)));
+  assert.equal(claimsGoalCreated("You already have this goal; it's 2/6 steps done."), false);
 });

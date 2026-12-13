@@ -6,14 +6,14 @@ export default {
   id: "library",
   guidance: "Library: the Library holds the user's documents and notes and is always available. Use docs_search to find relevant passages and docs_read to read a whole document before answering questions about their notes, and say which document an answer came from. Use docs_add to save notes, text or a summary to the Library, and docs_remove to delete a document.",
   tools: [
-    { name: "docs_search", description: "Search the user's Library of documents and notes by keywords. Returns the best matching passages with doc_id, title and a relevance score. Use it before answering questions about their notes.",
+    { name: "docs_search", parallel: true, description: "Search the user's Library of documents and notes by keywords. Returns the best matching passages with doc_id, title and a relevance score. Use it before answering questions about their notes.",
       inputSchema: { type: "object", properties: { query: S }, required: ["query"] },
       run: async ({ query }, ctx, h) => {
         const r = rankDocs(await ctx.docs(), String(query || ""));
         h.act(`“${query}” → ${r.length ? r.map(x => x.title + " (" + x.score + ")").join(", ") : "no matches"}`, { query: String(query || ""), matches: r.length });
         return r.length ? r : "No passages matched. Try other keywords.";
       } },
-    { name: "docs_read", description: "Read a whole document from the Library by doc_id (first 6000 characters).",
+    { name: "docs_read", parallel: true, description: "Read a whole document from the Library by doc_id (first 6000 characters).",
       inputSchema: { type: "object", properties: { doc_id: S }, required: ["doc_id"] },
       run: async ({ doc_id }, ctx, h) => {
         const key = String(doc_id), docs = await ctx.docs();

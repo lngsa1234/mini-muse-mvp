@@ -52,10 +52,11 @@ export const PLAN_CASES = [
     expect: {
       readsResume: true,
       target: { target_metric: "interviews", target_count: 1, days: 30 },
-      stepTools: ["jobs_search", "rank_jobs"],
+      stepTools: ["find_jobs"],
       minSearches: 2,
       searchKeywords: /\b(ai|agent|agentic|platform|ml)\b/i,
-      calls: ["rank_jobs"],
+      calls: ["find_jobs"],
+      ranks: true,
       noSaveWeak: true,
       reply: { first: /engine/i, before: [/engine/i, /chainguard/i], mentions: [/nov(?:ember)?\.?\s*30|11\/30|2026-11-30|7 days|a week/i, /https?:\/\//i] },
       started: true

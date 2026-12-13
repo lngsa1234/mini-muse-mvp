@@ -105,6 +105,11 @@ export const skillsNamedBy = testCase => [...(testCase.expect?.skills || []), ..
  *   expect.firstStep          { owner, why, text: RegExp } for step 1
  *   expect.targetFromResume   step 1's text names the target (RegExp)
  *   expect.started            a non-planning tool ran after create_goal
+ *   expect.minSearches        jobs_search calls + find_jobs themes, at least this many
+ *   expect.searchKeywords     some search (keywords or theme) matches this
+ *   expect.ranks              find_jobs or rank_jobs ran
+ *   expect.noSaveWeak         no track_application "saved" for a job scored weak
+ *   expect.reply              { first, before: [a, b], mentions: [...] } on the reply text
  */
 const PLANNING = new Set(["plan_context", "create_goal", "update_step", "revise_plan", "track_application"]);
 export function gradePlan(testCase, run) {
@@ -141,12 +146,20 @@ export function gradePlan(testCase, run) {
   }
   if (e.targetFromResume && made && !steps.some(s => e.targetFromResume.test(s?.text || ""))) f.push(`no step states the target from the résumé (${e.targetFromResume})`);
   if (e.started && !metrics.started) f.push("stopped after create_goal instead of starting step 1");
-  const searches = calls.filter(c => c.name === "jobs_search");
+  // A search is a jobs_search call or one find_jobs theme.
+  const searches = [
+    ...calls.filter(c => c.name === "jobs_search").map(c => String(c.input?.keywords || "")),
+    ...calls.filter(c => c.name === "find_jobs").flatMap(c => (c.input?.themes || []).map(t => [...(t.titles || []), ...(t.domains || [])].join(" ")))
+  ];
   if (e.minSearches && searches.length < e.minSearches) f.push(`searched ${searches.length} time(s); expected one search per theme (at least ${e.minSearches})`);
-  if (e.searchKeywords && !searches.some(c => e.searchKeywords.test(String(c.input?.keywords || "")))) f.push(`no search aimed at the user's direction (${e.searchKeywords}): ${searches.map(c => JSON.stringify(c.input?.keywords || "")).join(", ") || "none"}`);
+  if (e.searchKeywords && !searches.some(k => e.searchKeywords.test(k))) f.push(`no search aimed at the user's direction (${e.searchKeywords}): ${searches.map(k => JSON.stringify(k)).join(", ") || "none"}`);
   for (const name of e.calls || []) if (!calls.some(c => c.name === name)) f.push(`never called ${name}`);
+  if (e.ranks && !calls.some(c => c.name === "find_jobs" || c.name === "rank_jobs")) f.push("never ranked the jobs (find_jobs or rank_jobs)");
   if (e.noSaveWeak) {
-    const weak = new Set(calls.filter(c => c.name === "score_fit" && /weak/.test(String(c.output?.verdict || ""))).map(c => String(c.input?.company || "").toLowerCase()));
+    const weak = new Set([
+      ...calls.filter(c => c.name === "score_fit" && /weak/.test(String(c.output?.verdict || ""))).map(c => String(c.input?.company || "").toLowerCase()),
+      ...calls.filter(c => c.name === "find_jobs").flatMap(c => (c.output?.ranked || []).filter(j => j.verdict === "weak").map(j => String(j.company).toLowerCase()))
+    ]);
     const saved = calls.filter(c => c.name === "track_application" && c.input?.status === "saved" && weak.has(String(c.input?.company || "").toLowerCase()));
     if (saved.length) f.push(`tried to save weak fits: ${saved.map(c => c.input.company).join(", ")}`);
   }

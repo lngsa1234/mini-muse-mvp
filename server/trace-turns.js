@@ -15,6 +15,11 @@
 // Words a reply uses when it says it *did* something.
 const CLAIM = /\b(?:i(?:'ve| have)?\s+(?:just\s+)?(?:added|saved|sent|created|scheduled|updated|booked|deleted|removed|marked|emailed|replied|drafted|uploaded|applied)|(?:it'?s|it is|that'?s)\s+(?:now\s+)?(?:on your calendar|saved|scheduled|sent|done)|all set|done[!.])/i;
 
+// A reply saying a goal was created ("The goal … has been successfully created",
+// "I've set up your goal").
+const GOAL_CREATED = /\b(?:goal|plan)\b[^.!?\n]{0,120}\b(?:has been|was|is now|is)\s+(?:successfully\s+)?(?:created|set up|added|saved)\b|\bi(?:'ve| have)?\s+(?:just\s+)?(?:created|set up|added)\s+(?:a|the|your|this)\s+(?:new\s+)?goal\b/i;
+export const claimsGoalCreated = reply => GOAL_CREATED.test(String(reply || ""));
+
 const text = v => (v == null ? "" : typeof v === "string" ? v : v.redacted ? `(not captured, ${v.length} chars)` : JSON.stringify(v));
 
 // row: a traces row (camelCase, from trace-store) plus rootAttributes and
@@ -38,6 +43,7 @@ export function toTurn(row) {
   if (failed.length) flags.push({ kind: "error", label: "tool failed: " + [...new Set(failed)].join(", ") });
   if (fixed.length) flags.push({ kind: "info", label: "retried: " + [...new Set(fixed)].join(", ") });
   if (isTurn && CLAIM.test(reply) && !tools.some(t => t.ok) && !approvals.length) flags.push({ kind: "warn", label: "claims an action, no tool ran" });
+  if (isTurn && claimsGoalCreated(reply) && !tools.some(t => t.name === "create_goal" && t.ok)) flags.push({ kind: "warn", label: "says a goal was created; create_goal didn't succeed" });
   if (approvals.length) flags.push({ kind: "info", label: "waiting on approval" });
   return {
     traceId: row.traceId,

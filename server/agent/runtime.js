@@ -285,7 +285,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   });
 
   const tools = activeTools(ctx).map(t => ({
-    name: t.name, description: t.description, inputSchema: t.inputSchema,
+    name: t.name, description: t.description, inputSchema: t.inputSchema, parallel: !!t.parallel && !t.client,
     execute: async toolInput => {
       if (signal.aborted) throw cancelled();
       phase("tool"); msg.status = "Using " + t.name + "…"; show();

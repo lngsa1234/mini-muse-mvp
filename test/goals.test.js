@@ -89,7 +89,9 @@ test("goals: job-search plans read targets from the résumé instead of asking t
   const { default: goals } = await import("../server/agent/tools/goals.js");
   const { planContext } = await import("../server/agent/plan.js");
   const g = goals.guidance;
-  assert.match(g, /first call plan_context with the goal, then look up what it tells you to \(for a job search, docs_read the résumé it found\)/);
+  assert.match(g, /first call plan_context with the goal/);
+  assert.match(g, /then look up what it tells you to \(for a job search, docs_read the résumé it found\)/);
+  assert.match(g, /never say you created a goal unless create_goal succeeded this turn/);
   assert.match(g, /go straight on without waiting for a reply/);
   const ctx = planContext({ goal: "land 3 interviews in 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [], goals: [] });
   assert.match(ctx.playbook, /docs_read it now/);

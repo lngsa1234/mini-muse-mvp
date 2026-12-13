@@ -236,3 +236,45 @@ test("goals AC18: score_fit reports the posting's pay, deadline and work model a
   assert.match(toolReply(t.llm, 2), /^Error: Don't save Grafana · Senior PM, o11y: score_fit rated it weak/);
   assert.equal(t.repo.data.goals[0].applications.length, 0);
 });
+
+test("goals AC19: find_jobs searches every theme, scores in parallel, ranks, and counts as proof for saving a good fit", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Product manager. Experience 2018 - 2024." };
+  const searches = [];
+  const jobsSearch = async q => { searches.push(q.keywords); return { status: 200, json: { mode: "discover", total: 1, searched: 6, jobs: /vehicle/.test(q.keywords)
+    ? [{ company: "Rivet", title: "Senior Product Manager, Connected Vehicle", url: "https://jobs/rivet", posted: "2026-12-01", snippet: "connected vehicle telematics" }]
+    : [{ company: "Engine", title: "Senior Product Manager, Applied AI", url: "https://jobs/engine", posted: "2026-12-01", snippet: "applied AI agents" }, { company: "Oura", title: "Senior Product Manager, Health", url: "https://jobs/oura", posted: "2026-12-01", snippet: "health" }] } }; };
+  let inFlight = 0, most = 0;
+  const t = setup({ repoSeed: { docs: [resume], goals: [jobGoal()] }, services: { jobsSearch, webOpen: async () => ({ status: 200, json: { text: "posting ".repeat(60) } }) },
+    script: [
+      { tools: [call("find_jobs", { themes: [{ titles: ["Senior Product Manager"], domains: ["applied AI", "agent platform"] }, { titles: ["Senior Product Manager"], domains: ["connected vehicle"] }], location: "Detroit, MI or remote" })] },
+      { tools: [call("track_application", { goal_id: "g1", company: "Engine", role: "Senior Product Manager, Applied AI", status: "saved", url: "https://jobs/engine" })] },
+      { text: "ok" }
+    ] });
+  t.llm.json = async () => { inFlight++; most = Math.max(most, inFlight); await new Promise(r => setTimeout(r, 20)); inFlight--; return fitReply(5, { deadline: "2026-12-20" }); };
+  await t.turn({ text: "find me jobs" }, { now: () => new Date("2026-12-13T16:00:00Z") });
+  const out = JSON.parse(toolReply(t.llm, 1));
+  assert.equal(searches.length, 2);
+  assert.ok(most >= 2, "postings scored at the same time");
+  const names = out.ranked.map(j => j.company);
+  assert.ok(names.includes("Engine") && names.includes("Rivet"), names.join(", "));
+  assert.match(out.ranked[0].reason, /closes Dec 20 \(7 days\)/);
+  assert.equal(out.broadened, false);
+  assert.ok(!("scored" in out), "the per-job proof stays out of the model's context");
+  assert.equal(t.repo.data.goals[0].applications[0].company, "Engine", "find_jobs' score counts as proof for saving");
+});
+
+test("goals AC20: asking for a goal that already exists doesn't create a duplicate", async () => {
+  const existing = { id: "g7", goal: "Land 1 interview in 30 days", steps: steps(3).map(text => ({ text, status: "todo" })), applications: [] };
+  const plan3 = plan(3);
+  const t = setup({ repoSeed: { goals: [existing] }, script: [planFirst("Land at least one interview within 30 days"), { tools: [call("create_goal", { goal: "Land at least one interview within 30 days", steps: plan3 })] }, { text: "ok" }] });
+  await t.turn({ text: "please create a goal: Land at least one interview within 30 days" });
+  const ctx = JSON.parse(toolReply(t.llm, 1));
+  assert.equal(ctx.same_goal_exists.goal_id, "g7");
+  assert.equal(ctx.same_goal_exists.old_format_plan, true);
+  assert.match(toolReply(t.llm, 2), /^Error: A goal like this already exists: “Land 1 interview in 30 days” \(g7\)\. Don't create a duplicate, and don't tell the user you created one/);
+  assert.equal(t.repo.data.goals.length, 1);
+
+  const t2 = setup({ repoSeed: { goals: [existing] }, script: [planFirst("Land at least one interview within 30 days"), { tools: [call("create_goal", { goal: "Land at least one interview within 30 days", steps: plan3, separate_from_existing: true })] }, { text: "ok" }] });
+  await t2.turn({ text: "make me a second, separate interview goal" });
+  assert.equal(t2.repo.data.goals.length, 2);
+});

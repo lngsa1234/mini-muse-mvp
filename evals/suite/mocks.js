@@ -27,6 +27,7 @@ export const DEFAULT_MOCKS = {
   jobs_search: [],
   score_fit: { overall: 50, verdict: "possible", criteria: [], dealbreakers: [], facts: { salary_min: null, salary_max: null, salary_text: null, deadline: null, work_model: null, closed: false }, save: "OK to save with track_application (status saved)." },
   rank_jobs: { ranked: [], closed: [], good: 0, next: "Only 0 good fits. Refine the search on your own first." },
+  find_jobs: { themes: [], searched: { postings: 0, scored: 0 }, broadened: true, ranked: [], closed: [], good: 0, next: "No good fits even after broadening. Tell the user plainly what you searched and propose different themes." },
   mail_search: [],
   mail_read: { error: "no message" },
   mail_send: "The user declined. Nothing was changed.",

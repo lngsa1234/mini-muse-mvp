@@ -4,6 +4,26 @@ import { S } from "./schema.js";
 import { rankDocs } from "../../../public/js/features/library/rank.js";
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { rankJobs } from "../jobrank.js";
+import { findJobs } from "../findjobs.js";
+
+// Every job scored this turn: score_fit calls and the jobs find_jobs scored.
+// rank_jobs and track_application (the save rule) read this.
+export const scoredThisTurn = acts => acts.flatMap(a =>
+  a.tool === "score_fit" && a.verdict ? [a] : a.tool === "find_jobs" && Array.isArray(a.scored) ? a.scored.map(s => ({ tool: "score_fit", ...s })) : []);
+
+// Score one posting against the Library résumé (score_fit and find_jobs).
+async function scoreJob(ctx, { company, role, url, posting_text, preferences }) {
+  const resume = findResume(await ctx.docs());
+  if (!resume) throw new Error("No résumé in the Library. Ask the user to add their résumé on the Library page first.");
+  let posting = String(posting_text || "").trim();
+  if (posting.length < 200) {
+    if (!/^https?:\/\//i.test(String(url || ""))) throw new Error("Pass the posting url or its full text.");
+    posting = (await call(ctx.services.webOpen({ url: String(url) }))).text || "";
+  }
+  if (posting.length < 200) throw new Error("Couldn't read enough of the posting. Pass its text in posting_text.");
+  const out = await ctx.llm.json(fitPrompt({ company, role, preferences, resume: resume.text, posting }), { tier: "default", signal: ctx.signal });
+  return { resume, fit: buildFit(out, resume.text, posting) };
+}
 
 const RESUME_TITLE = /\b(?:résumé|resume|cv)\b/i;
 const call = async p => { const r = await p; if (r.status >= 400) throw new Error(r.json?.message || r.json?.error || `request failed (${r.status})`); return r.json; };
@@ -18,9 +38,23 @@ export function findResume(docs) {
 
 export default {
   id: "jobs",
-  guidance: "Jobs: for job-search steps like identifying job boards or researching openings, use these tools (no browser extension needed). Muse cannot search general job sites (LinkedIn, Indeed, Glassdoor, Monster, Dice and the like): their terms forbid automated searching and there's no tool for them. Don't answer a job-search step with a list of such sites; you may mention one in a sentence for the user to browse themselves. Discovery mode needs no company list; if the user names target companies, also search their boards (use web_search to find a company's Greenhouse, Lever or Ashby board link). To find openings, call jobs_search with the job title as keywords and a location (discovery mode searches employers' hiring sites at any company, including Workday employers); add boards to look at specific companies the user wants (ask which companies if you don't know; a company's careers link usually points to boards.greenhouse.io, jobs.lever.co or jobs.ashbyhq.com, and web_search can find it), plus keywords like \"product manager, product lead\" and an optional location or \"remote\". Never scrape LinkedIn. Before suggesting the user apply, call score_fit for the posting; present the overall score, the verdict, any dealbreakers and the missing keywords honestly, and recommend applying only for strong or possible fits without dealbreakers. Save good matches on the job-search goal with track_application (status saved): only jobs score_fit rated strong or possible without dealbreakers this turn, at most 5 per search; track_application refuses a job that wasn't scored. Search once per target theme (plan_context's job playbook says how to pick 2-3 themes from the résumé and what you know about the user), each with that theme's titles and both the user's city and remote (e.g. keywords \"senior product manager AI, product lead AI platform\", location \"Detroit, MI or remote\"). After scoring, call rank_jobs and present its ranking; if it reports fewer than 3 good fits, refine the search yourself before asking the user. When tailoring a résumé or cover letter, work the missing keywords in only where the résumé truthfully supports them.",
+  guidance: "Jobs: to find openings for the user, call find_jobs once with 2-3 themes and a location (their city or remote, e.g. \"Detroit, MI or remote\"). A theme is 1-2 job titles at the user's level plus 1-3 domain words, taken from the résumé AND what you know about the user — where they're strong and where they're heading (e.g. { titles: [\"Senior Product Manager\"], domains: [\"applied AI\", \"agent platform\"] } and { titles: [\"Senior Product Manager\"], domains: [\"connected vehicle\", \"automotive AI\"] }). Never search a bare title: it finds jobs in any field. find_jobs searches, filters, scores in parallel, ranks and broadens once by itself; present its ranking as it is — a ranked shortlist with links and one line per job (fit, pay, deadline, remote, how long it's been posted), the closing-soon ones first — then save the good fits (track_application, status saved, at most 5), draft tailored résumés for the top picks with docs_add, and ask once for anything you need to apply. If it finds no good fits, say what you searched and why the results were weak, and suggest different themes; don't list weak jobs. Use jobs_search and score_fit only for specific companies' boards the user names or a single posting, and rank_jobs after scoring those. Muse cannot search general job sites (LinkedIn, Indeed, Glassdoor and the like): their terms forbid automated searching; you may mention one for the user to browse themselves. Recommend applying only for strong or possible fits without dealbreakers. When tailoring a résumé or cover letter, work the missing keywords in only where the résumé truthfully supports them.",
   tools: [
-    { name: "jobs_search", description: "Find open roles on employers' own hiring sites. Two modes. Without boards (discovery): searches a fixed list of hiring sites (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday) and returns only single job postings at any company, from the last 30 days unless days says otherwise. Pass up to 3 comma-separated titles as keywords and up to 2 places joined by \"or\" as location (e.g. \"Detroit, MI or remote\"); it searches each pair. Recruiter and aggregator postings are dropped, and so are postings tied to another country unless region is \"any\" (default \"US\"). With boards: lists the openings on specific companies' boards, up to 15 entries like \"greenhouse:stripe\", \"lever:palantir\", \"ashby:openai\", or the board URL; keywords are comma-separated title phrases (a title matches if it has every word of any phrase). location: a place, or \"remote\". days: only recent postings. Returns up to 25 matches with url and a short snippet.",
+    { name: "find_jobs", description: "The job search, in one call: give 1-3 themes, each { titles: 1-2 job titles at the user's level, domains: 1-3 domain words from their résumé and what you know about them (where they're strong and where they're heading) }, and a location like \"Detroit, MI or remote\". It searches employers' hiring sites for every theme, skips postings that aren't product roles or don't touch a theme, scores the rest against the Library résumé in parallel, ranks them (fits first, applications closing within two weeks first, then score, then pay; closed postings dropped), and broadens to adjacent titles once if fewer than 3 are good fits. Returns the ranked shortlist with a one-line reason each. Use it for any job search; use jobs_search and score_fit only for specific companies' boards or a single posting.",
+      inputSchema: { type: "object", properties: {
+        themes: { type: "array", items: { type: "object", properties: { titles: { type: "array", items: S }, domains: { type: "array", items: S } }, required: ["titles", "domains"] } },
+        location: S, days: { type: "integer" } }, required: ["themes", "location"] },
+      run: async ({ themes, location, days }, ctx, h) => {
+        const out = await findJobs({ themes, location, days: days || 30 }, {
+          search: async q => call(ctx.services.jobsSearch({ boards: [], keywords: q.keywords, location: q.location, days: q.days, region: "US" })),
+          score: async p => (await scoreJob(ctx, { company: p.company, role: p.role, url: p.url })).fit,
+          now: +ctx.now()
+        });
+        const { scored, ...result } = out;
+        h.act(`${out.searched.postings} postings for ${out.themes.length} theme${out.themes.length === 1 ? "" : "s"}, scored ${out.searched.scored}${out.broadened ? " (broadened)" : ""}: ${out.good} good fit${out.good === 1 ? "" : "s"}${out.ranked[0] && out.good ? `, top ${out.ranked[0].company}` : ""}`, { scored });
+        return result;
+      } },
+    { name: "jobs_search", parallel: true, description: "Find open roles on employers' own hiring sites. Two modes. Without boards (discovery): searches a fixed list of hiring sites (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday) and returns only single job postings at any company, from the last 30 days unless days says otherwise. Pass up to 3 comma-separated titles as keywords and up to 2 places joined by \"or\" as location (e.g. \"Detroit, MI or remote\"); it searches each pair. Recruiter and aggregator postings are dropped, and so are postings tied to another country unless region is \"any\" (default \"US\"). With boards: lists the openings on specific companies' boards, up to 15 entries like \"greenhouse:stripe\", \"lever:palantir\", \"ashby:openai\", or the board URL; keywords are comma-separated title phrases (a title matches if it has every word of any phrase). location: a place, or \"remote\". days: only recent postings. Returns up to 25 matches with url and a short snippet.",
       inputSchema: { type: "object", properties: { boards: { type: "array", items: S }, keywords: S, location: S, days: { type: "integer" }, region: S } },
       run: async ({ boards, keywords, location, days, region }, ctx, h) => {
         const list = (Array.isArray(boards) ? boards : boards ? [boards] : []).map(String).filter(Boolean);
@@ -33,19 +67,10 @@ export default {
         if (!out.jobs.length) return { searched: out.searched, matches: 0, note: "No matching postings. Try broader keywords, a wider location, or name company boards.", errors: out.errors };
         return { searched: out.searched, matches: out.total, jobs: out.jobs, skipped: out.skipped, errors: out.errors, next: "Score the most promising (up to 8) with score_fit, passing each posting's url. Then search the next target theme, and call rank_jobs once everything is scored." };
       } },
-    { name: "score_fit", description: "Score how well the user's Library résumé fits one job posting, on a fixed rubric (role, seniority, skills, domain, logistics). Pass the posting url (read with web_open) or posting_text, plus company and role, and any preferences the user stated (location, level, remote). Returns overall 0-100, a verdict (strong / possible / weak), per-criterion reasons, dealbreakers, and which posting keywords the résumé covers or misses.",
+    { name: "score_fit", parallel: true, description: "Score how well the user's Library résumé fits one job posting, on a fixed rubric (role, seniority, skills, domain, logistics). Pass the posting url (read with web_open) or posting_text, plus company and role, and any preferences the user stated (location, level, remote). Returns overall 0-100, a verdict (strong / possible / weak), per-criterion reasons, dealbreakers, and which posting keywords the résumé covers or misses.",
       inputSchema: { type: "object", properties: { company: S, role: S, url: S, posting_text: S, preferences: S }, required: ["company", "role"] },
       run: async ({ company, role, url, posting_text, preferences }, ctx, h) => {
-        const resume = findResume(await ctx.docs());
-        if (!resume) throw new Error("No résumé in the Library. Ask the user to add their résumé on the Library page first.");
-        let posting = String(posting_text || "").trim();
-        if (posting.length < 200) {
-          if (!/^https?:\/\//i.test(String(url || ""))) throw new Error("Pass the posting url or its full text.");
-          posting = (await call(ctx.services.webOpen({ url: String(url) }))).text || "";
-        }
-        if (posting.length < 200) throw new Error("Couldn't read enough of the posting. Pass its text in posting_text.");
-        const out = await ctx.llm.json(fitPrompt({ company, role, preferences, resume: resume.text, posting }), { tier: "default", signal: ctx.signal });
-        const fit = buildFit(out, resume.text, posting);
+        const { resume, fit } = await scoreJob(ctx, { company, role, url, posting_text, preferences });
         h.act(`${company} · ${role}: ${fit.overall}/100, ${fit.verdict}${fit.dealbreakers.length ? `, ${fit.dealbreakers.length} dealbreaker${fit.dealbreakers.length === 1 ? "" : "s"}` : ""}${fit.facts.closed ? ", closed" : ""}`,
           { company: String(company), role: String(role), verdict: fit.verdict, dealbreakers: fit.dealbreakers.length, overall: fit.overall, url: url ? String(url) : null, facts: fit.facts, summary: fit.summary });
         return { company, role, resume: resume.title, ...fit, save: saveAdvice(fit) };
@@ -54,7 +79,7 @@ export default {
       inputSchema: { type: "object", properties: {} },
       run: async (_, ctx, h) => {
         const acts = h.turnActions();
-        const scored = acts.filter(a => a.tool === "score_fit" && a.verdict);
+        const scored = scoredThisTurn(acts);
         if (!scored.length) throw new Error("Nothing scored this turn: score the promising postings with score_fit first.");
         const postings = acts.filter(a => a.tool === "jobs_search").flatMap(a => a.postings || []);
         const out = rankJobs(scored, postings, +ctx.now());

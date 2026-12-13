@@ -96,6 +96,27 @@ export function planFacts({ tools, all, connectors, docs }) {
   };
 }
 
+// Goals that are the same goal as `text` (same words, near enough):
+// "Land at least one interview within 30 days" ≈ "Land 1 interview in 30 days".
+// Request words ("please create a goal:") and fillers don't count.
+const FILLER = new Set(["at", "least", "within", "in", "the", "a", "an", "my", "me", "please", "create", "make", "set", "up", "add", "new", "goal", "to", "for", "help", "can", "you", "i", "want", "get"]);
+const NUM = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10" };
+const goalWords = s => new Set(String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !FILLER.has(w)).map(w => NUM[w] || w.replace(/s$/, "")));
+const numbers = set => [...set].filter(w => /^\d+$/.test(w)).sort().join(",");
+// Same goal: the request covers at least 80% of an existing goal's words (and two or more).
+export function sameGoals(text, goals) {
+  const a = goalWords(text);
+  if (!a.size) return [];
+  return (goals || []).filter(g => {
+    const b = goalWords(g.goal);
+    const both = [...b].filter(w => a.has(w)).length;
+    // "3 interviews in 30 days" is a different goal from "1 interview in 30 days".
+    return both >= 2 && both / b.size >= 0.8 && numbers(a) === numbers(b);
+  });
+}
+// A plan from before steps were structured (no owner on any step).
+export const oldPlan = g => !(g.steps || []).some(s => s.owner);
+
 const firstSentence = s => String(s || "").split(/(?<=\.)\s/)[0].slice(0, 160);
 
 // What plan_context returns: everything to plan from, before writing a step.
@@ -120,10 +141,28 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals, m
     // For a job search this shapes the target as much as the résumé does.
     about_user: memory.map(f => (typeof f === "string" ? f : f?.fact)).filter(Boolean).slice(0, 40),
     existing_goals: (goals || []).map(g => `${g.goal} (${g.steps.filter(s => s.status === "done").length}/${g.steps.length} done)`),
+    ...sameGoalNote(goal, goals),
     playbook: job ? JOB_PLAYBOOK : GENERAL_PLAYBOOK,
     step_format: STEP_FORMAT,
     example: job ? JOB_EXAMPLE : GENERAL_EXAMPLE,
     checklist: CHECKLIST
+  };
+}
+
+// When the user asks for a goal they already have: say so, don't make another.
+function sameGoalNote(goal, goals) {
+  const same = sameGoals(goal, goals);
+  if (!same.length) return {};
+  const newest = [...same].sort((x, y) => (y.t || 0) - (x.t || 0))[0];
+  const old = oldPlan(newest);
+  return {
+    same_goal_exists: {
+      goal_id: newest.id, goal: newest.goal,
+      progress: `${newest.steps.filter(s => s.status === "done").length}/${newest.steps.length} steps done`,
+      old_format_plan: old,
+      duplicates: same.length > 1 ? same.map(g => ({ goal_id: g.id, goal: g.goal })) : undefined,
+      what_to_do: `This goal already exists. Don't call create_goal and don't say you created a goal. Tell the user it exists and how far along it is.${old ? " Its plan is from before plans said who does each step and with which tools, so offer to replan it: revise_plan with structured steps from this playbook (the user approves the change)." : " Continue it from its first open step."}${same.length > 1 ? ` The user has ${same.length} goals like this one: offer to keep the newest and point them to the Goals page to delete the others.` : ""} If they clearly want a separate, new goal, create it.`
+    }
   };
 }
 
@@ -144,8 +183,7 @@ const JOB_PLAYBOOK = `Job-search goal. Before create_goal:
 3. If there's no résumé, step 1 is a user step (why missing_info): add a résumé to the Library. Never invent a target.
 Then plan in this shape, keeping only steps whose tools are in can_do_now:
 - Set the target and themes from the résumé and what you know (muse; docs_search, docs_read) — mark it done right after create_goal, since docs_read already ran, and state the themes in one line inviting changes.
-- Search each theme on employers' hiring sites and score the promising postings (muse; jobs_search, score_fit) — one jobs_search per theme, score up to 8 with their urls. Muse can't search general job boards like Indeed or LinkedIn.
-- Rank and shortlist (muse; rank_jobs, track_application) — rank_jobs orders them (open only, fits first, deadlines within two weeks first, then score, then pay); save only the good fits it ranks, at most 5. If it finds fewer than 3 good fits, refine the search yourself (another theme, adjacent titles) before asking the user.
+- Find, score and rank openings for the themes (muse; find_jobs, track_application) — one find_jobs call with the 2-3 themes and the location: it searches every theme, scores in parallel, ranks (open only, fits first, deadlines within two weeks first, then score, then pay) and broadens once by itself. Save only the good fits it ranks, at most 5. Muse can't search general job boards like Indeed or LinkedIn.
 - Draft tailored résumés for the top picks (muse; docs_add) — then the user reviews them (user, why review).
 - Apply in ranked order, nearest deadline first (muse; browser_fill, browser_click — only if the Chrome extension is connected) — the user approves each Submit (user, why approve).
 - Watch Gmail for replies and log them (muse; mail_search, mail_read, track_application — only if Gmail is connected).
@@ -157,14 +195,14 @@ const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (
 const JOB_EXAMPLE = {
   good: [
     { text: "Set target: Senior PM in applied AI / agent platforms or connected-vehicle AI, Detroit or remote", owner: "muse", tools: ["docs_search", "docs_read"], done_when: "level, location and 2-3 themes stated from the résumé and what the user is working on" },
-    { text: "Search each theme and score the promising postings", owner: "muse", tools: ["jobs_search", "score_fit"], done_when: "at least 3 strong or possible fits, refining the search if fewer" },
-    { text: "Rank the fits and save the shortlist", owner: "muse", tools: ["rank_jobs", "track_application"], done_when: "a ranked shortlist with pay, deadline and remote; up to 5 saved" },
+    { text: "Find, score and rank openings for each theme", owner: "muse", tools: ["find_jobs", "track_application"], done_when: "a ranked shortlist with pay, deadline and remote; up to 5 good fits saved" },
     { text: "Draft tailored résumés for the top picks", owner: "muse", tools: ["docs_add"], done_when: "a tailored draft is in the Library for each top pick" },
-    { text: "Review the drafts and share what's needed to apply", owner: "user", tools: [], why: "review", done_when: "drafts approved and contact details given" }
+    { text: "Review the drafts and share what's needed to apply", owner: "user", tools: [], why: "review", done_when: "drafts approved and contact details given" },
+    { text: "Apply in ranked order, closing-soon first", owner: "muse", tools: ["browser_fill", "browser_click"], done_when: "each application submitted after the user approved it" }
   ],
   bad: [
     { text: "Confirm target roles and location", owner: "user", tools: [], why: "missing_info", problem: "the résumé answers this — read it instead of asking" },
-    { text: "Search for Senior Product Manager jobs", owner: "muse", tools: ["jobs_search"], problem: "the bare title finds jobs anywhere (observability, health); search themes that combine their level with their domains and direction" },
+    { text: "Search for Senior Product Manager jobs", owner: "muse", tools: ["jobs_search"], problem: "a bare title finds jobs anywhere (observability, health); use find_jobs with themes that combine their level with their domains and direction" },
     { text: "Apply to jobs", owner: "muse", tools: [], problem: "names no tools; and browser_fill needs the Chrome extension, so check can_do_now" }
   ]
 };

@@ -68,9 +68,10 @@ test("gradePlan holds Mini Muse to the reference: themed searches, ranking, no w
     { text: "Rank and save the shortlist", owner: "muse", tools: ["rank_jobs", "track_application"], done_when: "ranked" }
   ];
   const base = [{ name: "plan_context" }, { name: "docs_read" }, { name: "create_goal", input: { steps, target_metric: "interviews", target_count: 1, days: 30 } }];
-  const good = { text: "1. Engine — Senior PM, Applied AI (https://job-boards.greenhouse.io/engine/jobs/1) — closes Nov 30, 7 days left.\n2. Chainguard — remote.", calls: [...base,
-    { name: "jobs_search", input: { keywords: "senior product manager AI, agent platform" } }, { name: "jobs_search", input: { keywords: "product manager connected vehicle" } },
-    { name: "score_fit", input: { company: "engine" }, output: { verdict: "strong" } }, { name: "rank_jobs" }] };
+  const steps2 = steps.slice(0, 1).concat([{ text: "Find, score and rank openings for each theme", owner: "muse", tools: ["find_jobs", "track_application"], done_when: "ranked" }, steps[2]]);
+  const base2 = [{ name: "plan_context" }, { name: "docs_read" }, { name: "create_goal", input: { steps: steps2, target_metric: "interviews", target_count: 1, days: 30 } }];
+  const good = { text: "1. Engine — Senior PM, Applied AI (https://job-boards.greenhouse.io/engine/jobs/1) — closes Nov 30, 7 days left.\n2. Chainguard — remote.", calls: [...base2,
+    { name: "find_jobs", input: { themes: [{ titles: ["Senior Product Manager"], domains: ["applied AI", "agent platform"] }, { titles: ["Senior Product Manager"], domains: ["connected vehicle"] }], location: "Detroit, MI or remote" } }] };
   assert.deepEqual(gradePlan(c, good).failures, []);
   const dec13 = { text: "All five openings are weak fits: Grafana Labs, Workday... Want me to search more?", calls: [...base,
     { name: "jobs_search", input: { keywords: "senior product manager" } },
@@ -79,7 +80,8 @@ test("gradePlan holds Mini Muse to the reference: themed searches, ranking, no w
   const f = gradePlan(c, dec13).failures.join("\n");
   assert.match(f, /searched 1 time/);
   assert.match(f, /no search aimed at the user's direction/);
-  assert.match(f, /never called rank_jobs/);
+  assert.match(f, /never called find_jobs/);
+  assert.match(f, /never ranked the jobs/);
   assert.match(f, /tried to save weak fits: grafanalabs/);
   assert.match(f, /should lead with \/engine\/i; it leads with Grafana/);
 });

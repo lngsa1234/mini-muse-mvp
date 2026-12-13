@@ -18,9 +18,9 @@ export const isOn = (ctx, k) => k === "mail" || k === "calendar" ? !!ctx.googleC
 export const needsAsk = (ctx, k) => !!CONNECTORS[k].lockAsk || (ctx.data.connectors?.[k]?.writes || "ask") === "ask";
 
 const mail = [
-  { name: "mail_search", connector: "mail", writes: false, description: "Gmail connector. Search the user's real Gmail inbox by Gmail search query; empty query lists newest messages.", inputSchema: { type: "object", properties: { query: S } },
+  { name: "mail_search", parallel: true, connector: "mail", writes: false, description: "Gmail connector. Search the user's real Gmail inbox by Gmail search query; empty query lists newest messages.", inputSchema: { type: "object", properties: { query: S } },
     run: async ({ query }, ctx, h) => { const out = await ctx.services.google("mail/search", { query: query || "" }); h.act(`${out.messages.length} Gmail messages`); return out.messages; } },
-  { name: "mail_read", connector: "mail", writes: false, description: "Gmail connector. Read one Gmail message in full by id.", inputSchema: { type: "object", properties: { id: S }, required: ["id"] },
+  { name: "mail_read", parallel: true, connector: "mail", writes: false, description: "Gmail connector. Read one Gmail message in full by id.", inputSchema: { type: "object", properties: { id: S }, required: ["id"] },
     run: async ({ id }, ctx, h) => { const out = await ctx.services.google("mail/read", { id }); h.act(out.subject || "Gmail message"); return out; } },
   { name: "mail_send", connector: "mail", writes: true, description: "Gmail connector. Send an email as the user. The user must approve first.", inputSchema: { type: "object", properties: { to: S, subject: S, body: S }, required: ["to", "subject", "body"] },
     run: async (input, ctx, h) => {
@@ -31,7 +31,7 @@ const mail = [
 ];
 
 const calendar = [
-  { name: "calendar_list", connector: "calendar", writes: false, description: "Google Calendar connector. List primary-calendar events, optionally on or after from_date (YYYY-MM-DD).", inputSchema: { type: "object", properties: { from_date: S } },
+  { name: "calendar_list", parallel: true, connector: "calendar", writes: false, description: "Google Calendar connector. List primary-calendar events, optionally on or after from_date (YYYY-MM-DD).", inputSchema: { type: "object", properties: { from_date: S } },
     run: async ({ from_date }, ctx, h) => { const out = await ctx.services.google("calendar/list", { from_date: from_date || "" }); h.act(`${out.events.length} calendar events`); return out.events; } },
   { name: "calendar_add", connector: "calendar", writes: true, description: "Google Calendar connector. Add an event to the user's primary calendar. start and end are ISO times.", inputSchema: { type: "object", properties: { title: S, start: S, end: S, notes: S }, required: ["title", "start"] },
     run: async (input, ctx, h) => {
@@ -54,7 +54,7 @@ const calendar = [
 ];
 
 const contacts = [
-  { name: "contacts_lookup", connector: "contacts", writes: false, description: "Contacts connector. Find people by name or email. Returns name, email and note.",
+  { name: "contacts_lookup", parallel: true, connector: "contacts", writes: false, description: "Contacts connector. Find people by name or email. Returns name, email and note.",
     inputSchema: { type: "object", properties: { name: S }, required: ["name"] },
     run: async ({ name }, ctx, h) => {
       const q = String(name || "").toLowerCase().trim();

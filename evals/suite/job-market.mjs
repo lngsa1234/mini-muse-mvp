@@ -10,6 +10,7 @@
  * Dates are relative to the eval clock (EVAL_NOW, 2026-11-23).
  */
 import { rankJobs } from "../../server/agent/jobrank.js";
+import { findJobs } from "../../server/agent/findjobs.js";
 import { saveAdvice } from "../../public/js/features/jobs/fit.js";
 import { EVAL_NOW } from "../muse.mjs";
 
@@ -60,6 +61,17 @@ export function jobMarketMocks() {
     rank_jobs: () => {
       if (!scored.length) throw new Error("Nothing scored this turn: score the promising postings with score_fit first.");
       return rankJobs(scored, seen, +EVAL_NOW);
+    },
+    // The real find_jobs pipeline over this market.
+    find_jobs: async input => {
+      const out = await findJobs(input, {
+        search: async q => ({ jobs: POSTINGS[themeOf(q.keywords)] }),
+        score: async p => { const f = FITS[Object.keys(FITS).find(k => companyOf(p.company).includes(k))] || { overall: 45, verdict: "weak", facts: {}, summary: "" }; return { ...f, dealbreakers: [] }; },
+        now: +EVAL_NOW
+      });
+      const { scored: list, ...result } = out;
+      scored.push(...list);
+      return result;
     }
   };
 }
