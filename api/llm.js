@@ -9,7 +9,7 @@
 import { buildUpstreamRequest, UPSTREAM_UNREACHABLE } from "../server/proxy.js";
 import { routeModel } from "../server/routing.js";
 import { makeCollector, startSpan, parseTraceparent, SPAN_KIND, STATUS } from "../server/trace-core.js";
-import { obsConfig } from "../server/trace.js";
+import { obsConfig } from "../server/trace-config.js";
 import { writeBatch } from "../server/trace-store.js";
 
 export const config = { runtime: "edge" };

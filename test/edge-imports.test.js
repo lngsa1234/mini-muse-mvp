@@ -1,7 +1,7 @@
 // Vercel Edge functions can't bundle Node built-ins (node:crypto, node:fs, ...).
 // Walk each Edge function's static imports and fail on any node: module, so a
 // change like "trace.js imports userdata.js" fails here, not in the Vercel build.
-// Dynamic import() is fine: it is only loaded when that code path runs.
+// Dynamic import() counts too: Vercel's bundler follows it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -19,8 +19,12 @@ function nodeImports(file, chain = [], seen = new Set(), found = []) {
   if (seen.has(file)) return found;
   seen.add(file);
   const rel = path.relative(root, file);
-  for (const m of readFileSync(file, "utf8").matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gm)) {
-    const spec = m[1];
+  const src = readFileSync(file, "utf8");
+  const specs = [
+    ...[...src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/gm)].map(m => m[1]),
+    ...[...src.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map(m => m[1])
+  ];
+  for (const spec of specs) {
     if (spec.startsWith("node:")) found.push([...chain, rel, spec].join(" -> "));
     else if (spec.startsWith(".")) nodeImports(path.resolve(path.dirname(file), spec), [...chain, rel], seen, found);
   }

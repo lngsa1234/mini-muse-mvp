@@ -18,7 +18,7 @@ import {
   makeCollector, startSpan, parseTraceparent, traceSummaryFromSpan,
   setActiveSpanHook, setCaptureHook, SPAN_KIND, STATUS
 } from "./trace-core.js";
-import { obsConfig } from "./trace.js";
+import { obsConfig } from "./trace-config.js";
 import { writeBatch, upsertTrace } from "./trace-store.js";
 
 const als = new AsyncLocalStorage();

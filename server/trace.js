@@ -13,23 +13,11 @@
  */
 import { writeBatch, listTraces, listTurnRows, getTrace, listLogs } from "./trace-store.js";
 import { toTurn, fromChat } from "./trace-turns.js";
+import { makeDbStore } from "./userdata.js";
+import { obsConfig } from "./trace-config.js";
 import { loadScoreboard, loadRun, setAuthorVerdict, gradesForTraces } from "./eval-store.js";
 
-// Env flags (read per-call so tests/deploys can flip them without a restart).
-const bool = (v, dflt) => (v == null || v === "" ? dflt : !/^(0|false|no|off)$/i.test(String(v)));
-const num = (v, dflt) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : dflt;
-};
-
-export function obsConfig(env = {}) {
-  return {
-    enabled: bool(env.OBS_ENABLED, true),
-    captureContent: bool(env.OBS_CAPTURE_CONTENT, true),
-    sampleRate: Math.min(1, Math.max(0, num(env.OBS_SAMPLE_RATE, 1))),
-    retentionDays: Math.max(0, num(env.OBS_RETENTION_DAYS, 7))
-  };
-}
+export { obsConfig };
 
 /*
  * One query-based router so the local Express route and the Vercel function
@@ -97,9 +85,7 @@ export async function handleListTraces(userId, query = {}) {
   }
 }
 
-// Loaded only when needed: api/llm.js (an Edge function) imports this file, and
-// userdata.js -> db.js uses node:crypto, which the Edge runtime can't bundle.
-const listChat = async userId => (await import("./userdata.js")).makeDbStore().listChat(userId, 1000);
+const listChat = userId => makeDbStore().listChat(userId, 1000);
 export async function handleListTurns(userId, query = {}, deps = { listTurnRows, gradesForTraces, listChat }) {
   let rows;
   try {
