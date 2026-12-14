@@ -24,7 +24,7 @@ test("headings and file names", () => {
 
 test("browser_attach_resume sends the Library résumé as a PDF to the upload field", async () => {
   const sent = [], acts = [];
-  const ctx = { docs: async () => [{ id: "d1", title: "Résumé — Acme Senior PM", text: RESUME }], clientTool: async (name, input) => { sent.push([name, input]); return { attached: input.name, bytes: 1 }; } };
+  const ctx = { docs: async () => [{ id: "d1", title: "Résumé — Acme Senior PM", text: RESUME }], clientTool: async (name, input) => { if (name === "browser_snapshot") return { title: "Senior PM – Acme", url: "https://jobs.lever.co/acme/1/apply", text: "Apply" }; sent.push([name, input]); return { attached: input.name, bytes: 1 }; } };
   const out = await tool("browser_attach_resume").run({ selector: "frame:3 #resume", doc_id: "d1" }, ctx, { act: a => acts.push(a) });
   assert.equal(sent[0][0], "browser_upload");
   assert.equal(sent[0][1].selector, "frame:3 #resume");

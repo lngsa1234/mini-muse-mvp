@@ -37,24 +37,31 @@ const checkins = async page => (await seen(page)).turns.filter(t => /scheduled b
 
 // A stand-in for the Mini Muse Browser Bridge extension: answers the page's bridge
 // requests with an application form and records every request it gets.
-async function fakeExtension(page) {
-  await page.addInitScript(() => {
+// prefilled: the form already has the applicant's answers (filled earlier, or by hand).
+async function fakeExtension(page, { prefilled = false } = {}) {
+  await page.addInitScript(prefilled => {
     window.__ext = [];
     const fields = [
-      { selector: "#name", label: "Full name", type: "text", required: true, value: "" },
-      { selector: "#email", label: "Email", type: "email", required: true, value: "" },
+      { selector: "#name", label: "Full name", type: "text", required: true, value: prefilled ? "Ling" : "" },
+      { selector: "#email", label: "Email", type: "email", required: true, value: prefilled ? "ling@example.com" : "" },
+      { selector: "#resume", label: "Resume", type: "file", required: true, attached: prefilled ? "Resume - Acme.pdf" : "" },
       { selector: "#ssn", label: "SSN", type: "text", required: false, sensitive: true, value: "" }
     ];
     window.addEventListener("message", e => {
       if (e.source !== window || e.data?.source !== "mini-muse") return;
       const { id, request } = e.data;
       window.__ext.push(request);
-      const result = request.type === "fields" ? { url: "https://boards.greenhouse.io/acme/jobs/1", fields }
+      // Remembers what was filled, like a real form, so the Submit card can show it.
+      if (request.type === "fill") for (const f of request.fields) { const x = fields.find(y => y.selector === f.selector); if (x && !x.sensitive) x.value = f.value; }
+      const url = "https://boards.greenhouse.io/acme/jobs/1";
+      const result = request.type === "fields" ? { title: "Apply – Acme", url, fields }
+        : request.type === "snapshot" ? { title: "Senior Product Manager – Acme", url, text: "Apply for this job", links: [], buttons: [{ text: "Submit application", selector: "#submit", submits: true }] }
         : request.type === "fill" ? { filled: request.fields.map(f => f.selector), skipped: [] }
+        : request.type === "describe" ? { text: "Submit application", tag: "button", submits: true, opensApplication: false }
         : request.type === "click" ? { clicked: request.selector } : { ok: true };
       window.postMessage({ source: "mini-muse-extension", id, result }, window.location.origin);
     });
-  });
+  }, prefilled);
 }
 const extRequests = page => page.evaluate(() => window.__ext.map(r => r.type));
 
@@ -107,7 +114,8 @@ test.describe("J1 Land interviews within a deadline", () => {
     // An apply request goes to the tracked Acme job's tab first, reads it (snapshot, fields), then
     // Muse fills it, checks what the Submit button does and reads the form again for the card;
     // nothing is clicked yet.
-    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "fields", "fill", "describe", "fields"]);
+    // (browser_fill checks the tab is a job page first: the second snapshot.)
+    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "fields", "snapshot", "fill", "describe", "fields"]);
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit now" }).click();
@@ -160,7 +168,7 @@ test.describe("J1 Land interviews within a deadline", () => {
   });
 
   test("J1-T4 declining the submit click", async ({ page }) => {
-    await fakeExtension(page);
+    await fakeExtension(page, { prefilled: true });
     await open(page, {
       docs: [resume], goals: [goalWith([acme("drafted")])],
       script: [
@@ -170,7 +178,7 @@ test.describe("J1 Land interviews within a deadline", () => {
     });
     await ask(page, "Submit my Acme application");
     await page.locator(".approve").getByRole("button", { name: "Don't allow" }).click();
-    await expect(lastReply(page)).toHaveText("OK, I didn't submit it.");
+    await expect(lastReply(page)).toHaveText("OK, I didn't submit it. The form is still filled in your Chrome tab.");
     expect(await extRequests(page)).not.toContain("click");
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
     expect((await approvals(page)).map(a => [a.result, a.by])).toEqual([["declined", "you"]]);

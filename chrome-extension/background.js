@@ -150,7 +150,7 @@ const isMuseTab = tab => {
 
 // Chat, AI and email apps are never the page to fill, even if the user was just
 // there (pasting Mini Muse's reply into Claude made Claude's chat the target).
-const NEVER = /(?:^|\.)(?:claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com|mail\.google\.com|outlook\.(?:live|office|office365)\.com|perplexity\.ai|copilot\.microsoft\.com|meta\.ai)$/i;
+const NEVER = /(?:^|\.)(?:claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com|mail\.google\.com|outlook\.(?:live|office|office365)\.com|perplexity\.ai|copilot\.microsoft\.com|meta\.ai|x\.com|twitter\.com|facebook\.com|instagram\.com|threads\.net|reddit\.com|youtube\.com|tiktok\.com|discord\.com|slack\.com|web\.whatsapp\.com|messenger\.com|web\.telegram\.org)$/i;
 const isTarget = tab => {
   if (!tab || isMuseTab(tab) || !/^https?:/i.test(tab.url || "")) return false;
   try { return !NEVER.test(new URL(tab.url).hostname); } catch { return false; }

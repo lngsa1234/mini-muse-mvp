@@ -5,6 +5,7 @@
 import { S } from "./schema.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
+import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
 
 const relay = async (ctx, name, input) => ctx.clientTool(name, input);
 
@@ -12,6 +13,15 @@ const relay = async (ctx, name, input) => ctx.clientTool(name, input);
 // field (from the Submit button's own frame), the attached files, and any
 // required field that's still empty. Sensitive fields are never shown.
 const MAX_ROWS = 14;
+// Before typing into a page or uploading the résumé to it: it must be a job
+// posting or application. Typing into X's composer or uploading the résumé to
+// an unrelated site is exactly what the user doesn't want.
+async function assertJobPage(ctx) {
+  const page = await relay(ctx, "browser_snapshot", {});
+  if (!looksLikeJobPage(page)) throw new Error(`Not touching ${pageName(page)}: it isn't a job application. Tell the user which page the Chrome tab shows and ask them to open the job's application (or call browser_focus with the job's url).`);
+  return page;
+}
+const filledCount = form => (form?.fields || []).filter(f => !f.sensitive && (f.attached || f.checked || String(f.value || "").trim())).length;
 export function submitSummary(form, selector) {
   if (!form?.fields) return [["Form", "Couldn't read the form; check it in the tab"]];
   const frame = String(selector).match(/^frame:\d+ /)?.[0] || "";
@@ -48,6 +58,7 @@ export default {
       run: async ({ fields }, ctx, h) => {
         const list = Array.isArray(fields) ? fields : [];
         if (!list.length) throw new Error("No fields to fill.");
+        await assertJobPage(ctx);
         const out = await relay(ctx, "browser_fill", { fields: list });
         const filled = out?.filled?.length || 0;
         h.act(`filled ${filled} field${filled === 1 ? "" : "s"}${out?.skipped?.length ? `, skipped ${out.skipped.length} sensitive` : ""}`);
@@ -61,6 +72,7 @@ export default {
         const d = docs.find(x => x.id === key) || docs.find(x => x.title === key);
         if (!d) throw new Error(`No document ${doc_id}. Use docs_search to find the résumé's doc_id.`);
         if (!isResumeTitle(d.title) && !/\b(?:experience|education)\b/i.test(String(d.text || ""))) throw new Error(`“${d.title}” doesn't look like a résumé. Attach the tailored résumé for this job.`);
+        await assertJobPage(ctx);
         const bytes = await resumePdf({ text: d.text, title: d.title });
         const name = resumeFileName({ text: d.text, title: d.title });
         const out = await relay(ctx, "browser_upload", { selector: String(selector), name, mime: "application/pdf", base64: Buffer.from(bytes).toString("base64") });
@@ -83,6 +95,11 @@ export default {
         // says so plainly and shows what's on the form right now, read from the page, not from memory.
         const submits = el?.submits === true || /submit|apply|send/i.test(String(description) + " " + String(selector) + " " + (el?.text || ""));
         const form = submits ? await relay(ctx, "browser_fields", {}).catch(() => null) : null;
+        // Never offer to submit a page that isn't a filled application (X's
+        // "Post", a newsletter signup…): refuse without showing a card.
+        if (submits && form && (!filledCount(form) || !looksLikeJobPage({ ...form, text: form.fields.map(f => f.label).join(" ") }))) {
+          throw new Error(`Not submitting: ${pageName(form)} ${filledCount(form) ? "isn't a job application" : "has nothing filled in, so it isn't an application ready to send"}. Tell the user which page you see; don't click anything there.`);
+        }
         const ok = await h.ask("browser_click", submits
           ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector)), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });

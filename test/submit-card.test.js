@@ -8,7 +8,7 @@ import { answerWait, readyToSubmit, submitButton } from "../server/agent/runtime
 
 const page = { title: "Apply – Acme", url: "https://jobs.example/apply", text: "Form",
   buttons: [{ text: "Apply", selector: "#top-apply", submits: false }, { text: "Submit application", selector: "frame:2 #submit_app", submits: true }] };
-const form = { title: "Apply – Acme", fields: [{ selector: "frame:2 #email", label: "Email", type: "email", value: "avery@example.com", required: true }] };
+const form = { title: "Apply – Acme", url: "https://jobs.example/apply", fields: [{ selector: "frame:2 #email", label: "Email", type: "email", value: "avery@example.com", required: true }] };
 
 test("after filling, a reply that asks about submitting brings up the Submit card", async () => {
   const t = setup({ script: [
@@ -66,7 +66,7 @@ test("asked to submit, Muse first goes to the tracked job's tab, never the last 
 test("'Go — submit Toast' on a filled form goes straight to the final card", async () => {
   const goal = { id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "Toast", role: "Senior PM", status: "drafted", url: "https://careers.toasttab.example/jobs/7" }] };
   const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "should not be needed" }] });
-  const filledForm = { title: "Toast – Senior PM", fields: [
+  const filledForm = { title: "Toast – Senior PM", url: "https://careers.toasttab.example/jobs/7", fields: [
     { selector: "#first", label: "First Name", type: "text", value: "Avery" },
     { selector: "#email", label: "Email", type: "email", value: "avery@example.com" },
     { selector: "#resume", label: "Resume", type: "file", attached: "Avery Quinn Resume - Toast.pdf" }] };
@@ -88,7 +88,8 @@ test("'Go — submit Toast' on a filled form goes straight to the final card", a
   await answerWait(t.store, U, card.id, { answer: true });
   const msg = await running;
   assert.equal(t.llm.seen.length, 0, "no model step between 'go' and the card");
-  assert.match(msg.text, /final preview/);
+  assert.equal(msg.text, "Submitted your Toast application. Check the tab for the site's confirmation.");
+  assert.equal(t.repo.data.goals[0].applications[0].status, "applied");
 });
 
 test("which messages mean 'send the filled form'", async () => {

@@ -8,7 +8,7 @@ import browser from "../server/agent/tools/browser.js";
 
 const tool = name => browser.tools.find(t => t.name === name);
 // The click tools first ask the extension what the element is (browser_describe).
-const relayCtx = (el = { text: "Submit application", submits: true, opensApplication: false }) => { const sent = []; return { sent, clientTool: async (name, input) => { if (name === "browser_describe") return el; if (name === "browser_fields") return { title: "Apply", fields: [] }; sent.push([name, input]); return { clicked: input.selector }; } }; };
+const relayCtx = (el = { text: "Submit application", submits: true, opensApplication: false }) => { const sent = []; return { sent, clientTool: async (name, input) => { if (name === "browser_describe") return el; if (name === "browser_fields") return { title: "Apply – Acme", url: "https://boards.greenhouse.io/acme/jobs/1", fields: [{ selector: "#first", label: "First Name", type: "text", value: "Avery" }, { selector: "#email", label: "Email", type: "email", value: "avery@example.com" }] }; sent.push([name, input]); return { clicked: input.selector }; } }; };
 
 test("browser-bridge AC2: browser_fill refuses when there are no fields", async () => {
   const ctx = relayCtx();
@@ -86,7 +86,7 @@ test("browser-bridge: a button that only opens the application is clicked withou
 test("browser-bridge: 'Apply' that sends a filled form, or an extension that can't check, still asks", async () => {
   for (const el of [{ text: "Apply", submits: true, opensApplication: false }, null]) {
     const cards = [];
-    const ctx = { sent: [], clientTool: async (name, input) => { if (name === "browser_describe") { if (!el) throw new Error("This page can't run browser_describe"); return el; } if (name === "browser_fields") return { fields: [] }; ctx.sent.push([name, input]); return {}; } };
+    const ctx = { sent: [], clientTool: async (name, input) => { if (name === "browser_describe") { if (!el) throw new Error("This page can't run browser_describe"); return el; } if (name === "browser_fields") return { title: "Apply – Acme", url: "https://boards.greenhouse.io/acme/jobs/1", fields: [{ selector: "#first", label: "First Name", type: "text", value: "Avery" }, { selector: "#email", label: "Email", type: "email", value: "avery@example.com" }] }; ctx.sent.push([name, input]); return {}; } };
     await tool("browser_click").run({ selector: "#go", description: "Apply" }, ctx, { ask: async (_t, c) => { cards.push(c); return false; }, refusal: () => "declined" });
     assert.equal(cards.length, 1);
     assert.equal(cards[0].heading, "Ready to submit this application?");

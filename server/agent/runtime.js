@@ -34,6 +34,7 @@ import { capContent } from "../trace-core.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
+import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
 
 // An approval card waits this long for an answer (from any device). Keep it under
 // the platform's function time limit (vercel.json gives api/agent.js 300s).
@@ -440,18 +441,31 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       if (reply == null && !resume && (opened || intents.wantsToApply(text))) {
         try {
           application = { page: await tool("browser_snapshot").execute({}) };
+          // The tab isn't a job posting or application (X's home page, a news
+          // site…): touch nothing and say which page it was.
+          if (!looksLikeJobPage(application.page)) {
+            const which = job ? `the ${job.company} job` : "the job";
+            reply = `The Chrome tab I'd work in is ${pageName(application.page)}, which isn't a job application, so I didn't read or fill anything there. Open ${which}'s application in Chrome${job ? "" : " or paste its link here"}, then ask me again.`;
+            application = null;
+            throw Object.assign(new Error("not a job page"), { code: "not_job_page" });
+          }
           try { application.form = await tool("browser_fields").execute({}); } catch (e) { application.formError = e?.message || String(e); }
           try { application.resume = await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" }); } catch (_) {}
           // "Go" / "submit it" on a form that's already filled: straight to the
           // final card (live summary + Submit now), no model step in between.
           const button = intents.wantsToSubmit(text) && filledEnough(application.form) ? submitButton(application.page) : null;
           if (button) {
-            reply = "Here's the final preview. Press Submit now on the card when it looks right.";
-            msg.text = reply; show();
-            await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
+            msg.text = "Here's the final preview. Press Submit now on the card when it looks right."; show();
+            const out = await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
+            if (typeof out === "string") reply = "OK, I didn't submit it. The form is still filled in your Chrome tab.";
+            else {
+              reply = `Submitted${job ? ` your ${job.company} application` : ""}. Check the tab for the site's confirmation.`;
+              if (job && tool("track_application")) await tool("track_application").execute({ goal_id: job.goal_id, company: job.company, role: job.role, status: "applied" }).catch(() => {});
+            }
           }
         } catch (e) {
           if (e?.code === "cancelled" || e?.code === "parked") throw e;
+          if (e?.code === "not_job_page") { /* reply already says which page */ } else
           reply = `I can’t access an application page yet: ${forUser(e?.message || e)} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`;
         }
       }
