@@ -41,4 +41,16 @@ export async function waitForEvent(events, name, n = 1) {
   throw new Error("no event " + name);
 }
 
+// The approval card waiting for an answer. Waits for the card itself, not the
+// nth "msg" event: how many updates come first depends on timing (goals AC9
+// failed on CI by taking the 4th update before the card was in it).
+export async function waitForCard(events) {
+  for (let i = 0; i < 300; i++) {
+    const card = events.filter(e => e[0] === "msg").map(e => e[1]?.acts?.find(a => a.approval === "pending")).find(Boolean);
+    if (card) return card;
+    await new Promise(r => setTimeout(r, 10));
+  }
+  throw new Error("no approval card");
+}
+
 export const toolReply = (llm, step = 1) => llm.seen[step].messages.filter(m => m.role === "tool").at(-1)?.content;

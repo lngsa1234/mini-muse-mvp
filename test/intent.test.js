@@ -67,6 +67,7 @@ test("picking a job to apply to tailors first; only handing over the form opens 
   assert.equal(after("I'll draft a tailored résumé for this application.").wantsToApply("yes"), false);
   assert.equal(after("").wantsToApply("tailor my résumé for the ParallelPartners application"), false);
   assert.equal(after("").wantsToApply("apply for this job for me"), true);
+  assert.equal(after("").wantsToApply("Tailor my résumé for Acme and fill in the application"), true);
   assert.equal(after("").wantsToApply("fill in the application form"), true);
   assert.equal(after("Your résumé is saved. Want me to fill in the application in Chrome?").wantsToApply("yes"), true);
   assert.equal(after("Would you like me to apply to the Acme role?").wantsToApply("yes"), true);

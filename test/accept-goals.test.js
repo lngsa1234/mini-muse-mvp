@@ -7,7 +7,7 @@ import { fakeDb } from "../testkit/fake-db.js";
 const goalsDb = [];
 mock.module("../server/db.js", { namedExports: { ...fakeDb, createGoal: async (userId, g) => { const goal = { id: "g" + (goalsDb.length + 1), ...g }; goalsDb.push(goal); return goal; } } });
 const goalsApi = await import("../server/goals.js");
-const { setup, call, waitForEvent, toolReply, U } = await import("../testkit/agent.js");
+const { setup, call, waitForEvent, waitForCard, toolReply, U } = await import("../testkit/agent.js");
 const { answerWait } = await import("../server/agent/runtime.js");
 
 const steps = n => Array.from({ length: n }, (_, i) => `Step ${i + 1}`);
@@ -136,8 +136,7 @@ test("goals AC8: counting an interview from an employer's email asks the user to
   const t = setup({ google, repoSeed: { goals: [jobGoal([{ company: "Acme", role: "PM", status: "applied" }])] },
     script: [{ tools: [call("mail_search", { query: "Acme" })] }, { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "PM", status: "interview" })] }, { text: "ok" }] });
   const running = t.turn({ text: "did Acme reply?" });
-  const msg = await waitForEvent(t.events, "msg", 5);
-  const card = msg.acts.find(a => a.approval === "pending");
+  const card = await waitForCard(t.events);
   assert.equal(card.card.heading, "Count this as an interview?");
   assert.equal(t.repo.data.goals[0].applications[0].status, "applied", "not counted before the answer");
   await answerWait(t.store, U, card.id, { answer: true });
@@ -148,8 +147,7 @@ test("goals AC8: counting an interview from an employer's email asks the user to
 test("goals AC9: revise_plan shows a before/after card and changes nothing unless approved", async () => {
   const t = setup({ repoSeed: { goals: [jobGoal()] }, script: [planFirst("Land 3 interviews"), { tools: [call("revise_plan", { goal_id: "g1", steps: [museStep("Step 1"), museStep("Step 2"), { text: "Call a recruiter", owner: "user", why: "only_you", done_when: "the call happened" }] })] }, { text: "ok" }] });
   const running = t.turn({ text: "swap the last step for calling a recruiter" });
-  const msg = await waitForEvent(t.events, "msg", 4);
-  const card = msg.acts.find(a => a.approval === "pending");
+  const card = await waitForCard(t.events);
   assert.match(card.card.heading, /^Change the plan for/);
   assert.ok(card.card.rows.length > 0);
   await answerWait(t.store, U, card.id, { answer: false });

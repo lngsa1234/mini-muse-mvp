@@ -112,7 +112,6 @@ const JOB_RESEARCH_STEP = /\b(?:research|find|look for|identify|search)\b.*\b(?:
 const goalText = message => (String(message).match(/\bgoal\s*:\s*([^\n]+?)(?:[.!?](?:\s|$)|$)/i)?.[1] || String(message)).trim().slice(0, 300);
 const GOAL_REQUEST = /\b(?:create|make|set up|add|start|new)\b[^.?!]{0,40}\bgoal\b|\bgoal\s*:|\breplan\b/i;
 const OPEN_REQUEST = /\bopen\b/i;
-const TAILOR_REQUEST = new RegExp(String.raw`\b(?:tailor|draft|write|rewrite|customi[sz]e)\b[^.?!]{0,40}` + RESUME_OR_LETTER.source, "i");
 
 const nextOpenStep = (goals, test) => goals.flatMap(goal => goal.steps.map((step, index) => ({ goal, step, index })))
   .find(({ goal, step, index }) => step.status !== "done" && test(step.text) && goal.steps.slice(0, index).every(p => p.status === "done")) || null;
@@ -136,7 +135,7 @@ export function makeIntents(chatBefore) {
   // A question about an application already sent is not a request to apply.
   // Picking a job from the shortlist ("let's apply to Acme", "yes" to "which
   // ones should I apply to?") is not this: the model tailors a résumé first.
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && !TAILOR_REQUEST.test(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)));
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");
