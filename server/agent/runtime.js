@@ -44,7 +44,9 @@ export const APPROVAL_TIMEOUT_MS = Number(process.env.AGENT_APPROVAL_TIMEOUT_MS)
 // the function is stopped at 300s.
 export const TURN_BUDGET_MS = Number(process.env.AGENT_TURN_BUDGET_MS) || 270_000;
 export const CLIENT_TOOL_TIMEOUT_MS = 45_000;    // the Chrome bridge itself gives up after 12s (+2s page load)
-export const BUSY_WINDOW_MS = 10 * 60_000;       // a live turn older than this is treated as dead
+// A live turn quiet for longer than this is dead: Vercel stops api/agent.js
+// after 300s (vercel.json), so nothing can still be running after 330s.
+export const BUSY_WINDOW_MS = 330_000;
 const POLL_MS = 1000;
 
 const rid = (p = "") => p + randomBytes(6).toString("hex");
@@ -72,6 +74,16 @@ export async function cancelTurn(store, userId, messageId) {
   const wid = "cancel_" + id;
   try { await store.createWait(userId, { id: wid, messageId: id, kind: "cancel", request: {} }); } catch (_) {}
   await store.answerWait(userId, wid, { cancel: true });
+  // A turn the platform already stopped never sees the cancel: close it here so
+  // Stop always frees the chat. (A turn that is still running saves its own
+  // final state over this when it stops.)
+  const m = await store.getMessage(userId, id).catch(() => null);
+  if (m?.live) {
+    m.live = false; delete m.status;
+    for (const a of m.acts || []) if (a.approval === "pending") { a.approval = "expired"; a.label = "No answer: " + (a.card?.summary || "request"); }
+    if (!String(m.text || "").trim()) m.text = "Stopped.";
+    await store.saveMessage(userId, m).catch(() => {});
+  }
   return true;
 }
 
