@@ -33,9 +33,68 @@ async function dispatch(request) {
   if (!(await chrome.permissions.contains({ origins: [origin] }))) {
     throw new Error("Browser access for this website is not enabled. Open the Mini Muse extension and allow browser control, then retry.");
   }
-  await chrome.scripting.executeScript({ target: { tabId: lastTargetTabId }, files: ["target.js"] });
-  return chrome.tabs.sendMessage(lastTargetTabId, { type: "mini-muse:tab-request", request });
+  return inTab(lastTargetTabId, request);
 }
+
+// Selectors in frame f look like "frame:f <css>"; the top page's have no prefix.
+const FRAME = /^frame:(\d+) ([\s\S]*)$/;
+const inFrame = sel => { const m = String(sel || "").match(FRAME); return m ? [Number(m[1]), m[2]] : [0, String(sel || "")]; };
+
+// Run target.js's functions in the tab's frames and merge the answers.
+async function inTab(tabId, request) {
+  await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["target.js"] }).catch(() =>
+    chrome.scripting.executeScript({ target: { tabId }, files: ["target.js"] }));
+  const run = async (frameIds, type, arg) => {
+    const out = await chrome.scripting.executeScript({
+      target: frameIds ? { tabId, frameIds } : { tabId, allFrames: true },
+      args: [type, arg ?? null],
+      func: (type, arg) => { try { return { ok: globalThis.__miniMuse[type](arg) }; } catch (e) { return { err: e?.message || String(e) }; } }
+    });
+    return out.map(r => ({ frameId: r.frameId, ...(r.result || { err: "no answer" }) }));
+  };
+  const one = async (frameId, type, arg) => { const [r] = await run([frameId], type, arg); if (!r || r.err) throw new Error(r?.err || "No answer from the page."); return r.ok; };
+
+  if (request.type === "snapshot") {
+    const all = await run(null, "snapshot");
+    const top = all.find(r => r.frameId === 0)?.ok;
+    if (!top) throw new Error("Couldn't read the page.");
+    const frames = all.filter(r => r.frameId !== 0 && r.ok);
+    for (const f of frames) for (const b of f.ok.buttons || []) top.buttons.push({ ...b, selector: `frame:${f.frameId} ${b.selector}` });
+    top.frames = frames.map(f => ({ url: f.ok.url, title: f.ok.title, text: (f.ok.text || "").slice(0, 3000) })).filter(f => f.text.trim());
+    return top;
+  }
+  if (request.type === "fields") {
+    const all = await run(null, "fields");
+    const top = all.find(r => r.frameId === 0)?.ok || { title: "", url: "", fields: [] };
+    for (const f of all) if (f.frameId !== 0 && f.ok?.fields?.length) {
+      for (const field of f.ok.fields) top.fields.push({ ...field, selector: `frame:${f.frameId} ${field.selector}`, frame: f.ok.url });
+    }
+    top.fields = top.fields.slice(0, 120);
+    return top;
+  }
+  if (request.type === "fill") {
+    const byFrame = new Map();
+    for (const field of request.fields || []) { const [id, sel] = inFrame(field.selector); byFrame.set(id, [...(byFrame.get(id) || []), { ...field, selector: sel }]); }
+    if (!byFrame.size) throw new Error("No form fields were provided.");
+    const filled = [], skipped = [];
+    for (const [id, list] of byFrame) {
+      const out = await one(id, "fill", list);
+      const tag = s => id ? `frame:${id} ${s}` : s;
+      filled.push(...out.filled.map(tag)); skipped.push(...out.skipped.map(tag));
+    }
+    return { filled, skipped, url: (await chrome.tabs.get(tabId)).url };
+  }
+  if (request.type === "click" || request.type === "describe") {
+    const [id, sel] = inFrame(request.selector);
+    return one(id, request.type, sel);
+  }
+  throw new Error("Unsupported browser action.");
+}
+
+// "Apply" often opens the form in a new tab: follow it.
+chrome.tabs.onCreated.addListener(tab => {
+  if (tab.openerTabId && tab.openerTabId === lastTargetTabId) lastTargetTabId = tab.id;
+});
 
 async function findRecentTarget() {
   const tabs = await chrome.tabs.query({});

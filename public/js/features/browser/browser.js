@@ -29,7 +29,9 @@ const RUN = {
   browser_fields: () => request({ type: "fields" }),
   browser_fill: ({ fields }) => request({ type: "fill", fields: Array.isArray(fields) ? fields : [] }),
   // The server only sends this after the user approved the click.
-  browser_click: ({ selector }) => request({ type: "click", selector: String(selector) })
+  browser_click: ({ selector }) => request({ type: "click", selector: String(selector) }),
+  // What a click would do (opens the application vs sends it), asked before the click.
+  browser_describe: ({ selector }) => request({ type: "describe", selector: String(selector) })
 };
 
 export async function runBrowserTool(name, input) {

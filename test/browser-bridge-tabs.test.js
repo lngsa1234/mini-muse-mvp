@@ -5,14 +5,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-async function loadBackground(tabs) {
+async function loadBackground(tabs, frames = {}) {
   const listeners = {};
   const on = k => ({ addListener: f => { listeners[k] = f; } });
   globalThis.chrome = {
-    tabs: { onActivated: on("activated"), get: async id => { const t = tabs.find(t => t.id === id); if (!t) throw new Error("No tab"); return t; }, query: async () => tabs, sendMessage: async (id, m) => ({ tab: id, type: m.request.type }), create: async () => ({ id: 99 }), reload: async () => {} },
+    tabs: { onActivated: on("activated"), onCreated: on("created"), get: async id => { const t = tabs.find(t => t.id === id); if (!t) throw new Error("No tab"); return t; }, query: async () => tabs, sendMessage: async (id, m) => ({ tab: id, type: m.request.type }), create: async () => ({ id: 99 }), reload: async () => {} },
     runtime: { onMessage: on("message"), onInstalled: on("installed") },
     permissions: { contains: async () => true },
-    scripting: { executeScript: async () => {} }
+    // Frame 0 is the page; frames lists extra frames' answers by type.
+    scripting: { executeScript: async ({ target, func, args }) => {
+      if (!func) return [];
+      const [type, arg] = args;
+      const pages = { 0: { tab: target.tabId, type }, ...(frames[type] || {}) };
+      const ids = target.frameIds || Object.keys(pages).map(Number);
+      return ids.map(id => ({ frameId: id, result: { ok: typeof pages[id] === "function" ? pages[id](arg) : pages[id] } }));
+    } }
   };
   const src = readFileSync(new URL("../chrome-extension/background.js", import.meta.url), "utf8");
   await import("data:text/javascript," + encodeURIComponent(src + `\n//${Math.random()}`));
@@ -30,7 +37,7 @@ test("Chrome's own pages are skipped; the bridge uses the last website tab", asy
   await listeners.activated({ tabId: 1 });
   await listeners.activated({ tabId: 2 });
   await listeners.activated({ tabId: 3 });
-  assert.deepEqual(await ask({ type: "snapshot" }), { tab: 1, type: "snapshot" });
+  assert.deepEqual(await ask({ type: "describe", selector: "#x" }), { tab: 1, type: "describe" });
 });
 
 test("a closed remembered tab falls back to the most recent website tab", async () => {
@@ -38,10 +45,33 @@ test("a closed remembered tab falls back to the most recent website tab", async 
   const { listeners, ask } = await loadBackground(tabs);
   await listeners.activated({ tabId: 5 });
   tabs.splice(0, 1, { id: 7, url: "https://jobs.lever.co/y/2", lastAccessed: 40 });
-  assert.deepEqual(await ask({ type: "fields" }), { tab: 7, type: "fields" });
+  assert.deepEqual(await ask({ type: "describe", selector: "#x" }), { tab: 7, type: "describe" });
 });
 
 test("no website tab open: says to open the application", async () => {
   const { ask } = await loadBackground([{ id: 2, url: "chrome://extensions/" }]);
   await assert.rejects(ask({ type: "snapshot" }), /Open the job application in a Chrome tab/);
+});
+
+test("a form embedded in a frame is read and filled there", async () => {
+  const tabs = [{ id: 1, url: "https://parallelpartners.example/careers/ai-pm", lastAccessed: 10 }];
+  const filled = [];
+  const { ask } = await loadBackground(tabs, {
+    fields: { 0: { title: "Careers", url: tabs[0].url, fields: [{ selector: "#q", label: "Search", type: "text" }] }, 4: { url: "https://boards.greenhouse.io/embed/job_app", fields: [{ selector: "#first_name", label: "First Name", type: "text" }] } },
+    fill: { 4: list => { filled.push(...list); return { filled: list.map(f => f.selector), skipped: [] }; } }
+  });
+  const out = await ask({ type: "fields" });
+  assert.deepEqual(out.fields.map(f => f.selector), ["#q", "frame:4 #first_name"]);
+  const done = await ask({ type: "fill", fields: [{ selector: "frame:4 #first_name", value: "Ling" }] });
+  assert.deepEqual(filled, [{ selector: "#first_name", value: "Ling" }]);
+  assert.deepEqual(done.filled, ["frame:4 #first_name"]);
+});
+
+test("Apply opening a new tab moves the bridge to it", async () => {
+  const tabs = [{ id: 1, url: "https://parallelpartners.example/jobs/1", lastAccessed: 10 }, { id: 3, url: "https://mini-muse-project.vercel.app/", lastAccessed: 30 }];
+  const { listeners, ask } = await loadBackground(tabs);
+  await listeners.activated({ tabId: 1 });
+  tabs.push({ id: 8, url: "https://jobs.ashbyhq.com/pp/apply", lastAccessed: 5, openerTabId: 1 });
+  listeners.created({ id: 8, openerTabId: 1 });
+  assert.deepEqual(await ask({ type: "describe", selector: "#x" }), { tab: 8, type: "describe" });
 });

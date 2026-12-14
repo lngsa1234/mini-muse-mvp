@@ -1,8 +1,7 @@
-// background.js re-injects this file before each request. Everything is wrapped
-// in an IIFE so each injection gets its own scope (top-level const/let cannot be
-// redeclared in the same tab world). The listener reference is parked on
-// globalThis so a previous injection's (possibly dead) listener is removed first,
-// leaving exactly one live listener per tab.
+// background.js re-injects this file into every frame before each request.
+// Everything is wrapped in an IIFE so each injection gets its own scope
+// (top-level const/let cannot be redeclared in the same tab world); the latest
+// injection's functions are parked on globalThis.__miniMuse.
 (() => {
   // Password/credential-type fields are never auto-filled; the user handles them.
   const SENSITIVE = /password|passwd|ssn|social.?security|card.?number|cvv|cvc|routing|account.?number/i;
@@ -18,7 +17,44 @@
       seen.add(href); links.push({ text, href });
       if (links.length >= 30) break;
     }
-    return { title: document.title, url: location.href, text: document.body?.innerText?.slice(0, 12000) || "", links };
+    return { title: document.title, url: location.href, text: document.body?.innerText?.slice(0, 12000) || "", links, buttons: buttons() };
+  }
+
+  // Buttons a person could press: "Apply", "Next", "Submit application"…
+  function buttons() {
+    const out = [];
+    for (const el of document.querySelectorAll("button, [role=button], input[type=submit], input[type=button], a")) {
+      const text = buttonText(el);
+      if (!text || !visible(el)) continue;
+      if (el.tagName === "A" && !APPLY_OPEN.test(text)) continue;  // links are already listed; keep "Apply" ones
+      out.push({ text: text.slice(0, 80), selector: uniqueSelector(el), submits: submits(el) });
+      if (out.length >= 30) break;
+    }
+    return out;
+  }
+  const buttonText = el => (el.innerText || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
+
+  // Opens the application (doesn't send it): "Apply", "Apply now", "Apply for
+  // this job", "Start application", "I'm interested".
+  const APPLY_OPEN = /^(?:apply(?: now| here| online| for this (?:job|role|position))?|start (?:your |an |the )?application|i'?m interested|easy apply)\b/i;
+  const SENDS = /\b(?:submit|send|finish|confirm|complete)\b/i;
+  // Sends a form: a submit button of a form, or text that says it sends.
+  function submits(el) {
+    if (SENDS.test(buttonText(el))) return true;
+    const form = el.closest("form");
+    const type = (el.getAttribute("type") || (el.tagName === "BUTTON" ? "submit" : "")).toLowerCase();
+    if (!form || type !== "submit") return false;
+    // A search box with an "Apply" filter button isn't an application.
+    return form.querySelectorAll("input:not([type=hidden]), textarea, select").length >= 3;
+  }
+
+  // What a click on `selector` would do, checked before the server decides
+  // whether it needs the user's approval.
+  function describe(selector) {
+    const el = document.querySelector(String(selector || ""));
+    if (!el) throw new Error(`No element matches ${selector}`);
+    const text = buttonText(el).slice(0, 80), sends = submits(el);
+    return { text, tag: el.tagName.toLowerCase(), submits: sends, opensApplication: !sends && APPLY_OPEN.test(text) };
   }
 
   // A selector that uniquely matches `el`: prefer #id, then [name=...], else an nth-of-type path.
@@ -44,12 +80,16 @@
   }
 
   // Structured description of every editable field on the page (for reliable auto-fill).
+  // Hidden inputs (CAPTCHA tokens, tracking) aren't fields a person fills in.
+  // File inputs are often visually hidden behind an "Attach" button, so keep them.
+  const visible = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+
   function fields() {
     const skip = new Set(["hidden", "submit", "button", "image", "reset"]);
     const out = [];
     for (const el of document.querySelectorAll("input, textarea, select")) {
       const type = (el.getAttribute("type") || el.tagName).toLowerCase();
-      if (skip.has(type)) continue;
+      if (skip.has(type) || (type !== "file" && !visible(el))) continue;
       const field = { selector: uniqueSelector(el), label: labelFor(el), type, required: !!el.required };
       if (isSensitive(el)) { field.sensitive = true; out.push(field); continue; }
       if (el.tagName.toLowerCase() === "select") field.options = [...el.options].map(o => ({ value: o.value, label: o.text.trim() })).slice(0, 50);
@@ -94,17 +134,8 @@
     element.click(); return { clicked: String(selector), url: location.href };
   }
 
-  if (globalThis.__miniMuseTargetListener) {
-    try { chrome.runtime.onMessage.removeListener(globalThis.__miniMuseTargetListener); } catch (e) {}
-  }
-  globalThis.__miniMuseTargetListener = message => {
-    if (message?.type !== "mini-muse:tab-request") return;
-    const { request } = message;
-    if (request.type === "snapshot") return snapshot();
-    if (request.type === "fields") return fields();
-    if (request.type === "fill") return fill(request.fields);
-    if (request.type === "click") return click(request.selector);
-    throw new Error("Unsupported browser action.");
-  };
-  chrome.runtime.onMessage.addListener(globalThis.__miniMuseTargetListener);
+  // background.js calls these with chrome.scripting.executeScript in every
+  // frame of the tab, so forms embedded from Greenhouse, Lever, Ashby and the
+  // like are found too.
+  globalThis.__miniMuse = { snapshot, fields, fill, click, describe };
 })();

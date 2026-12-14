@@ -104,8 +104,9 @@ test.describe("J1 Land interviews within a deadline", () => {
     await ask(page, "Tailor my résumé for Acme and fill in the application");
     const card = page.locator(".approve");
     await expect(card.locator("h4")).toHaveText("This will submit the form in your Chrome tab. Did you review every field?");
-    // An apply request reads the tab first (snapshot, fields), then Muse fills it; nothing is clicked yet.
-    expect(await extRequests(page)).toEqual(["snapshot", "fields", "fields", "fill"]);
+    // An apply request reads the tab first (snapshot, fields), then Muse fills it, then checks what
+    // the Submit button does before asking; nothing is clicked yet.
+    expect(await extRequests(page)).toEqual(["snapshot", "fields", "fields", "fill", "describe"]);
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit it" }).click();
