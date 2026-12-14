@@ -8,9 +8,11 @@ chrome.runtime.onInstalled.addListener(async () => {
   for (const tab of tabs) chrome.tabs.reload(tab.id).catch(() => {});
 });
 
+// Remember the last website tab the user looked at. Chrome's own pages
+// (chrome://extensions, a new tab) can't be read, so they don't count.
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
-  const tab = await chrome.tabs.get(tabId);
-  if (!isMuseTab(tab)) lastTargetTabId = tabId;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (isTarget(tab)) lastTargetTabId = tabId;
 });
 
 chrome.runtime.onMessage.addListener((message, sender) => {
@@ -22,10 +24,11 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 
 async function dispatch(request) {
   if (request?.type === "open") return openPage(request.url);
-  if (!lastTargetTabId) lastTargetTabId = await findRecentTarget();
-  if (!lastTargetTabId) throw new Error("Open the website you want Mini Muse to use, then return to Mini Muse.");
-  const tab = await chrome.tabs.get(lastTargetTabId);
-  if (isMuseTab(tab) || !tab.url || !/^https?:/i.test(tab.url)) throw new Error("Select a normal website tab before using browser tools.");
+  // The remembered tab may be closed or have moved to a Chrome page: fall back
+  // to the most recently used website tab.
+  let tab = lastTargetTabId ? await chrome.tabs.get(lastTargetTabId).catch(() => null) : null;
+  if (!isTarget(tab)) { lastTargetTabId = await findRecentTarget(); tab = lastTargetTabId ? await chrome.tabs.get(lastTargetTabId).catch(() => null) : null; }
+  if (!isTarget(tab)) throw new Error("Open the job application in a Chrome tab (a normal website, not a Chrome page), then return to Mini Muse.");
   const origin = new URL(tab.url).origin + "/*";
   if (!(await chrome.permissions.contains({ origins: [origin] }))) {
     throw new Error("Browser access for this website is not enabled. Open the Mini Muse extension and allow browser control, then retry.");
@@ -37,7 +40,7 @@ async function dispatch(request) {
 async function findRecentTarget() {
   const tabs = await chrome.tabs.query({});
   const target = tabs
-    .filter(tab => !isMuseTab(tab) && /^https?:/i.test(tab.url || ""))
+    .filter(isTarget)
     .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
   return target?.id || null;
 }
@@ -54,3 +57,5 @@ async function openPage(value) {
 const isMuseTab = tab => {
   try { return MUSE_ORIGINS.has(new URL(tab.url || "").origin); } catch { return false; }
 };
+
+const isTarget = tab => !!tab && !isMuseTab(tab) && /^https?:/i.test(tab.url || "");

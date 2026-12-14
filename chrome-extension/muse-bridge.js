@@ -14,6 +14,6 @@ window.addEventListener("message", async event => {
     reply({ result: await chrome.runtime.sendMessage({ type: "mini-muse:browser-request", request: event.data.request }) });
   } catch (error) {
     const message = error?.message || String(error);
-    reply({ error: /context invalidated|Extension context|receiving end does not exist/i.test(message) ? RECONNECT : message });
+    reply({ error: /context invalidated|Extension context|receiving end does not exist/i.test(message) ? RECONNECT : message.replace(/^(?:Uncaught )?Error:\s*/, "") });
   }
 });

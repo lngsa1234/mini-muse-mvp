@@ -99,7 +99,7 @@ async function waitFor(store, userId, waitId, { timeoutMs, signal, pollMs = POLL
 
 // Tool errors carry notes for the model ("Don't retry browser tools this turn…").
 // A reply Muse writes itself keeps only the part meant for the user.
-const forUser = message => String(message).replace(/\s*(?:Don't|Do not) retry\b[\s\S]*$/, "").trim().replace(/(?<![.!?])$/, ".");
+const forUser = message => String(message).replace(/^(?:Uncaught )?Error:\s*/, "").replace(/\s*(?:Don't|Do not) retry\b[\s\S]*$/, "").trim().replace(/(?<![.!?])$/, ".");
 
 /* ---------- deterministic pre-steps (moved from public/js/agent/run.js) ---------- */
 const DOCUMENT_STEP = RESUME_OR_LETTER;
