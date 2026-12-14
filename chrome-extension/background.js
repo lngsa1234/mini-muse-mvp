@@ -24,6 +24,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 
 async function dispatch(request) {
   if (request?.type === "open") return openPage(request.url);
+  if (request?.type === "focus") return focusPage(request.url);
   // The remembered tab may be closed or have moved to a Chrome page: fall back
   // to the most recently used website tab.
   let tab = lastTargetTabId ? await chrome.tabs.get(lastTargetTabId).catch(() => null) : null;
@@ -116,6 +117,24 @@ async function findRecentTarget() {
   return target?.id || null;
 }
 
+// Work in the tab that shows this job: the tab already working on this site (or
+// one opened from it, like an Apply tab on Greenhouse), else an open tab on the
+// same page or site, else open the job in a new tab.
+async function focusPage(value) {
+  let want;
+  try { want = new URL(String(value)); } catch { throw new Error("Mini Muse can only focus a valid http(s) URL."); }
+  const tabs = (await chrome.tabs.query({})).filter(isTarget);
+  const host = t => { try { return new URL(t.url).hostname; } catch { return ""; } };
+  const path = t => { try { return new URL(t.url).pathname.replace(/\/$/, ""); } catch { return ""; } };
+  const sameSite = t => host(t) === want.hostname;
+  const current = tabs.find(t => t.id === lastTargetTabId);
+  if (current && (sameSite(current) || tabs.some(o => o.id === current.openerTabId && sameSite(o)))) return { focused: current.url, tabId: current.id, opened: false };
+  const recent = list => list.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+  const match = recent(tabs.filter(t => sameSite(t) && path(t).startsWith(want.pathname.replace(/\/$/, "")))) || recent(tabs.filter(sameSite));
+  if (match) { lastTargetTabId = match.id; return { focused: match.url, tabId: match.id, opened: false }; }
+  return { ...(await openPage(want.toString())), focused: want.toString() };
+}
+
 async function openPage(value) {
   let url;
   try { url = new URL(String(value)); } catch { throw new Error("Mini Muse can only open a valid http(s) URL."); }
@@ -129,4 +148,10 @@ const isMuseTab = tab => {
   try { return MUSE_ORIGINS.has(new URL(tab.url || "").origin); } catch { return false; }
 };
 
-const isTarget = tab => !!tab && !isMuseTab(tab) && /^https?:/i.test(tab.url || "");
+// Chat, AI and email apps are never the page to fill, even if the user was just
+// there (pasting Mini Muse's reply into Claude made Claude's chat the target).
+const NEVER = /(?:^|\.)(?:claude\.ai|chatgpt\.com|chat\.openai\.com|gemini\.google\.com|mail\.google\.com|outlook\.(?:live|office|office365)\.com|perplexity\.ai|copilot\.microsoft\.com|meta\.ai)$/i;
+const isTarget = tab => {
+  if (!tab || isMuseTab(tab) || !/^https?:/i.test(tab.url || "")) return false;
+  try { return !NEVER.test(new URL(tab.url).hostname); } catch { return false; }
+};

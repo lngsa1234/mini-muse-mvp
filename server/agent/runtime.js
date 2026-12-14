@@ -174,6 +174,18 @@ export function makeIntents(chatBefore) {
   // Open an application link in Chrome only when the user asked to apply (or said
   // yes to Muse's offer) and there is exactly one posting link in their message or
   // Muse's last message. Older chat history is never scanned (see intent.js).
+  // The tracked job the user means: one named in their message or Muse's last
+  // message, else the only one being worked on (drafted, then saved).
+  function trackedJob(text, goals) {
+    const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const apps = (goals || []).flatMap(g => (g.applications || []).map(a => ({ ...a, goal_id: g.id }))).filter(a => a.url && /^https?:/i.test(a.url) && ["saved", "drafted"].includes(a.status));
+    const said = norm(text) + " " + norm(lastAssistantText);
+    const named = apps.filter(a => norm(a.company).length >= 3 && said.includes(norm(a.company)));
+    if (named.length) return named[0];
+    const drafted = apps.filter(a => a.status === "drafted");
+    return drafted.length === 1 ? drafted[0] : apps.length === 1 ? apps[0] : null;
+  }
+
   function applicationToOpen(text) {
     const message = String(text || "");
     if (!wantsToApply(message) && !(OPEN_REQUEST.test(message) && applicationLink(message))) return null;
@@ -192,7 +204,7 @@ export function makeIntents(chatBefore) {
     return request ? { goal: goalText(request.text), answering: true } : null;
   }
 
-  return { documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, planningRequest };
+  return { documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, planningRequest, trackedJob };
 }
 
 function documentCompletionReply(v) {
@@ -401,6 +413,19 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         catch (e) { reply = `I couldn’t open the application page: ${e?.message || e}`; }
         // A freshly opened tab needs a moment to load before we read its form.
         if (opened) await sleep(T.pageLoad ?? 2500);
+      }
+      // Asked to apply to a job Muse is tracking: work in that job's tab (or open
+      // it), never whatever tab the user happened to use last.
+      const job = !url && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
+      if (job && reply == null) {
+        let focus = null;
+        try { focus = await tool("browser_focus").execute({ url: job.url }); }
+        catch (e) {
+          if (e?.code === "cancelled" || e?.code === "parked") throw e;
+          // An extension before 0.4.0 can't focus: open the posting instead.
+          if (/Unsupported browser action/i.test(e?.message || "")) { try { focus = await tool("browser_open").execute({ url: job.url }); } catch (_) {} }
+        }
+        if (focus?.opened) { opened = focus; await sleep(T.pageLoad ?? 2500); }
       }
       if (reply == null && !resume && (opened || intents.wantsToApply(text))) {
         try {

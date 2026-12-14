@@ -75,3 +75,33 @@ test("Apply opening a new tab moves the bridge to it", async () => {
   listeners.created({ id: 8, openerTabId: 1 });
   assert.deepEqual(await ask({ type: "describe", selector: "#x" }), { tab: 8, type: "describe" });
 });
+
+test("a chat app is never the target, even if the user was just there", async () => {
+  const tabs = [
+    { id: 1, url: "https://jobs.parallelpartners.example/tpm", lastAccessed: 10 },
+    { id: 2, url: "https://claude.ai/chat/abc", lastAccessed: 40 },
+    { id: 3, url: "https://mail.google.com/mail/u/0/", lastAccessed: 30 }
+  ];
+  const { listeners, ask } = await loadBackground(tabs);
+  await listeners.activated({ tabId: 1 });
+  await listeners.activated({ tabId: 2 });
+  await listeners.activated({ tabId: 3 });
+  assert.deepEqual(await ask({ type: "describe", selector: "#x" }), { tab: 1, type: "describe" });
+});
+
+test("focus works in the job's tab, keeps an Apply tab opened from it, else opens the job", async () => {
+  const tabs = [
+    { id: 1, url: "https://careers.parallelpartners.example/jobs/42", lastAccessed: 10 },
+    { id: 2, url: "https://news.example/today", lastAccessed: 50 }
+  ];
+  const { listeners, ask } = await loadBackground(tabs);
+  await listeners.activated({ tabId: 2 });
+  assert.deepEqual(await ask({ type: "focus", url: "https://careers.parallelpartners.example/jobs/42" }), { focused: tabs[0].url, tabId: 1, opened: false });
+  assert.deepEqual(await ask({ type: "describe", selector: "#x" }), { tab: 1, type: "describe" });
+  // Apply opened the form on Greenhouse in a new tab: focusing the job keeps it.
+  tabs.push({ id: 7, url: "https://boards.greenhouse.io/pp/jobs/42/apply", openerTabId: 1, lastAccessed: 60 });
+  listeners.created({ id: 7, openerTabId: 1 });
+  assert.equal((await ask({ type: "focus", url: "https://careers.parallelpartners.example/jobs/42" })).tabId, 7);
+  // Not open anywhere: open it.
+  assert.equal((await ask({ type: "focus", url: "https://jobs.lever.co/other/9" })).opened, "https://jobs.lever.co/other/9");
+});

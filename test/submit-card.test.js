@@ -47,3 +47,18 @@ test("the backstop only fires after a fill, without a send click, when the reply
   assert.equal(submitButton(page).selector, "frame:2 #submit_app");
   assert.equal(submitButton({ buttons: [{ text: "Next", submits: true }, { text: "Save", submits: true }] }), null);
 });
+
+test("asked to submit, Muse first goes to the tracked job's tab, never the last tab used", async () => {
+  const goal = { id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "ParallelPartners", role: "Senior TPM", status: "drafted", url: "https://careers.parallelpartners.example/jobs/42" }] };
+  const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "Filled what I could." }] });
+  const running = t.turn({ text: "please submit the application" });
+  const first = await waitForEvent(t.events, "client_tool", 1);
+  assert.deepEqual([first.name, first.input], ["browser_focus", { url: "https://careers.parallelpartners.example/jobs/42" }]);
+  await answerWait(t.store, U, first.waitId, { result: { focused: "https://careers.parallelpartners.example/jobs/42", opened: false } });
+  for (let n = 2; n <= 4; n++) {
+    const req = await waitForEvent(t.events, "client_tool", n).catch(() => null);
+    if (!req) break;
+    await answerWait(t.store, U, req.waitId, { result: req.name === "browser_fields" ? { fields: [] } : { title: "Senior TPM – ParallelPartners", url: "https://careers.parallelpartners.example/jobs/42", text: "Apply", buttons: [] } });
+  }
+  await running;
+});
