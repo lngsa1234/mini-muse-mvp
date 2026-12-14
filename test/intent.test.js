@@ -57,3 +57,17 @@ test("intent: a question about an application already sent is not a request to a
     "yes please"
   ]) assert.ok(!asksApplicationStatus(t), t);
 });
+
+test("picking a job to apply to tailors first; only handing over the form opens Chrome", async () => {
+  const { makeIntents } = await import("../server/agent/runtime.js");
+  const after = text => makeIntents([{ role: "assistant", text }]);
+  const shortlist = after("Here are 3 good fits. Which ones should I apply to?");
+  assert.equal(shortlist.wantsToApply("yes"), false);
+  assert.equal(shortlist.wantsToApply("Let's apply to ParallelPartners"), false);
+  assert.equal(after("I'll draft a tailored résumé for this application.").wantsToApply("yes"), false);
+  assert.equal(after("").wantsToApply("tailor my résumé for the ParallelPartners application"), false);
+  assert.equal(after("").wantsToApply("apply for this job for me"), true);
+  assert.equal(after("").wantsToApply("fill in the application form"), true);
+  assert.equal(after("Your résumé is saved. Want me to fill in the application in Chrome?").wantsToApply("yes"), true);
+  assert.equal(after("Would you like me to apply to the Acme role?").wantsToApply("yes"), true);
+});

@@ -32,7 +32,7 @@ import { needsAsk } from "./tools/connectors.js";
 import { startChildSpan, activeSpan } from "../trace-node.js";
 import { capContent } from "../trace-core.js";
 import { ERR } from "../../public/js/agent/errors.js";
-import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus } from "../../public/js/agent/intent.js";
+import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 
 // An approval card waits this long for an answer (from any device). Keep it under
@@ -97,6 +97,10 @@ async function waitFor(store, userId, waitId, { timeoutMs, signal, pollMs = POLL
   }
 }
 
+// Tool errors carry notes for the model ("Don't retry browser tools this turn…").
+// A reply Muse writes itself keeps only the part meant for the user.
+const forUser = message => String(message).replace(/\s*(?:Don't|Do not) retry\b[\s\S]*$/, "").trim().replace(/(?<![.!?])$/, ".");
+
 /* ---------- deterministic pre-steps (moved from public/js/agent/run.js) ---------- */
 const DOCUMENT_STEP = RESUME_OR_LETTER;
 const COMPLETION_CLAIM = /\b(?:updated|finished|completed|done|marked|mark)\b/i;
@@ -104,11 +108,11 @@ const GOAL_PROGRESS_REQUEST = /\b(?:goal|step|plan)\b/i;
 const GOAL_PROGRESS_ACTION = /\b(?:forward|next|progress|update)\b/i;
 const GOAL_CONTINUATION = /\b(?:try again|again|continue|go ahead|proceed)\b/i;
 const JOB_RESEARCH_STEP = /\b(?:research|find|look for|identify|search)\b.*\b(?:compan(?:y|ies)|jobs?|job boards?|openings?|open positions?|roles?)\b/i;
-const APPLICATION_REQUEST = /\b(?:apply|application|submit)\b/i;
 // "New goal: Run a 10k by March. Make a plan for it." -> "Run a 10k by March".
 const goalText = message => (String(message).match(/\bgoal\s*:\s*([^\n]+?)(?:[.!?](?:\s|$)|$)/i)?.[1] || String(message)).trim().slice(0, 300);
 const GOAL_REQUEST = /\b(?:create|make|set up|add|start|new)\b[^.?!]{0,40}\bgoal\b|\bgoal\s*:|\breplan\b/i;
 const OPEN_REQUEST = /\bopen\b/i;
+const TAILOR_REQUEST = new RegExp(String.raw`\b(?:tailor|draft|write|rewrite|customi[sz]e)\b[^.?!]{0,40}` + RESUME_OR_LETTER.source, "i");
 
 const nextOpenStep = (goals, test) => goals.flatMap(goal => goal.steps.map((step, index) => ({ goal, step, index })))
   .find(({ goal, step, index }) => step.status !== "done" && test(step.text) && goal.steps.slice(0, index).every(p => p.status === "done")) || null;
@@ -130,7 +134,9 @@ export function makeIntents(chatBefore) {
   const lastAssistantText = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "";
   // The user asked to apply, or said yes right after Muse offered to apply.
   // A question about an application already sent is not a request to apply.
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (APPLICATION_REQUEST.test(message) || (isAffirmation(message) && offersToApply(lastAssistantText)));
+  // Picking a job from the shortlist ("let's apply to Acme", "yes" to "which
+  // ones should I apply to?") is not this: the model tailors a résumé first.
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && !TAILOR_REQUEST.test(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");
@@ -390,7 +396,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           try { application.resume = await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" }); } catch (_) {}
         } catch (e) {
           if (e?.code === "cancelled") throw e;
-          reply = `I can’t access an application page yet: ${e?.message || e} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`;
+          reply = `I can’t access an application page yet: ${forUser(e?.message || e)} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`;
         }
       }
     }

@@ -11,8 +11,18 @@ export const isEmailRequest = text => EMAIL_REQUEST.test(String(text || ""));
 const AFFIRM = /^\s*(?:y|yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|do it|sounds good)(?:[\s,!.]+(?:please|thanks|thank you|go ahead|do it))*[\s!.]*$/i;
 export const isAffirmation = text => AFFIRM.test(String(text || ""));
 
-// Did this assistant message offer to apply or submit an application?
-export const offersToApply = text => /\b(?:apply|application|submit)\b/i.test(String(text || ""));
+// Did this assistant message offer to fill in or submit an application form?
+// "Which ones should I apply to?" and "I'll tailor a résumé for this
+// application" are not: a "yes" to those picks a job, it doesn't hand Muse
+// the form.
+export const offersToApply = text => FORM_OFFER.test(String(text || ""));
+const FORM_OFFER = /\b(?:fill (?:in|out)|auto-?fill|submit (?:it|the|your|my|this)|(?:apply|application) (?:on|through|via|in) (?:the )?(?:site|website|page|portal|chrome|browser|online)|apply online|open (?:the |its |this )?(?:application|posting|page)\b[^.?!]{0,40}\bchrome|(?:shall|should|can|may) I (?:go ahead and )?apply (?:for|to) (?:you|it|this|that|them)|(?:like|want) me to (?:go ahead and )?apply\b|apply (?:for|to) (?:it|this|that|the [\w -]{1,40}?) for you)\b/i;
+
+// The user handed Muse the application itself: fill in or submit the form,
+// apply on the site, or "apply for this job for me". Naming the job to apply
+// to ("let's apply to ParallelPartners") picks it for a tailored résumé first.
+export const asksToFillApplication = text => FORM_REQUEST.test(String(text || ""));
+const FORM_REQUEST = /\b(?:fill (?:in|out)|auto-?fill|submit (?:it|the|my|this|that)|application form|(?:apply|application) (?:on|through|via|in) (?:the )?(?:site|website|page|portal|chrome|browser|online)|apply online|apply\b[^.?!]{0,60}\bfor me)\b/i;
 
 // A question about an application that already went out ("did my application go
 // through?", "any reply on the Acme application?"), not a request to apply now.
