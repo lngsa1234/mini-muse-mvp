@@ -61,17 +61,35 @@ ${goalLines}`;
 // Saved chat -> OpenAI messages. `chat` excludes the assistant message being written.
 export function buildMessages(system, chat) {
   const out = [{ role: "system", content: system }];
+  let n = 0;
   const push = (role, content) => {
     const last = out[out.length - 1];
-    if (last.role === role && out.length > 1) last.content += "\n\n" + content; else out.push({ role, content });
+    if (last.role === role && out.length > 1 && !last.tool_calls && typeof last.content === "string") last.content += "\n\n" + content; else out.push({ role, content });
   };
   for (const m of chat.slice(-HISTORY_TURNS)) {
     if (m.role === "checkin") { push("user", CHECKIN); continue; }
     if (m.role === "user") { if (m.text) push("user", m.text); continue; }
-    const did = (m.acts || []).map(a => `${a.tool}: ${a.label}`).join("; ");
-    const c = (m.text || "") + (did ? `\n(Actions taken: ${did})` : "");
-    if (c.trim()) { if (out.length > 1) push("assistant", c); }  // never lead with an assistant turn
+    if (out.length === 1) continue;  // never lead with an assistant turn
+    // Past actions go in as real tool calls and results, not as text. Written as
+    // "(Actions taken: tailor_resume: …)" after the reply, the model learned to
+    // type that line itself and call nothing ("Please hold on while I prepare
+    // the document" with no tool run).
+    const acts = (m.acts || []).filter(a => a.tool);
+    if (acts.length) {
+      const calls = acts.map((a, i) => ({ id: `past_${n}_${i}`, type: "function", function: { name: String(a.tool).replace(/[^\w-]/g, "_").slice(0, 64), arguments: "{}" } }));
+      out.push({ role: "assistant", content: null, tool_calls: calls });
+      acts.forEach((a, i) => out.push({ role: "tool", tool_call_id: calls[i].id, content: actResult(a) }));
+      n++;
+    }
+    if ((m.text || "").trim()) push("assistant", m.text);
   }
   if (out.length === 1) out.push({ role: "user", content: "Hello" });
   return out;
+}
+
+// What a past tool call returned, as far as the saved chat knows.
+function actResult(a) {
+  if (a.approval === "pending") return "Waiting for the user's approval.";
+  if (a.approval === "declined") return "The user declined. " + (a.label || "");
+  return (a.label || "Done.") + (a.error ? ` (failed: ${a.error})` : "");
 }

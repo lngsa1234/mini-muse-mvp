@@ -52,16 +52,34 @@ export async function runToolCalls(tools, toolUses) {
 // Returns { text, truncated, steps }.
 export async function runLoop({ llm, messages, tools, tier = "quick", signal, onText }) {
   const apiTools = toApiTools(tools);
-  let finalText = "", truncated = false, step = 0;
+  let finalText = "", truncated = false, step = 0, called = false, nudged = false;
   for (; step < MAX_STEPS; step++) {
     if (signal?.aborted) throw cancelled();
     const turn = await llm.chat({ tier, messages, ...(apiTools.length ? { tools: apiTools } : {}) }, { signal, onText, step });
-    finalText = turn.text;
+    finalText = stripFakeActions(turn.text);
     if (turn.stopReason === "length" || turn.stopReason === "max_tokens") truncated = true;
-    if (turn.stopReason !== "tool_calls" || !turn.toolUses.length) break;
+    if (turn.stopReason !== "tool_calls" || !turn.toolUses.length) {
+      // Said it's doing something but called nothing: send it back once.
+      if (!called && !nudged && apiTools.length && claimsAction(turn.text)) {
+        nudged = true;
+        messages.push({ role: "assistant", content: turn.text || "" });
+        messages.push({ role: "user", content: NUDGE });
+        continue;
+      }
+      break;
+    }
+    called = true;
     messages.push(turn.assistantMessage);
     const results = await runToolCalls(tools, turn.toolUses);
     turn.toolUses.forEach((tu, i) => messages.push({ role: "tool", tool_call_id: tu.id, content: results[i].isError ? `Error: ${results[i].content}` : results[i].content }));
   }
   return { text: finalText, truncated, steps: step + 1 };
 }
+
+// A reply that announces work without doing it: a copied "(Actions taken: …)"
+// line, "please hold on / wait while I …", or "I'll draft … now".
+const FAKE_ACTIONS = /^\s*\(?\s*Actions taken\s*:.*$/gim;
+const PROMISE = /\b(?:hold on|bear with me|one moment|give me a (?:moment|minute|sec)|please wait|wait (?:a moment )?while I)\b|\b(?:I'll|I will|I'm going to|let me|I am going to)\s+(?:now\s+)?(?:draft|prepare|write|tailor|create|save|track|add|update|search|find|start)\b[^.?!\n]*\b(?:now|right away|shortly|for you)\b|\bI(?:'m| am) (?:now )?(?:drafting|preparing|writing|tailoring|creating|saving)\b/i;
+export const claimsAction = text => FAKE_ACTIONS.test(text || "") || PROMISE.test(text || "") ? (FAKE_ACTIONS.lastIndex = 0, true) : (FAKE_ACTIONS.lastIndex = 0, false);
+export const stripFakeActions = text => (text || "").replace(FAKE_ACTIONS, "").replace(/\n{3,}/g, "\n\n").trim();
+export const NUDGE = "You told the user you're doing something, but you called no tool, so nothing happened. If it needs doing, call the tool now. Otherwise reply again without saying you're doing it. Don't write \"Actions taken\" yourself; Muse records the tools you call.";
