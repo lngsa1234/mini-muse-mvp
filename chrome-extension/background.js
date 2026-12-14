@@ -70,6 +70,14 @@ async function inTab(tabId, request) {
       for (const field of f.ok.fields) top.fields.push({ ...field, selector: `frame:${f.frameId} ${field.selector}`, frame: f.ok.url });
     }
     top.fields = top.fields.slice(0, 120);
+    // One page summary for the whole tab: a CAPTCHA or password box in any frame counts.
+    const pages = all.map(f => f.ok?.page).filter(Boolean);
+    top.page = {
+      password_fields: pages.reduce((n, p) => n + (p.password_fields || 0), 0),
+      captcha: pages.some(p => p.captcha),
+      sign_up: pages.some(p => p.sign_up),
+      sign_in: pages.some(p => p.sign_in)
+    };
     return top;
   }
   if (request.type === "fill") {
@@ -87,6 +95,10 @@ async function inTab(tabId, request) {
   if (request.type === "click" || request.type === "describe") {
     const [id, sel] = inFrame(request.selector);
     return one(id, request.type, sel);
+  }
+  if (request.type === "upload") {
+    const [id, sel] = inFrame(request.selector);
+    return one(id, "upload", { ...request, selector: sel });
   }
   throw new Error("Unsupported browser action.");
 }

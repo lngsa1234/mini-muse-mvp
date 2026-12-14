@@ -101,7 +101,18 @@ features/browser/browser.js talks to the Chrome extension with window.postMessag
 | AC3 | browser-bridge AC3: clicking Submit asks whether every field was reviewed | `test/accept-browser-bridge.test.js` |
 | AC4 | browser-bridge AC4: a click the user doesn't approve clicks nothing | `test/accept-browser-bridge.test.js` |
 | AC5 | browser-bridge AC5: password, SSN and card number fields are marked sensitive and not filled | `test/accept-browser-bridge.test.js` |
+| AC6 | a form embedded in a frame is read and filled there | `test/browser-bridge-tabs.test.js` |
+| AC7 | browser-bridge: a button that only opens the application is clicked without a card | `test/accept-browser-bridge.test.js` |
+| AC8 | browser_attach_resume sends the Library résumé as a PDF to the upload field | `test/resume-upload.test.js` |
+| AC9 | a résumé goes into a file field; sign-in, sign-up and CAPTCHA pages are recognised | `e2e/bridge-target.spec.mjs` |
 
 ## Not confirmed from the code
 
 - Did not read the extension's click and fill handlers in full.
+
+## Added in extension 0.2.0–0.3.0
+
+- AC6: Fields inside frames (forms embedded from Greenhouse, Lever, Ashby) are read and filled; their selectors look like `frame:N <css>`.
+- AC7: A click that only opens the application (Apply, Apply now, Start application), as checked by the extension on the real element, needs no approval. Anything that sends a form, and any click an older extension can't check, still asks; Submit always asks.
+- AC8: `browser_attach_resume` attaches a Library résumé to a file field as a PDF (server/resume-pdf.js); the Library document is unchanged.
+- AC9: `browser_fields` reports `page.password_fields`, `sign_in`, `sign_up` and `captcha`. Muse fills the email and other details, never a password; the user enters the password (Chrome's saved or suggested one) and completes any CAPTCHA, then says "done".

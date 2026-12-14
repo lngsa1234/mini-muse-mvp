@@ -25,6 +25,7 @@ export const DEFAULT_MOCKS = {
   browser_fields: [],
   browser_fill: "The user declined. Nothing was changed.",
   browser_click: "The user declined. Nothing was changed.",
+  browser_attach_resume: { attached: "Resume.pdf", bytes: 48000 },
   jobs_search: [],
   score_fit: { overall: 50, verdict: "possible", criteria: [], dealbreakers: [], facts: { salary_min: null, salary_max: null, salary_text: null, deadline: null, work_model: null, closed: false }, save: "OK to save with track_application (status saved)." },
   rank_jobs: { ranked: [], closed: [], good: 0, next: "Only 0 good fits. Refine the search on your own first." },

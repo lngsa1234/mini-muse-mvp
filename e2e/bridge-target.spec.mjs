@@ -28,3 +28,19 @@ test("a posting's Apply button opens the application; a filled form's Submit sen
   const { fields } = await call(page, "fields");
   expect(fields.map(f => f.selector)).toEqual(['input[name="first"]', 'input[name="last"]', 'input[name="email"]', 'input[name="resume"]', 'input[name="q"]']);
 });
+
+test("a résumé goes into a file field; sign-in, sign-up and CAPTCHA pages are recognised", async ({ page }) => {
+  await load(page, `<form><label>Resume <input id="cv" type="file" accept=".pdf"></label><input id="name"></form>`);
+  const pdf = Buffer.from("%PDF-1.7 test").toString("base64");
+  expect(await call(page, "upload", { selector: "#cv", name: "Avery Quinn Resume.pdf", mime: "application/pdf", base64: pdf })).toMatchObject({ attached: "Avery Quinn Resume.pdf", bytes: 13 });
+  expect(await page.evaluate(() => document.querySelector("#cv").files[0].name)).toBe("Avery Quinn Resume.pdf");
+  expect((await call(page, "fields")).fields.find(f => f.selector === "#cv").attached).toBe("Avery Quinn Resume.pdf");
+  await expect(call(page, "upload", { selector: "#name", name: "x.pdf", base64: pdf })).rejects.toThrow(/No file upload field/);
+
+  await load(page, `<h1>Sign in</h1><input type="email"><input type="password"><a href="#">Forgot password?</a>`);
+  expect((await call(page, "fields")).page).toMatchObject({ password_fields: 1, sign_in: true, captcha: false });
+  await load(page, `<h1>Create an account</h1><input type="email"><input type="password"><input type="password"><div class="g-recaptcha" style="width:300px;height:80px"></div>`);
+  expect((await call(page, "fields")).page).toMatchObject({ password_fields: 2, sign_up: true, captcha: true });
+  await load(page, `<form><input name="first"><input name="last"></form>`);
+  expect((await call(page, "fields")).page).toMatchObject({ password_fields: 0, captcha: false, sign_in: false, sign_up: false });
+});

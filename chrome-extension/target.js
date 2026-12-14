@@ -94,11 +94,41 @@
       if (isSensitive(el)) { field.sensitive = true; out.push(field); continue; }
       if (el.tagName.toLowerCase() === "select") field.options = [...el.options].map(o => ({ value: o.value, label: o.text.trim() })).slice(0, 50);
       else if (type === "checkbox" || type === "radio") field.checked = el.checked;
-      else if (type === "file") field.note = "file upload — the user must attach this manually";
+      else if (type === "file") { field.note = "file upload: attach the résumé with browser_attach_resume"; field.accept = el.getAttribute("accept") || ""; field.attached = el.files?.length ? el.files[0].name : ""; }
       else field.value = typeof el.value === "string" ? el.value.slice(0, 120) : "";
       out.push(field);
     }
-    return { title: document.title, url: location.href, fields: out.slice(0, 80) };
+    return { title: document.title, url: location.href, fields: out.slice(0, 80), page: pageSignals() };
+  }
+
+  // What kind of page this is: a sign-in or sign-up page asks for a password;
+  // a CAPTCHA needs the person. Muse hands both to the user.
+  const CAPTCHA = /recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|arkoselabs|funcaptcha|captcha/i;
+  function pageSignals() {
+    const passwords = [...document.querySelectorAll("input[type=password]")].filter(visible).length;
+    const captcha = [...document.querySelectorAll("iframe")].some(f => CAPTCHA.test(f.src || "") && visible(f))
+      || [...document.querySelectorAll(".g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]")].some(visible);
+    const text = (document.body?.innerText || "").slice(0, 4000);
+    return {
+      password_fields: passwords,
+      captcha,
+      sign_up: passwords > 1 || /\b(?:create (?:an |your )?account|sign up|register|new user)\b/i.test(text),
+      sign_in: passwords > 0 && /\b(?:sign in|log ?in|forgot (?:your )?password)\b/i.test(text)
+    };
+  }
+
+  // Put a file into a file input, the way a person choosing one would.
+  function upload({ selector, name, mime, base64 }) {
+    const el = document.querySelector(String(selector || ""));
+    if (!el || (el.getAttribute("type") || "").toLowerCase() !== "file") throw new Error(`No file upload field matches ${selector}`);
+    const bin = atob(String(base64 || "")), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], String(name || "Resume.pdf"), { type: String(mime || "application/pdf") });
+    const dt = new DataTransfer(); dt.items.add(file);
+    el.files = dt.files;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    return { attached: file.name, bytes: file.size, url: location.href };
   }
 
   function fill(list) {
@@ -137,5 +167,5 @@
   // background.js calls these with chrome.scripting.executeScript in every
   // frame of the tab, so forms embedded from Greenhouse, Lever, Ashby and the
   // like are found too.
-  globalThis.__miniMuse = { snapshot, fields, fill, click, describe };
+  globalThis.__miniMuse = { snapshot, fields, fill, click, describe, upload };
 })();
