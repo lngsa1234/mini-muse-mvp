@@ -8,7 +8,7 @@ const EMAIL_REQUEST = /\b(?:e-?mails?|gmail|mail)\b/i;
 export const isEmailRequest = text => EMAIL_REQUEST.test(String(text || ""));
 
 // A short go-ahead like "yes", "yes please", "ok", "sure", "go ahead".
-const AFFIRM = /^\s*(?:y|yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|do it|sounds good)(?:[\s,!.]+(?:please|thanks|thank you|go ahead|do it))*[\s!.]*$/i;
+const AFFIRM = /^\s*(?:y|yes|yeah|yep|sure|ok(?:ay)?|please|go(?: ahead| for it)?|do it|sounds good|send it|ship it)(?:[\s,!.]+(?:please|thanks|thank you|go ahead|do it))*[\s!.]*$/i;
 export const isAffirmation = text => AFFIRM.test(String(text || ""));
 
 // Did this assistant message offer to fill in or submit an application form?
@@ -16,12 +16,14 @@ export const isAffirmation = text => AFFIRM.test(String(text || ""));
 // application" are not: a "yes" to those picks a job, it doesn't hand Muse
 // the form.
 export const offersToApply = text => FORM_OFFER.test(String(text || ""));
-const FORM_OFFER = /\b(?:fill (?:in|out)|auto-?fill|submit (?:it|the|your|my|this)|(?:apply|application) (?:on|through|via|in) (?:the )?(?:site|website|page|portal|chrome|browser|online)|apply online|open (?:the |its |this )?(?:application|posting|page)\b[^.?!]{0,40}\bchrome|(?:shall|should|can|may) I (?:go ahead and )?apply (?:for|to) (?:you|it|this|that|them)|(?:like|want) me to (?:go ahead and )?apply\b|apply (?:for|to) (?:it|this|that|the [\w -]{1,40}?) for you)\b/i;
+const FORM_OFFER = /\b(?:click (?:the )?submit|ready (?:for me )?to submit|(?:say|tell me) go|(?:want|like) me to submit|shall I submit|fill (?:in|out)|auto-?fill|submit (?:it|the|your|my|this)|(?:apply|application) (?:on|through|via|in) (?:the )?(?:site|website|page|portal|chrome|browser|online)|apply online|open (?:the |its |this )?(?:application|posting|page)\b[^.?!]{0,40}\bchrome|(?:shall|should|can|may) I (?:go ahead and )?apply (?:for|to) (?:you|it|this|that|them)|(?:like|want) me to (?:go ahead and )?apply\b|apply (?:for|to) (?:it|this|that|the [\w -]{1,40}?) for you)\b/i;
 
 // The user handed Muse the application itself: fill in or submit the form,
 // apply on the site, or "apply for this job for me". Naming the job to apply
 // to ("let's apply to ParallelPartners") picks it for a tailored résumé first.
-export const asksToFillApplication = text => FORM_REQUEST.test(String(text || ""));
+export const asksToFillApplication = text => FORM_REQUEST.test(String(text || "")) || GO_SUBMIT.test(String(text || ""));
+// "Go — submit Toast", "yes, submit the Toast application", "ok submit"
+const GO_SUBMIT = /^\s*(?:go|yes|yep|ok(?:ay)?|sure|great|perfect|looks good)\b[\s,.!—–-]*(?:please\s+)?submit\b/i;
 const FORM_REQUEST = /\b(?:fill (?:in|out)|auto-?fill|submit (?:it|the|my|this|that)|application form|(?:apply|application) (?:on|through|via|in) (?:the )?(?:site|website|page|portal|chrome|browser|online)|apply online|apply\b[^.?!]{0,60}\bfor me)\b/i;
 
 // A question about an application that already went out ("did my application go

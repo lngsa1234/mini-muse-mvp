@@ -62,3 +62,40 @@ test("asked to submit, Muse first goes to the tracked job's tab, never the last 
   }
   await running;
 });
+
+test("'Go — submit Toast' on a filled form goes straight to the final card", async () => {
+  const goal = { id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "Toast", role: "Senior PM", status: "drafted", url: "https://careers.toasttab.example/jobs/7" }] };
+  const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "should not be needed" }] });
+  const filledForm = { title: "Toast – Senior PM", fields: [
+    { selector: "#first", label: "First Name", type: "text", value: "Avery" },
+    { selector: "#email", label: "Email", type: "email", value: "avery@example.com" },
+    { selector: "#resume", label: "Resume", type: "file", attached: "Avery Quinn Resume - Toast.pdf" }] };
+  const snap = { title: "Toast – Senior PM", url: "https://careers.toasttab.example/jobs/7", text: "", buttons: [{ text: "Submit application", selector: "#submit", submits: true }] };
+  await t.store.saveMessage(U, { id: "m1", role: "user", text: "submit the Toast application", t: 1 });
+  await t.store.saveMessage(U, { id: "m2", role: "assistant", text: "The résumé has been attached. Let me know when you're ready for me to click the Submit button!", acts: [], t: 2 });
+  const running = t.turn({ text: "Go — submit Toast" });
+  (async () => {
+    for (let n = 1; n <= 8; n++) {
+      const req = await waitForEvent(t.events, "client_tool", n).catch(() => null);
+      if (!req) return;
+      const result = { browser_focus: { focused: snap.url, opened: false }, browser_snapshot: snap, browser_fields: filledForm, browser_describe: { text: "Submit application", submits: true, opensApplication: false }, browser_click: { clicked: "#submit" } }[req.name];
+      await answerWait(t.store, U, req.waitId, { result });
+    }
+  })();
+  const card = await waitForCard(t.events);
+  assert.equal(card.card.yes, "Submit now");
+  assert.deepEqual(card.card.rows.find(r => r[0] === "Resume"), ["Resume", "Avery Quinn Resume - Toast.pdf (attached)"]);
+  await answerWait(t.store, U, card.id, { answer: true });
+  const msg = await running;
+  assert.equal(t.llm.seen.length, 0, "no model step between 'go' and the card");
+  assert.match(msg.text, /final preview/);
+});
+
+test("which messages mean 'send the filled form'", async () => {
+  const { makeIntents } = await import("../server/agent/runtime.js");
+  const ready = makeIntents([{ role: "assistant", text: "Let me know when you're ready for me to click the Submit button!" }]);
+  for (const m of ["Go", "go — submit Toast", "yes", "submit it", "Go ahead"]) assert.equal(ready.wantsToSubmit(m), true, m);
+  const shortlist = makeIntents([{ role: "assistant", text: "Which ones should I apply to?" }]);
+  for (const m of ["go", "yes"]) assert.equal(shortlist.wantsToSubmit(m), false, m);
+  assert.equal(makeIntents([]).wantsToSubmit("fill in the application form"), false);
+});

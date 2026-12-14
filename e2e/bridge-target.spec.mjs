@@ -44,3 +44,11 @@ test("a résumé goes into a file field; sign-in, sign-up and CAPTCHA pages are 
   await load(page, `<form><input name="first"><input name="last"></form>`);
   expect((await call(page, "fields")).page).toMatchObject({ password_fields: 0, captcha: false, sign_in: false, sign_up: false });
 });
+
+test("on a long form the Submit button is listed first, never cut off", async ({ page }) => {
+  const filler = Array.from({ length: 45 }, (_, i) => `<button type="button">Attach ${i}</button>`).join("");
+  await load(page, `<form><input name="a"><input name="b"><input name="c">${filler}<button id="go">Submit application</button></form>`);
+  const { buttons } = await call(page, "snapshot");
+  expect(buttons[0]).toMatchObject({ text: "Submit application", submits: true });
+  expect(buttons.length).toBe(40);
+});

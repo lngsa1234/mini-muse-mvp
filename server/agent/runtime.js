@@ -109,6 +109,12 @@ export function readyToSubmit(acts, reply) {
   const clicked = did.some(a => a.tool === "browser_click" && !/^opened the application form/.test(a.label || ""));
   return filled && !clicked && /\bsubmit/i.test(String(reply || ""));
 }
+// A form that's mostly filled already (so "go" means send it, not fill it):
+// at least 3 fields with a value or an attached file.
+export function filledEnough(form) {
+  const n = (form?.fields || []).filter(f => !f.sensitive && (f.attached || f.checked || String(f.value || "").trim())).length;
+  return n >= 3;
+}
 // The form's Submit button from a snapshot: one that sends, preferring "Submit".
 export function submitButton(page) {
   const sends = (page?.buttons || []).filter(b => b.submits);
@@ -204,7 +210,11 @@ export function makeIntents(chatBefore) {
     return request ? { goal: goalText(request.text), answering: true } : null;
   }
 
-  return { documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, planningRequest, trackedJob };
+  // Consent to send the filled form: "go — submit it", "submit it", or a yes
+  // right after Muse said the form is ready to submit.
+  const wantsToSubmit = message => wantsToApply(message) && (/\bsubmit\b/i.test(message) || (isAffirmation(message) && /\bsubmit\b/i.test(lastAssistantText)));
+
+  return { documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, planningRequest, trackedJob, wantsToSubmit };
 }
 
 function documentCompletionReply(v) {
@@ -432,8 +442,16 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           application = { page: await tool("browser_snapshot").execute({}) };
           try { application.form = await tool("browser_fields").execute({}); } catch (e) { application.formError = e?.message || String(e); }
           try { application.resume = await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" }); } catch (_) {}
+          // "Go" / "submit it" on a form that's already filled: straight to the
+          // final card (live summary + Submit now), no model step in between.
+          const button = intents.wantsToSubmit(text) && filledEnough(application.form) ? submitButton(application.page) : null;
+          if (button) {
+            reply = "Here's the final preview. Press Submit now on the card when it looks right.";
+            msg.text = reply; show();
+            await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
+          }
         } catch (e) {
-          if (e?.code === "cancelled") throw e;
+          if (e?.code === "cancelled" || e?.code === "parked") throw e;
           reply = `I can’t access an application page yet: ${forUser(e?.message || e)} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`;
         }
       }

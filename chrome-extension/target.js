@@ -28,9 +28,10 @@
       if (!text || !visible(el)) continue;
       if (el.tagName === "A" && !APPLY_OPEN.test(text)) continue;  // links are already listed; keep "Apply" ones
       out.push({ text: text.slice(0, 80), selector: uniqueSelector(el), submits: submits(el) });
-      if (out.length >= 30) break;
     }
-    return out;
+    // Long forms have dozens of small buttons (Attach, Dropbox, Enter manually…):
+    // the ones that send come first so Submit is never cut off.
+    return [...out.filter(b => b.submits), ...out.filter(b => !b.submits)].slice(0, 40);
   }
   const buttonText = el => (el.innerText || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
 
