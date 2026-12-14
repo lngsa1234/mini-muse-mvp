@@ -88,7 +88,7 @@ features/browser/browser.js talks to the Chrome extension with window.postMessag
 |---|---|---|
 | AC1 | `public/js/features/browser/browser.js:8` | `Mini Muse Browser Bridge did not respond: the Chrome extension isn't installed or enabled.` |
 | AC2 | `server/agent/tools/browser.js:22` | `if (!list.length) throw new Error("No fields to fill.");` |
-| AC3 | `server/agent/tools/browser.js:33` | `heading: "This will submit the form in your Chrome tab. Did you review every field?"` |
+| AC3 | `server/agent/tools/browser.js` | `heading: "Ready to submit this application?"`, rows from `submitSummary` (the live form), button `Submit now` |
 | AC4 | `server/agent/tools/browser.js:35` | `if (ok !== true) return h.refusal(ok);` |
 | AC5 | `chrome-extension/target.js:8` | `const SENSITIVE = /password\|passwd\|ssn\|social.?security\|card.?number\|cvv\|cvc\|routing\|account.?number/i;` |
 
@@ -98,7 +98,7 @@ features/browser/browser.js talks to the Chrome extension with window.postMessag
 |---|---|---|
 | AC1 | browser-bridge AC1: without the extension, a browser tool fails saying the bridge did not respond | `e2e/browser-bridge.spec.mjs` |
 | AC2 | browser-bridge AC2: browser_fill refuses when there are no fields | `test/accept-browser-bridge.test.js` |
-| AC3 | browser-bridge AC3: clicking Submit asks whether every field was reviewed | `test/accept-browser-bridge.test.js` |
+| AC3 | browser-bridge AC3: clicking Submit shows the filled form and a Submit now button | `test/accept-browser-bridge.test.js` |
 | AC4 | browser-bridge AC4: a click the user doesn't approve clicks nothing | `test/accept-browser-bridge.test.js` |
 | AC5 | browser-bridge AC5: password, SSN and card number fields are marked sensitive and not filled | `test/accept-browser-bridge.test.js` |
 | AC6 | a form embedded in a frame is read and filled there | `test/browser-bridge-tabs.test.js` |

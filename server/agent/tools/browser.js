@@ -8,9 +8,35 @@ import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 
 const relay = async (ctx, name, input) => ctx.clientTool(name, input);
 
+// What the form will send, for the Submit card: the page and every filled
+// field (from the Submit button's own frame), the attached files, and any
+// required field that's still empty. Sensitive fields are never shown.
+const MAX_ROWS = 14;
+export function submitSummary(form, selector) {
+  if (!form?.fields) return [["Form", "Couldn't read the form; check it in the tab"]];
+  const frame = String(selector).match(/^frame:\d+ /)?.[0] || "";
+  const mine = form.fields.filter(f => !f.sensitive && (frame ? f.selector.startsWith(frame) : !/^frame:\d+ /.test(f.selector)));
+  const fields = mine.length ? mine : form.fields.filter(f => !f.sensitive);
+  const label = f => (f.label || f.selector).replace(/\s*\*\s*$/, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const shown = f => {
+    if (f.type === "file") return f.attached || "";
+    if (f.type === "checkbox" || f.type === "radio") return f.checked ? "Yes" : "";
+    if (f.options) return f.options.find(o => o.value === f.value)?.label || f.value || "";
+    return String(f.value || "").trim();
+  };
+  const rows = [["Page", form.title || form.url || "your Chrome tab"]];
+  const filled = fields.filter(f => shown(f));
+  for (const f of filled.slice(0, MAX_ROWS)) rows.push([label(f), f.type === "file" ? `${shown(f)} (attached)` : shown(f).slice(0, 80)]);
+  if (filled.length > MAX_ROWS) rows.push(["…", `and ${filled.length - MAX_ROWS} more filled fields`]);
+  const missing = fields.filter(f => f.required && !shown(f)).map(label);
+  if (missing.length) rows.push(["Still empty (required)", missing.join(", ")]);
+  if (!filled.length) rows.push(["Filled", "Nothing filled yet"]);
+  return rows;
+}
+
 export default {
   id: "browser",
-  guidance: "Browser: the optional Mini Muse Browser Bridge controls the last non-Mini-Muse Chrome tab. Use the browser tools only to fill in (and, with approval, submit) one specific application the user has chosen. Never use them to find jobs, identify job boards, research companies, or read a posting: use jobs_search, web_search and web_open for that, which need no extension. To fill a job application, call browser_fields to read the form's structured inputs (forms embedded from Greenhouse, Lever, Ashby and the like are included, with \"frame:N …\" selectors: use them as given) (labels, selectors, types, dropdown options), then fill them with browser_fill. browser_fill applies values immediately so the user can review them in the page; it does not submit anything. Get the applicant's details from the Library résumé (docs_search) and only fill fields the résumé supports; for a required field the résumé doesn't cover, ask the user instead of guessing. Never fill passwords, one-time codes, SSNs, payment details, or CAPTCHAs — the bridge skips those and the user handles them. After filling, summarise what you entered and ask the user to review the page. If browser_fields finds no application fields, call browser_snapshot: if its buttons include one that opens the application (Apply, Apply now, Start application), click it with browser_click, then call browser_fields again. Multi-page forms: fill this page, then click Next (approval asked) and repeat. A résumé file upload can't be filled: tell the user to attach the tailored résumé themselves. When the form has a file field for a résumé or CV, call browser_attach_resume with that field's selector and the tailored résumé for this job (docs_search \"Résumé — <company>\"; the original résumé if none was tailored). browser_fields' page tells you what kind of page this is. Sign-in or sign-up (page.password_fields > 0): fill the email (and, for a new account, name and phone) from the résumé with browser_fill, never a password; then tell the user to click the password box and pick Chrome's saved password (or \"Use suggested password\" for a new account), press Sign in / Create account, and tell you \"done\". Stop there. CAPTCHA (page.captcha): ask the user to complete it in the tab and tell you \"done\"; never try to get around it. When the user says done or continue, call browser_fields again and carry on. If a new account needs its email verified and Gmail is connected, find the site's verification email with mail_search and open its link with browser_open; otherwise ask the user to click it. Submit always needs the user's approval: only click it after they have reviewed the filled form.",
+  guidance: "Browser: the optional Mini Muse Browser Bridge controls the last non-Mini-Muse Chrome tab. Use the browser tools only to fill in (and, with approval, submit) one specific application the user has chosen. Never use them to find jobs, identify job boards, research companies, or read a posting: use jobs_search, web_search and web_open for that, which need no extension. To fill a job application, call browser_fields to read the form's structured inputs (forms embedded from Greenhouse, Lever, Ashby and the like are included, with \"frame:N …\" selectors: use them as given) (labels, selectors, types, dropdown options), then fill them with browser_fill. browser_fill applies values immediately so the user can review them in the page; it does not submit anything. Get the applicant's details from the Library résumé (docs_search) and only fill fields the résumé supports; for a required field the résumé doesn't cover, ask the user instead of guessing. Never fill passwords, one-time codes, SSNs, payment details, or CAPTCHAs — the bridge skips those and the user handles them. After filling, summarise what you entered and ask the user to review the page. If browser_fields finds no application fields, call browser_snapshot: if its buttons include one that opens the application (Apply, Apply now, Start application), click it with browser_click, then call browser_fields again. Multi-page forms: fill this page, then click Next (approval asked) and repeat. A résumé file upload can't be filled: tell the user to attach the tailored résumé themselves. When the form has a file field for a résumé or CV, call browser_attach_resume with that field's selector and the tailored résumé for this job (docs_search \"Résumé — <company>\"; the original résumé if none was tailored). browser_fields' page tells you what kind of page this is. Sign-in or sign-up (page.password_fields > 0): fill the email (and, for a new account, name and phone) from the résumé with browser_fill, never a password; then tell the user to click the password box and pick Chrome's saved password (or \"Use suggested password\" for a new account), press Sign in / Create account, and tell you \"done\". Stop there. CAPTCHA (page.captcha): ask the user to complete it in the tab and tell you \"done\"; never try to get around it. When the user says done or continue, call browser_fields again and carry on. If a new account needs its email verified and Gmail is connected, find the site's verification email with mail_search and open its link with browser_open; otherwise ask the user to click it. Once every field you can fill is filled and the résumé is attached, call browser_click on the form's Submit button right away: that shows the user a card summarising the form with a Submit now button, so don't ask in text whether to submit. If a required field still needs an answer only the user has, ask for it first. Submit is only ever clicked from that card.",
   tools: [
     { name: "browser_open", client: true, writes: false, description: "Open a public http(s) URL in a new Chrome tab and make it the Browser Bridge target, so you can fill in that application form. Only for an application the user chose to fill in now; to read a posting or search for jobs use web_open, jobs_search or web_search instead. Waits briefly for the page to load before returning.", inputSchema: { type: "object", properties: { url: S }, required: ["url"] },
       run: async ({ url }, ctx, h) => { const out = await relay(ctx, "browser_open", { url: String(url) }); h.act(`opened ${out?.opened || url}`); return out; } },
@@ -51,10 +77,12 @@ export default {
           h.act(`opened the application form (clicked “${el.text}”)`);
           return { ...out, note: "This opened the application form; it sent nothing. Wait a moment, then call browser_fields." };
         }
-        // A submit click sends something on the user's behalf (e.g. a job application), so its card says so plainly.
+        // A submit click sends something on the user's behalf (e.g. a job application), so its card
+        // says so plainly and shows what's on the form right now, read from the page, not from memory.
         const submits = el?.submits === true || /submit|apply|send/i.test(String(description) + " " + String(selector) + " " + (el?.text || ""));
+        const form = submits ? await relay(ctx, "browser_fields", {}).catch(() => null) : null;
         const ok = await h.ask("browser_click", submits
-          ? { heading: "This will submit the form in your Chrome tab. Did you review every field?", rows: [["Action", String(description)], ["Check first", "Open the tab and confirm the filled answers are right"]], yes: "Submit it", summary: String(description) }
+          ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector)), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });
         if (ok !== true) return h.refusal(ok);
         return relay(ctx, "browser_click", { selector: String(selector) });

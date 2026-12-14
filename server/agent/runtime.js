@@ -101,6 +101,20 @@ async function waitFor(store, userId, waitId, { timeoutMs, signal, pollMs = POLL
 // A reply Muse writes itself keeps only the part meant for the user.
 const forUser = message => String(message).replace(/^(?:Uncaught )?Error:\s*/, "").replace(/\s*(?:Don't|Do not) retry\b[\s\S]*$/, "").trim().replace(/(?<![.!?])$/, ".");
 
+// This turn filled the form or attached the résumé, didn't click anything that
+// sends, and its reply talks about submitting.
+export function readyToSubmit(acts, reply) {
+  const did = (acts || []).filter(a => !a.error);
+  const filled = did.some(a => (a.tool === "browser_fill" && /^filled [1-9]/.test(a.label || "")) || (a.tool === "browser_attach_resume" && /^attached /.test(a.label || "")));
+  const clicked = did.some(a => a.tool === "browser_click" && !/^opened the application form/.test(a.label || ""));
+  return filled && !clicked && /\bsubmit/i.test(String(reply || ""));
+}
+// The form's Submit button from a snapshot: one that sends, preferring "Submit".
+export function submitButton(page) {
+  const sends = (page?.buttons || []).filter(b => b.submits);
+  return sends.find(b => /submit/i.test(b.text)) || (sends.length === 1 ? sends[0] : null);
+}
+
 /* ---------- deterministic pre-steps (moved from public/js/agent/run.js) ---------- */
 const DOCUMENT_STEP = RESUME_OR_LETTER;
 const COMPLETION_CLAIM = /\b(?:updated|finished|completed|done|marked|mark)\b/i;
@@ -437,6 +451,18 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     }
     msg.text = reply;
     if (truncated) msg.error = "The reply was cut short. Ask for less at once.";
+
+    // 5. Filled the application, then asked in words whether to submit: show the
+    // Submit card instead (it summarises the live form and has a Submit now button).
+    if (readyToSubmit(msg.acts, reply) && tool("browser_snapshot") && tool("browser_click")) {
+      const page = await tool("browser_snapshot").execute({}).catch(() => null);
+      const button = submitButton(page);
+      if (button) {
+        msg.text = (reply ? reply.trim() + "\n\n" : "") + "When you're ready, press Submit now on the card.";
+        show();
+        await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
+      }
+    }
   } catch (e) {
     if (e?.code === "parked") {
       const mins = Math.max(1, Math.round(T.approval / 60_000));

@@ -8,7 +8,7 @@ import browser from "../server/agent/tools/browser.js";
 
 const tool = name => browser.tools.find(t => t.name === name);
 // The click tools first ask the extension what the element is (browser_describe).
-const relayCtx = (el = { text: "Submit application", submits: true, opensApplication: false }) => { const sent = []; return { sent, clientTool: async (name, input) => { if (name === "browser_describe") return el; sent.push([name, input]); return { clicked: input.selector }; } }; };
+const relayCtx = (el = { text: "Submit application", submits: true, opensApplication: false }) => { const sent = []; return { sent, clientTool: async (name, input) => { if (name === "browser_describe") return el; if (name === "browser_fields") return { title: "Apply", fields: [] }; sent.push([name, input]); return { clicked: input.selector }; } }; };
 
 test("browser-bridge AC2: browser_fill refuses when there are no fields", async () => {
   const ctx = relayCtx();
@@ -16,11 +16,12 @@ test("browser-bridge AC2: browser_fill refuses when there are no fields", async 
   assert.equal(ctx.sent.length, 0);
 });
 
-test("browser-bridge AC3: clicking Submit asks whether every field was reviewed", async () => {
+test("browser-bridge AC3: clicking Submit shows the filled form and a Submit now button", async () => {
   const ctx = relayCtx(); const cards = [];
   const h = { ask: async (_tool, card) => { cards.push(card); return true; }, refusal: () => "refused" };
   await tool("browser_click").run({ selector: "#submit", description: "Submit application" }, ctx, h);
-  assert.equal(cards[0].heading, "This will submit the form in your Chrome tab. Did you review every field?");
+  assert.equal(cards[0].heading, "Ready to submit this application?");
+  assert.equal(cards[0].yes, "Submit now");
   assert.deepEqual(ctx.sent, [["browser_click", { selector: "#submit" }]]);
 });
 
@@ -85,10 +86,34 @@ test("browser-bridge: a button that only opens the application is clicked withou
 test("browser-bridge: 'Apply' that sends a filled form, or an extension that can't check, still asks", async () => {
   for (const el of [{ text: "Apply", submits: true, opensApplication: false }, null]) {
     const cards = [];
-    const ctx = { sent: [], clientTool: async (name, input) => { if (name === "browser_describe") { if (!el) throw new Error("This page can't run browser_describe"); return el; } ctx.sent.push([name, input]); return {}; } };
+    const ctx = { sent: [], clientTool: async (name, input) => { if (name === "browser_describe") { if (!el) throw new Error("This page can't run browser_describe"); return el; } if (name === "browser_fields") return { fields: [] }; ctx.sent.push([name, input]); return {}; } };
     await tool("browser_click").run({ selector: "#go", description: "Apply" }, ctx, { ask: async (_t, c) => { cards.push(c); return false; }, refusal: () => "declined" });
     assert.equal(cards.length, 1);
-    assert.match(cards[0].heading, /submit the form/);
+    assert.equal(cards[0].heading, "Ready to submit this application?");
     assert.equal(ctx.sent.length, 0);
   }
+});
+
+test("the Submit card lists what the form will send, from the Submit button's frame", async () => {
+  const { submitSummary } = await import("../server/agent/tools/browser.js");
+  const form = { title: "Senior TPM, AI Agents – ParallelPartners", fields: [
+    { selector: "#q", label: "Search jobs", type: "text", value: "" },
+    { selector: "frame:4 #first_name", label: "First Name *", type: "text", value: "Avery", required: true },
+    { selector: "frame:4 #email", label: "Email", type: "email", value: "avery@example.com", required: true },
+    { selector: "frame:4 #phone", label: "Phone", type: "text", value: "", required: true },
+    { selector: "frame:4 #resume", label: "Resume/CV", type: "file", attached: "Avery Quinn Resume - ParallelPartners.pdf" },
+    { selector: "frame:4 #sponsor", label: "Need sponsorship?", type: "select", value: "no", options: [{ value: "no", label: "No" }, { value: "yes", label: "Yes" }] },
+    { selector: "frame:4 #terms", label: "I agree", type: "checkbox", checked: true },
+    { selector: "frame:4 #pw", label: "Password", type: "password", sensitive: true }
+  ] };
+  assert.deepEqual(submitSummary(form, "frame:4 #submit_app"), [
+    ["Page", "Senior TPM, AI Agents – ParallelPartners"],
+    ["First Name", "Avery"],
+    ["Email", "avery@example.com"],
+    ["Resume/CV", "Avery Quinn Resume - ParallelPartners.pdf (attached)"],
+    ["Need sponsorship?", "No"],
+    ["I agree", "Yes"],
+    ["Still empty (required)", "Phone"]
+  ]);
+  assert.deepEqual(submitSummary(null, "#s"), [["Form", "Couldn't read the form; check it in the tab"]]);
 });
