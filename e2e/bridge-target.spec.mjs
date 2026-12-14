@@ -52,3 +52,35 @@ test("on a long form the Submit button is listed first, never cut off", async ({
   expect(buttons[0]).toMatchObject({ text: "Submit application", submits: true });
   expect(buttons.length).toBe(40);
 });
+
+test("fill: React-style inputs register, a bad field doesn't stop the rest, agreements get checked", async ({ page }) => {
+  await load(page, `<form>
+    <input id="first" required><input id="email" type="email" required>
+    <label><input id="agree" type="checkbox" required> I acknowledge the privacy notice</label>
+    <select id="gender"><option value="">Select…</option><option value="m">Male</option><option value="f">Female</option><option value="d">I decline to self-identify</option></select>
+  </form>`);
+  // Like React: the component's state only changes when an input event brings a
+  // value it hasn't seen; a plain el.value = … updates its tracker and is ignored.
+  await page.evaluate(() => {
+    window.state = {};
+    const { get, set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    for (const el of document.querySelectorAll("#first, #email")) {
+      let tracker = "";
+      Object.defineProperty(el, "value", { configurable: true, get() { return get.call(this); }, set(v) { tracker = String(v); set.call(this, v); } });
+      el.addEventListener("input", () => { if (el.value !== tracker) { window.state[el.id] = el.value; tracker = el.value; } });
+    }
+  });
+  const out = await call(page, "fill", [
+    { selector: "#first", value: "Avery" },
+    { selector: "#nope", value: "x" },
+    { selector: "#email", value: "avery@example.com" },
+    { selector: "#agree", value: "yes" },
+    { selector: "#gender", value: "Decline" }
+  ]);
+  expect(out.filled).toEqual(["#first", "#email", "#agree", "#gender"]);
+  expect(out.failed).toEqual([{ selector: "#nope", error: "no field matches this selector" }]);
+  expect(await page.evaluate(() => window.state)).toEqual({ first: "Avery", email: "avery@example.com" });
+  expect(await page.evaluate(() => [document.querySelector("#agree").checked, document.querySelector("#gender").value])).toEqual([true, "d"]);
+  const bad = await call(page, "fill", [{ selector: "#gender", value: "Prefer to dance" }]);
+  expect(bad.failed[0].error).toMatch(/no option matches “Prefer to dance” \(options: Select…, Male, Female, I decline to self-identify\)/);
+});

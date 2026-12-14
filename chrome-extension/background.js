@@ -85,13 +85,14 @@ async function inTab(tabId, request) {
     const byFrame = new Map();
     for (const field of request.fields || []) { const [id, sel] = inFrame(field.selector); byFrame.set(id, [...(byFrame.get(id) || []), { ...field, selector: sel }]); }
     if (!byFrame.size) throw new Error("No form fields were provided.");
-    const filled = [], skipped = [];
+    const filled = [], skipped = [], failed = [];
     for (const [id, list] of byFrame) {
-      const out = await one(id, "fill", list);
       const tag = s => id ? `frame:${id} ${s}` : s;
+      const out = await one(id, "fill", list).catch(e => ({ filled: [], skipped: [], failed: list.map(f => ({ selector: f.selector, error: e.message })) }));
       filled.push(...out.filled.map(tag)); skipped.push(...out.skipped.map(tag));
+      failed.push(...(out.failed || []).map(f => ({ ...f, selector: tag(f.selector) })));
     }
-    return { filled, skipped, url: (await chrome.tabs.get(tabId)).url };
+    return { filled, skipped, failed, url: (await chrome.tabs.get(tabId)).url };
   }
   if (request.type === "click" || request.type === "describe") {
     const [id, sel] = inFrame(request.selector);

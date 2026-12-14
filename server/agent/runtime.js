@@ -34,6 +34,7 @@ import { capContent } from "../trace-core.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
+import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
 
 // An approval card waits this long for an answer (from any device). Keep it under
@@ -115,6 +116,19 @@ export function readyToSubmit(acts, reply) {
 export function filledEnough(form) {
   const n = (form?.fields || []).filter(f => !f.sensitive && (f.attached || f.checked || String(f.value || "").trim())).length;
   return n >= 3;
+}
+// Required fields the form still needs (sensitive ones are the user's anyway).
+export function requiredEmpty(form) {
+  return (form?.fields || []).filter(f => f.required && !f.sensitive && !(f.attached || f.checked || String(f.value || "").trim())).map(f => f.label || f.selector);
+}
+// The résumé to fill an application from: the one tailored for this job, else
+// the newest other résumé in the Library.
+export function pickResume(docs, job) {
+  const cvs = (docs || []).filter(d => isResumeTitle(d.title));
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const forJob = job && norm(job.company).length >= 3 ? cvs.filter(d => norm(d.title).includes(norm(job.company))) : [];
+  const newest = list => [...list].sort((a, b) => (b.t || b.created_at || 0) > (a.t || a.created_at || 0) ? 1 : -1)[0];
+  return newest(forJob) || newest(cvs) || null;
 }
 // The form's Submit button from a snapshot: one that sends, preferring "Submit".
 export function submitButton(page) {
@@ -450,7 +464,12 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
             throw Object.assign(new Error("not a job page"), { code: "not_job_page" });
           }
           try { application.form = await tool("browser_fields").execute({}); } catch (e) { application.formError = e?.message || String(e); }
-          try { application.resume = await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" }); } catch (_) {}
+          // The whole résumé, header included (name, email, phone, city): search
+          // snippets can leave the header out, and then Muse asked the user for them.
+          try {
+            const cv = pickResume(await ctx.docs(), job);
+            application.resume = cv && tool("docs_read") ? await tool("docs_read").execute({ doc_id: cv.id }) : await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" });
+          } catch (_) {}
           // "Go" / "submit it" on a form that's already filled: straight to the
           // final card (live summary + Submit now), no model step in between.
           const button = intents.wantsToSubmit(text) && filledEnough(application.form) ? submitButton(application.page) : null;
@@ -511,13 +530,16 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
 
     // 5. Filled the application, then asked in words whether to submit: show the
     // Submit card instead (it summarises the live form and has a Submit now button).
-    if (readyToSubmit(msg.acts, reply) && tool("browser_snapshot") && tool("browser_click")) {
-      const page = await tool("browser_snapshot").execute({}).catch(() => null);
-      const button = submitButton(page);
+    // Not when a required field is still empty: then the reply is (rightly)
+    // asking the user for it, and a Submit card would contradict it.
+    if (readyToSubmit(msg.acts, reply) && tool("browser_snapshot") && tool("browser_click") && tool("browser_fields")) {
+      const [page, form] = [await tool("browser_snapshot").execute({}).catch(() => null), await tool("browser_fields").execute({}).catch(() => null)];
+      const button = form && !requiredEmpty(form).length ? submitButton(page) : null;
       if (button) {
         msg.text = (reply ? reply.trim() + "\n\n" : "") + "When you're ready, press Submit now on the card.";
         show();
-        await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
+        try { await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` }); }
+        catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; msg.text = reply; }
       }
     }
   } catch (e) {

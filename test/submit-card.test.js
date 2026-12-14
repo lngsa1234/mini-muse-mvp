@@ -100,3 +100,21 @@ test("which messages mean 'send the filled form'", async () => {
   for (const m of ["go", "yes"]) assert.equal(shortlist.wantsToSubmit(m), false, m);
   assert.equal(makeIntents([]).wantsToSubmit("fill in the application form"), false);
 });
+
+test("the full résumé for the job is used, and Submit waits for required fields", async () => {
+  const { pickResume, requiredEmpty } = await import("../server/agent/runtime.js");
+  const docs = [
+    { id: "a", title: "Résumé", text: "…", t: 1 },
+    { id: "b", title: "Résumé — Acme Senior PM", text: "…", t: 5 },
+    { id: "c", title: "Résumé — Vision AI Experiences", text: "…", t: 3 },
+    { id: "n", title: "Trip notes", text: "…", t: 9 }
+  ];
+  assert.equal(pickResume(docs, { company: "Vision AI Experiences" }).id, "c");
+  assert.equal(pickResume(docs, { company: "Toast" }).id, "b");
+  assert.equal(pickResume(docs, null).id, "b");
+  assert.equal(pickResume([{ id: "n", title: "Trip notes" }], null), null);
+  assert.deepEqual(requiredEmpty({ fields: [
+    { label: "Email", required: true, value: "a@b.c" }, { label: "Phone", required: true, value: "" },
+    { label: "Resume", type: "file", required: true, attached: "r.pdf" }, { label: "I agree", type: "checkbox", required: true, checked: false },
+    { label: "Password", required: true, sensitive: true }] }), ["Phone", "I agree"]);
+});

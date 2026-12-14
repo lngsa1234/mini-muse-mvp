@@ -132,31 +132,57 @@
     return { attached: file.name, bytes: file.size, url: location.href };
   }
 
+  // Set a value the way typing does, so React/Vue forms (new Greenhouse,
+  // Ashby, Workday) see it: their inputs ignore a plain el.value = …
+  function setNative(el, value) {
+    const ctor = { TEXTAREA: globalThis.HTMLTextAreaElement, SELECT: globalThis.HTMLSelectElement }[el.tagName] || globalThis.HTMLInputElement;
+    const setter = ctor && el instanceof ctor ? Object.getOwnPropertyDescriptor(ctor.prototype, "value")?.set : null;
+    if (setter) setter.call(el, value); else el.value = value;
+  }
+  const truthy = v => v === true || /^(true|yes|on|1|checked|agree|i agree|accept|acknowledged?)$/i.test(String(v ?? "").trim());
+
+  // One field that can't be filled doesn't stop the rest: it's reported in
+  // `failed` with the reason, and every other field is still filled.
   function fill(list) {
     if (!Array.isArray(list) || !list.length) throw new Error("No form fields were provided.");
-    const filled = [], skipped = [];
+    const filled = [], skipped = [], failed = [];
     for (const field of list) {
-      const el = document.querySelector(String(field.selector || ""));
-      if (!el) throw new Error(`No field matches ${field.selector}`);
-      if (isSensitive(el)) { skipped.push(String(field.selector)); continue; }
-      const type = (el.getAttribute("type") || el.tagName).toLowerCase();
-      if (type === "checkbox" || type === "radio") {
-        el.checked = field.value === true || /^(true|yes|on|1|checked)$/i.test(String(field.value ?? ""));
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      } else if (el.tagName.toLowerCase() === "select") {
-        const want = String(field.value ?? "");
-        const opt = [...el.options].find(o => o.value === want || o.text.trim().toLowerCase() === want.toLowerCase());
-        el.value = opt ? opt.value : want;
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-      } else {
-        if (!("value" in el)) throw new Error(`No editable field matches ${field.selector}`);
-        el.focus(); el.value = String(field.value ?? "");
-        el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: String(field.value ?? "") }));
-      }
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-      filled.push(String(field.selector));
+      const selector = String(field.selector || "");
+      try {
+        const el = document.querySelector(selector);
+        if (!el) throw new Error("no field matches this selector");
+        if (isSensitive(el)) { skipped.push(selector); continue; }
+        const type = (el.getAttribute("type") || el.tagName).toLowerCase();
+        if (type === "file") throw new Error("file field: use browser_attach_resume");
+        if (type === "checkbox" || type === "radio") {
+          // Click like a person, so custom checkboxes (an agreement, a consent) register.
+          const want = type === "radio" ? true : truthy(field.value);
+          if (el.checked !== want) el.click();
+          if (el.checked !== want) { el.checked = want; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }
+          if (el.checked !== want) throw new Error("the checkbox didn't change");
+        } else if (el.tagName === "SELECT") {
+          const want = String(field.value ?? "").trim().toLowerCase();
+          const opts = [...el.options];
+          const opt = opts.find(o => o.value.toLowerCase() === want || o.text.trim().toLowerCase() === want)
+            || opts.find(o => want && o.text.trim().toLowerCase().startsWith(want))
+            || opts.find(o => want && o.value && o.text.trim().toLowerCase().includes(want));
+          if (!opt) throw new Error(`no option matches “${field.value}” (options: ${opts.map(o => o.text.trim()).filter(Boolean).slice(0, 12).join(", ")})`);
+          setNative(el, opt.value);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          if (!("value" in el)) throw new Error("not an editable field");
+          const value = String(field.value ?? "");
+          el.focus();
+          setNative(el, value);
+          el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          el.dispatchEvent(new Event("blur", { bubbles: true }));
+        }
+        filled.push(selector);
+      } catch (e) { failed.push({ selector, error: e?.message || String(e) }); }
     }
-    return { filled, skipped, url: location.href };
+    return { filled, skipped, failed, url: location.href };
   }
 
   function click(selector) {
