@@ -1,6 +1,13 @@
 const MUSE_ORIGINS = new Set(["https://mini-muse-project.vercel.app", "http://localhost:3000"]);
 let lastTargetTabId = null;
 
+// Chrome only adds the bridge to pages loaded after install or update, so an
+// already-open Mini Muse tab would never hear back. Reload those tabs.
+chrome.runtime.onInstalled.addListener(async () => {
+  const tabs = await chrome.tabs.query({ url: ["https://mini-muse-project.vercel.app/*", "http://localhost:3000/*"] });
+  for (const tab of tabs) chrome.tabs.reload(tab.id).catch(() => {});
+});
+
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   const tab = await chrome.tabs.get(tabId);
   if (!isMuseTab(tab)) lastTargetTabId = tabId;

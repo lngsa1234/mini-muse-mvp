@@ -1,3 +1,7 @@
+// Tell the page the extension is here, so it can tell "not installed" from
+// "installed but this tab needs a reload".
+document.documentElement.dataset.museBridge = chrome.runtime.getManifest().version;
+
 const RECONNECT = "The Browser Bridge lost its link to the extension — this happens after the extension is reloaded or updated. Reload this Mini Muse tab to reconnect, then try again.";
 
 window.addEventListener("message", async event => {

@@ -3,9 +3,16 @@
 // defines them and asks for approvals; agent/run.js calls runBrowserTool on a
 // client_tool event). The extension is optional.
 
+// muse-bridge.js marks the page when the extension is running in this tab.
+const noBridge = () => location.hostname !== "mini-muse-project.vercel.app" && location.hostname !== "localhost"
+  ? `Mini Muse Browser Bridge did not respond: the extension only works on https://mini-muse-project.vercel.app, and this tab is ${location.host}.`
+  : document.documentElement.dataset.museBridge
+    ? "Mini Muse Browser Bridge is installed but did not respond — reload this Mini Muse tab, or reload the extension at chrome://extensions."
+    : "Mini Muse Browser Bridge did not respond: the Chrome extension isn't installed or enabled in this Chrome profile, or it was added after this tab opened — reload this Mini Muse tab.";
+
 const request = (request) => new Promise((resolve, reject) => {
   const id = crypto.randomUUID();
-  const timer = setTimeout(() => { cleanup(); reject(new Error("Mini Muse Browser Bridge did not respond: the Chrome extension isn't installed or enabled. Don't retry browser tools this turn. To read a page use web_open; to find openings use jobs_search or web_search. Only filling in an application form needs the extension.")); }, 12_000);
+  const timer = setTimeout(() => { cleanup(); reject(new Error(noBridge() + " Don't retry browser tools this turn. To read a page use web_open; to find openings use jobs_search or web_search. Only filling in an application form needs the extension.")); }, 12_000);
   const receive = event => {
     if (event.source !== window || event.origin !== window.location.origin || event.data?.source !== "mini-muse-extension" || event.data.id !== id) return;
     cleanup(); event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.result);
