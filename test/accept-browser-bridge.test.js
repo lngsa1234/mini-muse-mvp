@@ -18,7 +18,7 @@ test("browser-bridge AC2: browser_fill refuses when there are no fields", async 
 
 test("browser-bridge AC3: clicking Submit shows the filled form and a Submit now button", async () => {
   const ctx = relayCtx(); const cards = [];
-  const h = { ask: async (_tool, card) => { cards.push(card); return true; }, refusal: () => "refused" };
+  const h = { ask: async (_tool, card) => { cards.push(card); return true; }, act() {}, refusal: () => "refused" };
   await tool("browser_click").run({ selector: "#submit", description: "Submit application" }, ctx, h);
   assert.equal(cards[0].heading, "Ready to submit this application?");
   assert.equal(cards[0].yes, "Submit now");

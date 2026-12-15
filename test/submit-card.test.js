@@ -88,8 +88,9 @@ test("'Go — submit Toast' on a filled form goes straight to the final card", a
   await answerWait(t.store, U, card.id, { answer: true });
   const msg = await running;
   assert.equal(t.llm.seen.length, 0, "no model step between 'go' and the card");
-  assert.equal(msg.text, "Submitted your Toast application. Check the tab for the site's confirmation.");
-  assert.equal(t.repo.data.goals[0].applications[0].status, "applied");
+  // No thank-you page and no Gmail here: Muse says so itself and doesn't mark it applied.
+  assert.match(msg.text, /^I clicked Submit on your Toast “Senior PM” application, but neither the page nor your Gmail shows a confirmation yet/);
+  assert.deepEqual([t.repo.data.goals[0].applications[0].status, t.repo.data.goals[0].applications[0].confirmation], ["drafted", "pending"]);
 });
 
 test("which messages mean 'send the filled form'", async () => {

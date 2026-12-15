@@ -55,6 +55,12 @@ export function normApplication(a, now = Date.now()) {
   if (url) out.url = url;
   const note = clip(a?.note, 300);
   if (note) out.note = note;
+  // Whether the site or the company confirmed a submit: "pending" until the
+  // confirmation page or email is seen (server/agent/confirm.js).
+  const confirmation = clip(a?.confirmation, 200);
+  if (confirmation) out.confirmation = confirmation;
+  const submitted = clip(a?.submitted_at, 40);
+  if (submitted && !Number.isNaN(Date.parse(submitted))) out.submitted_at = submitted;
   return out;
 }
 

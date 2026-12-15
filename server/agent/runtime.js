@@ -35,6 +35,7 @@ import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksAppl
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
 import { applicantFacts, answerFor, unanswered } from "./applicant.js";
+import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
 
@@ -467,6 +468,58 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     const intents = makeIntents(chatBefore);
     let reply = null, application = null, research = null, opened = null, lost = null;
 
+    // The tracked application a submit or a pending confirmation belongs to.
+    const appFor = async job => {
+      if (!job?.company) return null;
+      const goals = await ctx.goals();
+      for (const g of goals) for (const a of g.applications || []) if (String(a.company).toLowerCase() === String(job.company).toLowerCase()) return { goal: g, app: a };
+      return null;
+    };
+    const saveApp = (found, patch) => ctx.repo.updateGoal(found.goal.id, { application: { ...found.app, ...patch } }).catch(() => {});
+    const searchMail = async job => {
+      if (!tool("mail_search")) return { checked: false, found: null };
+      try { return { checked: true, found: findConfirmation(await tool("mail_search").execute({ query: confirmationQuery(job) }), job, job.submitted_at) }; }
+      catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; return { checked: false, found: null }; }
+    };
+    async function settleSubmit() {
+      const acts = msg.acts || [];
+      const confirmed = acts.some(a => a.tool === "browser_click" && /site confirmed the application/.test(a.label || ""));
+      const pending = acts.some(a => a.tool === "browser_click" && /clicked Submit; no confirmation/.test(a.label || ""));
+      if (!confirmed && !pending) return;
+      const job = msg.applyingTo || ctx.applyingTo || null;
+      const found = await appFor(job);
+      const name = job?.company ? `${job.company}${job.role ? ` “${job.role}”` : ""} application` : "application";
+      const now = new Date().toISOString();
+      if (confirmed) {
+        if (found) await saveApp(found, { status: "applied", submitted_at: now, confirmation: "the site's confirmation page" });
+        msg.text = `Submitted: the site confirmed it received your ${name}.${found ? " I've marked it applied." : ""}\n\n${withoutCheckYourself(msg.text)}`.trim();
+        return;
+      }
+      // No thank-you on the page: look for the company's email.
+      const mail = await searchMail({ ...job, submitted_at: now });
+      if (mail.found) {
+        if (found) await saveApp(found, { status: "applied", submitted_at: now, confirmation: `email: ${mail.found.subject}` });
+        msg.text = `Submitted: ${job?.company || "the company"} emailed a confirmation (“${mail.found.subject}”).${found ? " I've marked it applied." : ""}\n\n${withoutCheckYourself(withoutClaims(msg.text))}`.trim();
+        return;
+      }
+      if (found) await saveApp(found, { submitted_at: now, confirmation: "pending" });
+      msg.text = `I clicked Submit on your ${name}, but neither the page nor your Gmail shows a confirmation yet${mail.checked ? "" : " (Gmail isn't connected, so I can only go by the page)"}. ${mail.checked ? "I'll check Gmail again when you next message me and in the morning check-in, and mark it applied when the confirmation arrives." : "Connect Gmail in Settings and I'll watch for the confirmation."}\n\n${withoutClaims(msg.text)}`.trim();
+    }
+
+    // Applications sent earlier whose confirmation hasn't arrived: check Gmail
+    // now, quietly, and mention it only when one has come in.
+    let confirmedNote = "";
+    try {
+      const waiting = (goals || []).flatMap(g => (g.applications || []).filter(a => a.confirmation === "pending").map(a => ({ goal: g, app: a })));
+      for (const w of waiting.slice(0, 3)) {
+        const mail = await searchMail({ company: w.app.company, url: w.app.url, submitted_at: w.app.submitted_at });
+        if (mail.found) {
+          await saveApp(w, { status: "applied", confirmation: `email: ${mail.found.subject}` });
+          confirmedNote += `Good news: ${w.app.company} emailed a confirmation for your application (“${mail.found.subject}”), so I've marked it applied.\n\n`;
+        }
+      }
+    } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
+
     // The job's posting, found in code: the company's board on Greenhouse, Lever
     // or Ashby (best title match), else a web search result on a job site that
     // names the company. Never left to the model, which tended to hand the
@@ -646,11 +699,9 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           if (button) {
             msg.text = "Here's the final preview. Press Submit now on the card when it looks right."; show();
             const out = await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
-            if (typeof out === "string") reply = "OK, I didn't submit it. The form is still filled in your Chrome tab.";
-            else {
-              reply = `Submitted${job ? ` your ${job.company} application` : ""}. Check the tab for the site's confirmation.`;
-              if (job && tool("track_application")) await tool("track_application").execute({ goal_id: job.goal_id, company: job.company, role: job.role, status: "applied" }).catch(() => {});
-            }
+            // Approved or not, settleSubmit() (end of turn) says what happened and
+            // sets the job's status only on a confirmation.
+            reply = typeof out === "string" ? "OK, I didn't submit it. The form is still filled in your Chrome tab." : "";
           }
         } catch (e) {
           if (e?.code === "cancelled" || e?.code === "parked") throw e;
@@ -715,6 +766,11 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; msg.text = reply; }
       }
     }
+
+    // 6. A Submit went out this turn: Muse finds out whether it went through
+    // (the page, then Gmail) and says so itself; the job's status follows.
+    await settleSubmit();
+    if (confirmedNote) msg.text = confirmedNote + (msg.text || "");
   } catch (e) {
     if (e?.code === "parked") {
       const mins = Math.max(1, Math.round(T.approval / 60_000));

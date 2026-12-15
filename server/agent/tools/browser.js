@@ -198,10 +198,15 @@ export default {
         if (!submits) return out;
         // Did it go through? Read the page again: a confirmation, or the form
         // still there (often with a required field it rejected).
-        await new Promise(r => setTimeout(r, ctx.timeouts?.pageLoad ?? 2500));
-        const after = await relay(ctx, "browser_snapshot", {}).catch(() => null);
-        const confirmed = CONFIRMED.test(`${after?.title || ""} ${String(after?.text || "").slice(0, 4000)}`);
-        if (confirmed) { h.act("the site confirmed the application was received"); return { ...out, submitted: true, page: pageName(after), note: "The site shows a confirmation: the application went through. Mark the job applied with track_application." }; }
+        // Sites often show their thank-you a few seconds later: look for ~10s.
+        let after = null, confirmed = false;
+        for (let i = 0; i < 4 && !confirmed; i++) {
+          await new Promise(r => setTimeout(r, ctx.timeouts?.pageLoad ?? 2500));
+          after = await relay(ctx, "browser_snapshot", {}).catch(() => null);
+          confirmed = CONFIRMED.test(`${after?.title || ""} ${String(after?.text || "").slice(0, 6000)}`);
+        }
+        if (confirmed) { h.act("the site confirmed the application was received"); return { ...out, submitted: true, page: pageName(after), note: "The site shows a confirmation: the application went through." }; }
+        h.act("clicked Submit; no confirmation on the page yet");
         const still = await relay(ctx, "browser_fields", {}).catch(() => null);
         const missing = (still?.fields || []).filter(f => f.required && !f.sensitive && !(f.attached || f.checked || String(f.value || "").trim())).map(f => f.label || f.selector);
         return { ...out, submitted: "unconfirmed", page: pageName(after), still_required: missing,

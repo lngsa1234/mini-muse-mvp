@@ -53,10 +53,12 @@ async function fakeExtension(page, { prefilled = false } = {}) {
       window.__ext.push(request);
       // Remembers what was filled, like a real form, so the Submit card can show it.
       if (request.type === "fill") for (const f of request.fields) { const x = fields.find(y => y.selector === f.selector); if (x && !x.sensitive) x.value = f.value; }
+      if (request.type === "click" && request.selector === "#submit") window.__submitted = true;
       if (request.type === "upload") { const x = fields.find(y => y.selector === request.selector); if (x) x.attached = request.name; }
       const url = "https://boards.greenhouse.io/acme/jobs/1";
       const result = request.type === "fields" ? { title: "Apply – Acme", url, fields }
-        : request.type === "snapshot" ? { title: "Senior Product Manager – Acme", url, text: "Apply for this job", links: [], buttons: [{ text: "Submit application", selector: "#submit", submits: true }] }
+        // After Submit the site shows its thank-you, like a real one.
+        : request.type === "snapshot" ? (window.__submitted ? { title: "Thank you – Acme", url, text: "Thank you for applying! We've received your application.", links: [], buttons: [] } : { title: "Senior Product Manager – Acme", url, text: "Apply for this job", links: [], buttons: [{ text: "Submit application", selector: "#submit", submits: true }] })
         : request.type === "fill" ? { filled: request.fields.map(f => f.selector), skipped: [] }
         : request.type === "describe" ? { text: "Submit application", tag: "button", submits: true, opensApplication: false }
         : request.type === "click" ? { clicked: request.selector } : { ok: true };
@@ -123,9 +125,10 @@ test.describe("J1 Land interviews within a deadline", () => {
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit now" }).click();
-    await expect(lastReply(page)).toHaveText("Submitted.");
-    // The click, then Muse reads the page again to see whether it went through.
-    expect((await extRequests(page)).slice(-3)).toEqual(["click", "snapshot", "fields"]);
+    // Muse saw the site's thank-you and says so itself; the job is marked applied.
+    await expect(lastReply(page)).toHaveText(/^Submitted: the site confirmed it received your Acme .*application\. I've marked it applied\./, { timeout: 10_000 });
+    // The click, then Muse reads the page again: the thank-you confirms it, so no more reads.
+    expect((await extRequests(page)).slice(-2)).toEqual(["click", "snapshot"]);
     await goTo(page, "library");
     await expect(page.locator("#libList")).toContainText("Résumé — Acme Senior PM");
     await goTo(page, "goals");
