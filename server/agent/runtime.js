@@ -495,7 +495,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     // site is still waiting for. Times in the user's time zone.
     const when = d => { try { return new Date(d).toLocaleString("en-US", { timeZone: ctx.tz || "UTC", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return d; } };
     async function applicationStatus(job) {
-      if (!tool("mail_search")) return `I can't check: ${gmailProblem(null)}.`;
+      if (!tool("mail_search")) return `I can't check: ${gmailProblem(null)}. Connect Gmail in Settings and I'll look for ${job.company}'s confirmation; or, if you know it went through, click the job's status on the Goals page.`;
       let mails;
       try { mails = await tool("mail_search").execute({ query: confirmationQuery(job) }); }
       catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; return `I can't check Gmail right now: ${gmailProblem({ error: e?.message || String(e) })}.`; }

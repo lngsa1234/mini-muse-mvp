@@ -145,9 +145,9 @@ test.describe("J1 Land interviews within a deadline", () => {
       ]
     });
     await ask(page, "Check whether my application went through");
-    await expect(lastReply(page)).toContainText("connect Gmail", { timeout: 20_000 });
+    // Answered in code (no Gmail to check): says so and how to fix it; nothing is marked applied.
+    await expect(lastReply(page)).toContainText("Connect Gmail in Settings", { timeout: 20_000 });
     expect(await offered(page)).not.toContain("mail_search");
-    expect((await toolReplies(page)).some(r => /no proof it was submitted/.test(r))).toBe(true);
     await goTo(page, "goals");
     await expect(page.locator(".app-st")).toHaveText("drafted");
   });
