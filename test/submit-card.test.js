@@ -53,7 +53,7 @@ test("asked to submit, Muse first goes to the tracked job's tab, never the last 
   const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "Filled what I could." }] });
   const running = t.turn({ text: "please submit the application" });
   const first = await waitForEvent(t.events, "client_tool", 1);
-  assert.deepEqual([first.name, first.input], ["browser_focus", { url: "https://careers.parallelpartners.example/jobs/42" }]);
+  assert.deepEqual([first.name, first.input], ["browser_focus", { url: "https://careers.parallelpartners.example/jobs/42", company: "ParallelPartners" }]);
   await answerWait(t.store, U, first.waitId, { result: { focused: "https://careers.parallelpartners.example/jobs/42", opened: false } });
   for (let n = 2; n <= 4; n++) {
     const req = await waitForEvent(t.events, "client_tool", n).catch(() => null);
@@ -117,4 +117,30 @@ test("the full résumé for the job is used, and Submit waits for required field
     { label: "Email", required: true, value: "a@b.c" }, { label: "Phone", required: true, value: "" },
     { label: "Resume", type: "file", required: true, attached: "r.pdf" }, { label: "I agree", type: "checkbox", required: true, checked: false },
     { label: "Password", required: true, sensitive: true }] }), ["Phone", "I agree"]);
+});
+
+
+test("no tab shows the job and there's no link: Muse finds the posting itself, never asks the user to switch tabs", async () => {
+  const goal = { id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "Toast", role: "Senior PM", status: "drafted" }] };
+  const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "Looking for the Toast posting." }] });
+  const running = t.turn({ text: "please submit the Toast application" });
+  const first = await waitForEvent(t.events, "client_tool", 1);
+  assert.deepEqual([first.name, first.input], ["browser_focus", { url: "", company: "Toast" }]);
+  await answerWait(t.store, U, first.waitId, { error: "No open tab shows the Toast job, and there's no link for it." });
+  await running;
+  const sent = JSON.stringify(t.llm.seen[0]);
+  assert.match(sent, /Don't ask the user to open or switch tabs: find the posting yourself \(jobs_search with boards \[\\"greenhouse:toast\\",\\"lever:toast\\",\\"ashby:toast\\"\]/);
+  assert.equal(t.events.filter(e => e[0] === "client_tool").length, 1, "no snapshot of whatever tab was last used");
+});
+
+test("the tab is another company's job (LinkedIn): Muse finds the right posting instead of filling it", async () => {
+  const goal = { id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "Toast", role: "Senior PM", status: "drafted", url: "https://www.linkedin.com/jobs/view/111" }] };
+  const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "Finding it." }] });
+  const running = t.turn({ text: "submit the Toast application" });
+  const answers = { browser_focus: { focused: "https://www.linkedin.com/jobs/view/222", opened: false },
+    browser_snapshot: { title: "Staff Engineer | Acme | LinkedIn", url: "https://www.linkedin.com/jobs/view/222", text: "About the job. Responsibilities. Qualifications. Apply" } };
+  for (let n = 1; n <= 2; n++) { const req = await waitForEvent(t.events, "client_tool", n); await answerWait(t.store, U, req.waitId, { result: answers[req.name] }); }
+  const msg = await running;
+  assert.equal(msg.text, "Finding it.");
+  assert.match(JSON.stringify(t.llm.seen[0]), /apply to the Toast Senior PM job, but no Chrome tab shows it/);
 });

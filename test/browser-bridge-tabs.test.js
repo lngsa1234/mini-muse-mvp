@@ -105,3 +105,17 @@ test("focus works in the job's tab, keeps an Apply tab opened from it, else open
   // Not open anywhere: open it.
   assert.equal((await ask({ type: "focus", url: "https://jobs.lever.co/other/9" })).opened, "https://jobs.lever.co/other/9");
 });
+
+test("focus by company: a tab naming the company counts; another job on the same site doesn't", async () => {
+  const tabs = [
+    { id: 1, url: "https://www.linkedin.com/jobs/view/222", title: "Staff Engineer | Acme | LinkedIn", lastAccessed: 50 },
+    { id: 2, url: "https://job-boards.greenhouse.io/toast/jobs/7", title: "Job Application for Senior PM at Toast", lastAccessed: 10 }
+  ];
+  const { listeners, ask } = await loadBackground(tabs);
+  await listeners.activated({ tabId: 1 });
+  assert.equal((await ask({ type: "focus", url: "https://www.linkedin.com/jobs/view/111", company: "Toast" })).tabId, 2);
+  assert.equal((await ask({ type: "focus", url: "", company: "Toast" })).tabId, 2);
+  await assert.rejects(ask({ type: "focus", url: "", company: "Figma" }), /No open tab shows the Figma job/);
+  // Not open and only a link: open it.
+  assert.equal((await ask({ type: "focus", url: "https://www.linkedin.com/jobs/view/333", company: "Figma" })).opened, "https://www.linkedin.com/jobs/view/333");
+});

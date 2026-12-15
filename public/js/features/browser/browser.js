@@ -26,7 +26,7 @@ const RUN = {
   // Waits briefly for the page to load before returning.
   browser_open: async ({ url }) => { const out = await request({ type: "open", url: String(url) }); await new Promise(r => setTimeout(r, 2000)); return out; },
   browser_snapshot: () => request({ type: "snapshot" }),
-  browser_focus: ({ url }) => request({ type: "focus", url: String(url) }),
+  browser_focus: ({ url, company }) => request({ type: "focus", url: url ? String(url) : "", company: company ? String(company) : "" }),
   browser_fields: () => request({ type: "fields" }),
   browser_fill: ({ fields }) => request({ type: "fill", fields: Array.isArray(fields) ? fields : [] }),
   // The server only sends this after the user approved the click.

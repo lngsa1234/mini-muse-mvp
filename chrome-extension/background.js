@@ -24,7 +24,7 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 
 async function dispatch(request) {
   if (request?.type === "open") return openPage(request.url);
-  if (request?.type === "focus") return focusPage(request.url);
+  if (request?.type === "focus") return focusPage(request.url, request.company);
   // The remembered tab may be closed or have moved to a Chrome page: fall back
   // to the most recently used website tab.
   let tab = lastTargetTabId ? await chrome.tabs.get(lastTargetTabId).catch(() => null) : null;
@@ -118,22 +118,28 @@ async function findRecentTarget() {
   return target?.id || null;
 }
 
-// Work in the tab that shows this job: the tab already working on this site (or
-// one opened from it, like an Apply tab on Greenhouse), else an open tab on the
-// same page or site, else open the job in a new tab.
-async function focusPage(value) {
-  let want;
-  try { want = new URL(String(value)); } catch { throw new Error("Mini Muse can only focus a valid http(s) URL."); }
+// Work in the tab that shows this job: the job's own page, or a tab whose title
+// or address names the company (an Apply tab on Greenhouse says "…at Toast"),
+// or an application tab opened from one of those. Else open the job's link.
+// Another job on the same site (LinkedIn) doesn't count.
+const squash = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+async function focusPage(value, company) {
+  let want = null;
+  if (value) { try { want = new URL(String(value)); } catch { throw new Error("Mini Muse can only focus a valid http(s) URL."); } }
+  const name = squash(company).length >= 3 ? squash(company) : "";
+  if (!want && !name) throw new Error("Give the job's URL or its company.");
   const tabs = (await chrome.tabs.query({})).filter(isTarget);
-  const host = t => { try { return new URL(t.url).hostname; } catch { return ""; } };
-  const path = t => { try { return new URL(t.url).pathname.replace(/\/$/, ""); } catch { return ""; } };
-  const sameSite = t => host(t) === want.hostname;
-  const current = tabs.find(t => t.id === lastTargetTabId);
-  if (current && (sameSite(current) || tabs.some(o => o.id === current.openerTabId && sameSite(o)))) return { focused: current.url, tabId: current.id, opened: false };
+  const parts = t => { try { const u = new URL(t.url); return [u.hostname, u.pathname.replace(/\/$/, "")]; } catch { return ["", ""]; } };
+  const samePage = t => { if (!want) return false; const [h, p] = parts(t); return h === want.hostname && p.startsWith(want.pathname.replace(/\/$/, "")) && (p.length > 1 || want.pathname.length <= 1); };
+  const named = t => !!name && squash(`${t.title} ${t.url}`).includes(name);
+  const isJob = t => samePage(t) || named(t);
   const recent = list => list.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
-  const match = recent(tabs.filter(t => sameSite(t) && path(t).startsWith(want.pathname.replace(/\/$/, "")))) || recent(tabs.filter(sameSite));
+  const current = tabs.find(t => t.id === lastTargetTabId);
+  if (current && (isJob(current) || tabs.some(o => o.id === current.openerTabId && isJob(o)))) return { focused: current.url, tabId: current.id, opened: false };
+  const match = recent(tabs.filter(samePage)) || recent(tabs.filter(named));
   if (match) { lastTargetTabId = match.id; return { focused: match.url, tabId: match.id, opened: false }; }
-  return { ...(await openPage(want.toString())), focused: want.toString() };
+  if (want) return { ...(await openPage(want.toString())), focused: want.toString() };
+  throw new Error(`No open tab shows the ${company} job, and there's no link for it.`);
 }
 
 async function openPage(value) {
