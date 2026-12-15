@@ -224,11 +224,18 @@ export function makeIntents(chatBefore) {
   // message, else the only one being worked on (drafted, then saved).
   function trackedJob(text, goals) {
     const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const apps = (goals || []).flatMap(g => (g.applications || []).map(a => ({ ...a, goal_id: g.id }))).filter(a => a.company && ["saved", "drafted"].includes(a.status))
+    const all = (goals || []).flatMap(g => (g.applications || []).map(a => ({ ...a, goal_id: g.id }))).filter(a => a.company)
       .map(a => ({ ...a, url: /^https?:/i.test(a.url || "") ? a.url : "" }));
-    const said = norm(text) + " " + norm(lastAssistantText);
-    const named = apps.filter(a => norm(a.company).length >= 3 && said.includes(norm(a.company)));
-    if (named.length) return named[0];
+    const apps = all.filter(a => ["saved", "drafted"].includes(a.status));
+    // A company the user names is found whatever its status ("submit the Toast
+    // application" after Toast was marked applied); this message first, then
+    // Muse's last one, open jobs before ones already sent.
+    const has = (s, a) => norm(a.company).length >= 3 && norm(s).includes(norm(a.company));
+    const open = a => ["saved", "drafted"].includes(a.status) ? 0 : 1;
+    const named = all.filter(a => has(text, a)).sort((x, y) => open(x) - open(y));
+    if (named.length) return /\breapply\b|\bapply again\b|didn'?t go through/i.test(text) ? { ...named[0], status: "drafted" } : named[0];
+    const earlier = apps.filter(a => has(lastAssistantText, a));
+    if (earlier.length) return earlier[0];
     const drafted = apps.filter(a => a.status === "drafted");
     return drafted.length === 1 ? drafted[0] : apps.length === 1 ? apps[0] : null;
   }
@@ -510,6 +517,11 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       // it), never whatever tab the user happened to use last.
       const job = !url && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
       // lost: the job Muse must find itself (no tab shows it, or the tab is another job)
+      // Already sent (applied, interview, offer, rejected): say so rather than
+      // working in some tab to send it again.
+      if (job && reply == null && !["saved", "drafted"].includes(job.status)) {
+        reply = `Your ${job.company}${job.role ? ` “${job.role}”` : ""} application is already marked ${job.status}${job.status === "applied" ? ": the submit went through" : ""}. Look for the site's confirmation email to be sure. If it didn't go through, open the application and tell me “reapply to ${job.company}”.`;
+      }
       if (job && reply == null) {
         let focus = null;
         try { focus = await tool("browser_focus").execute({ url: job.url || undefined, company: job.company }); }
@@ -533,7 +545,9 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           // A job page, but not this company's (another posting on LinkedIn):
           // Muse finds the right posting itself instead of asking the user.
           if (job && looksLikeJobPage(application.page) && !mentions(application.page, job.company)) { lost = job; application = null; throw Object.assign(new Error("other job"), { code: "not_job_page" }); }
-          if (!looksLikeJobPage(application.page)) {
+          // No tracked job to check against: the tab must be a job site by its
+          // address (a chat about job applications has all the job words).
+          if (!looksLikeJobPage(application.page, { byAddress: !job && !url && !opened })) {
             const which = job ? `the ${job.company} job` : "the job";
             reply = `The Chrome tab I'd work in is ${pageName(application.page)}, which isn't a job application, so I didn't read or fill anything there. Open ${which}'s application in Chrome${job ? "" : " or paste its link here"}, then ask me again.`;
             application = null;
