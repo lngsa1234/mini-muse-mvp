@@ -24,7 +24,7 @@ test("headings and file names", () => {
 
 test("browser_attach_resume sends the Library résumé as a PDF to the upload field", async () => {
   const sent = [], acts = [];
-  const ctx = { docs: async () => [{ id: "d1", title: "Résumé — Acme Senior PM", text: RESUME }], clientTool: async (name, input) => { if (name === "browser_snapshot") return { title: "Senior PM – Acme", url: "https://jobs.lever.co/acme/1/apply", text: "Apply" }; sent.push([name, input]); return { attached: input.name, bytes: 1 }; } };
+  const ctx = { docs: async () => [{ id: "d1", title: "Résumé — Acme Senior PM", text: RESUME }], clientTool: async (name, input) => { if (name === "browser_snapshot") return { title: "Senior PM – Acme", url: "https://jobs.lever.co/acme/1/apply", text: "Apply" }; if (name === "browser_fields") return { fields: [{ selector: "frame:3 #resume", label: "Resume/CV", type: "file" }, { selector: "frame:3 #cover", label: "Cover Letter", type: "file" }] }; sent.push([name, input]); return { attached: input.name, bytes: 1 }; } };
   const out = await tool("browser_attach_resume").run({ selector: "frame:3 #resume", doc_id: "d1" }, ctx, { act: a => acts.push(a) });
   assert.equal(sent[0][0], "browser_upload");
   assert.equal(sent[0][1].selector, "frame:3 #resume");
@@ -38,4 +38,13 @@ test("browser_attach_resume refuses a missing doc or one that isn't a résumé",
   const ctx = { docs: async () => [{ id: "n1", title: "Trip notes", text: "Day 1: museums" }], clientTool: async () => { throw new Error("should not upload"); } };
   await assert.rejects(tool("browser_attach_resume").run({ selector: "#f", doc_id: "zz" }, ctx, { act() {} }), /No document zz/);
   await assert.rejects(tool("browser_attach_resume").run({ selector: "#f", doc_id: "n1" }, ctx, { act() {} }), /doesn't look like a résumé/);
+});
+
+test("browser_attach_resume finds the résumé upload when the model's selector is wrong", async () => {
+  const sent = [];
+  const fieldsWith = files => async (name, input) => { if (name === "browser_snapshot") return { title: "Apply", url: "https://boards.greenhouse.io/acme/jobs/1", text: "" }; if (name === "browser_fields") return { fields: files }; sent.push([name, input.selector]); return { attached: input.name }; };
+  const docs = async () => [{ id: "d1", title: "Résumé — Acme", text: RESUME }];
+  await tool("browser_attach_resume").run({ selector: "#upload-resume", doc_id: "d1" }, { docs, clientTool: fieldsWith([{ selector: "frame:3 #cover", label: "Cover Letter", type: "file" }, { selector: "frame:3 #resume", label: "Resume/CV", type: "file" }]) }, { act() {} });
+  assert.deepEqual(sent, [["browser_upload", "frame:3 #resume"]]);
+  await assert.rejects(tool("browser_attach_resume").run({ selector: "#x", doc_id: "d1" }, { docs, clientTool: fieldsWith([{ selector: "#a", label: "Portfolio", type: "file" }, { selector: "#b", label: "Cover Letter", type: "file" }]) }, { act() {} }), /Upload fields on the page: Portfolio \(#a\), Cover Letter \(#b\)/);
 });

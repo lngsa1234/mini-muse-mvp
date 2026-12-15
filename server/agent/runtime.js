@@ -133,6 +133,8 @@ export function filledEnough(form) {
 export function requiredEmpty(form) {
   return (form?.fields || []).filter(f => f.required && !f.sensitive && !(f.attached || f.checked || String(f.value || "").trim())).map(f => f.label || f.selector);
 }
+const CONTINUE = /^\s*(?:please\s+|ok(?:ay)?[,\s]+|can you\s+)?(?:try (?:it )?again|retry|again|continue|carry on|keep going|go on|resume|done|finished|i(?:'ve| have)? (?:done|attached|filled|fixed|opened) (?:it|that|them)|it'?s (?:done|open|there))\b[\s\S]{0,60}$/i;
+const APPLICATION_TALK = /\b(?:applications?|apply|résumé|resume|upload|attach|submit|form|chrome|tab|browser bridge)\b/i;
 // Where a company's job board probably is: Greenhouse, Lever and Ashby use the
 // company's name, lower case, without spaces ("Toast" -> greenhouse:toast).
 export const boardGuesses = company => { const slug = String(company || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return slug ? ["greenhouse", "lever", "ashby"].map(s => `${s}:${slug}`) : []; };
@@ -195,7 +197,10 @@ export function makeIntents(chatBefore) {
   // A question about an application already sent is not a request to apply.
   // Picking a job from the shortlist ("let's apply to Acme", "yes" to "which
   // ones should I apply to?") is not this: the model tailors a résumé first.
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)));
+  // "Try again", "continue", "done" right after Muse talked about an
+  // application carry on with it (the same code path as "submit the application").
+  const continuesApplication = message => CONTINUE.test(String(message || "")) && APPLICATION_TALK.test(lastAssistantText);
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");

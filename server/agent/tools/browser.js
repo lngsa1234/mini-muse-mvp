@@ -102,6 +102,17 @@ export default {
         if (!d) throw new Error(`No document ${doc_id}. Use docs_search to find the résumé's doc_id.`);
         if (!isResumeTitle(d.title) && !/\b(?:experience|education)\b/i.test(String(d.text || ""))) throw new Error(`“${d.title}” doesn't look like a résumé. Attach the tailored résumé for this job.`);
         await assertJobPage(ctx);
+        // The real upload field: the given one if it's a file field on the page
+        // (frame prefix restored), else the form's résumé/CV upload.
+        const form = await relay(ctx, "browser_fields", {}).catch(() => null);
+        const files = (form?.fields || []).filter(f => f.type === "file");
+        if (form && files.length) {
+          const bare = x => String(x).replace(/^frame:\d+ /, "");
+          const given = files.find(f => f.selector === String(selector)) || files.find(f => bare(f.selector) === bare(selector));
+          const cv = given || files.find(f => /r[ée]sum[ée]|\bcv\b/i.test(`${f.label} ${f.selector}`) && !/cover/i.test(f.label || "")) || (files.length === 1 ? files[0] : null);
+          if (!cv) throw new Error(`No résumé upload field matches ${selector}. Upload fields on the page: ${files.map(f => `${f.label || "unlabelled"} (${f.selector})`).join(", ")}.`);
+          selector = cv.selector;
+        } else if (form) throw new Error("This page has no file upload field. If the form has an \"Attach\" or \"Upload\" button, the upload field may appear after Apply is clicked, or on the next page.");
         const bytes = await resumePdf({ text: d.text, title: d.title });
         const name = resumeFileName({ text: d.text, title: d.title });
         const out = await relay(ctx, "browser_upload", { selector: String(selector), name, mime: "application/pdf", base64: Buffer.from(bytes).toString("base64") });

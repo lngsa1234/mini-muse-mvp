@@ -115,8 +115,9 @@ test.describe("J1 Land interviews within a deadline", () => {
     // Muse fills it, checks what the Submit button does and reads the form again for the card;
     // nothing is clicked yet.
     // (browser_fill also reads the fields again to match each request to a real field.)
-    // (The empty résumé upload is attached in code right after the first read: snapshot, upload, fields.)
-    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "snapshot", "upload", "fields", "fields", "snapshot", "fields", "fill", "describe", "fields"]);
+    // (The empty résumé upload is attached in code right after the first read: snapshot and fields
+    // to find the real upload field, upload, then fields again.)
+    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "snapshot", "fields", "upload", "fields", "fields", "snapshot", "fields", "fill", "describe", "fields"]);
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit now" }).click();

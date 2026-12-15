@@ -35,3 +35,12 @@ test("no tracked job: a chat page full of job words isn't taken for an applicati
   assert.match(msg.text, /isn't a job application, so I didn't read or fill anything there/);
   assert.equal(t.llm.seen.length, 0);
 });
+
+test("'please try again' after Muse talked about the application carries on with it", async () => {
+  const { makeIntents } = await import("../server/agent/runtime.js");
+  const after = makeIntents([{ role: "assistant", text: "I tried to attach your résumé but the upload field could not be matched. Please attach it manually." }]);
+  for (const m of ["please try again", "try again", "continue", "done", "ok, I've attached it", "retry"]) assert.equal(after.wantsToApply(m), true, m);
+  const chat = makeIntents([{ role: "assistant", text: "Here's a recipe for banana bread." }]);
+  for (const m of ["please try again", "continue"]) assert.equal(chat.wantsToApply(m), false, m);
+  assert.equal(after.wantsToApply("try again but make it shorter, and also explain why the sky is blue in detail please"), false);
+});
