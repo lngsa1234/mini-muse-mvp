@@ -75,7 +75,7 @@ test("no thank-you page, but Toast's email is in Gmail: Muse says so and marks i
 test("nothing yet: pending, then a later turn finds the email and says so", async () => {
   const mail = [];
   const { t, msg } = await submitTurn({ afterText: "Apply", mail });
-  assert.match(msg.text, /^I clicked Submit on your Toast “Senior PM” application, but neither the page nor your Gmail shows a confirmation yet\. I'll check Gmail again/);
+  assert.match(msg.text, /^I clicked Submit on your Toast “Senior PM” application, but the page shows no confirmation and nothing from them is in your Gmail yet\. I'll check Gmail again/);
   assert.deepEqual([t.repo.data.goals[0].applications[0].status, t.repo.data.goals[0].applications[0].confirmation], ["drafted", "pending"]);
   mail.push({ from: "Toast <no-reply@toasttab.com>", subject: "Application received: Senior PM", preview: "", date: new Date(Date.now() + 60_000).toISOString() });
   const next = await t.turn({ text: "hi" });

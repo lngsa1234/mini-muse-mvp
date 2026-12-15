@@ -35,7 +35,7 @@ import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksAppl
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
 import { applicantFacts, answerFor, unanswered } from "./applicant.js";
-import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself } from "./confirm.js";
+import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
 
@@ -479,13 +479,58 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     const searchMail = async job => {
       if (!tool("mail_search")) return { checked: false, found: null };
       try { return { checked: true, found: findConfirmation(await tool("mail_search").execute({ query: confirmationQuery(job) }), job, job.submitted_at) }; }
-      catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; return { checked: false, found: null }; }
+      catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; return { checked: false, found: null, error: e?.message || String(e) }; }
+    };
+    const gmailProblem = mail => !tool("mail_search") ? "Gmail isn't connected" : /expired|reconnect/i.test(mail?.error || "") ? "your Google connection has expired (reconnect Google in Settings)" : mail?.error ? `Gmail answered with an error (${mail.error})` : "";
+    // The code the site emailed, from Gmail.
+    const codeFromMail = async job => {
+      if (!tool("mail_search")) return { code: "", problem: gmailProblem(null) };
+      try {
+        const msgs = await tool("mail_search").execute({ query: codeQuery(job) });
+        const m = findCodeEmail(msgs, job, job.submitted_at);
+        return { code: m ? codeIn(`${m.subject} ${m.preview}`) : "", from: m?.subject || "" };
+      } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; return { code: "", problem: gmailProblem({ error: e?.message || String(e) }) }; }
+    };
+    // Type the code into the page and press its button. The user already
+    // approved this application's Submit; the code only finishes it.
+    const enterCode = async code => {
+      const form = await tool("browser_fields").execute({}).catch(() => null);
+      const field = codeField(form);
+      if (!field) return "I couldn't find where to enter the code on the page.";
+      await tool("browser_fill").execute({ fields: [{ selector: field.selector, value: code }] });
+      const page = await tool("browser_snapshot").execute({}).catch(() => null);
+      const button = submitButton(page) || (page?.buttons || []).find(b => /verify|confirm|continue|submit|next/i.test(b.text));
+      if (!button) return "I entered the code, but couldn't find the button to confirm it.";
+      ctx.codeApproved = true;
+      try { await tool("browser_click").execute({ selector: button.selector, description: "Submit the verification code" }); }
+      finally { ctx.codeApproved = false; }
+      return "";
     };
     async function settleSubmit() {
       const acts = msg.acts || [];
       const confirmed = acts.some(a => a.tool === "browser_click" && /site confirmed the application/.test(a.label || ""));
       const pending = acts.some(a => a.tool === "browser_click" && /clicked Submit; no confirmation/.test(a.label || ""));
       const refused = acts.find(a => a.tool === "browser_click" && /the site didn't accept it: /.test(a.label || ""));
+      const codeAsked = acts.filter(a => a.tool === "browser_click").at(-1)?.label?.includes("asked for the code it emailed");
+      if (codeAsked && !confirmed) {
+        const job = { ...(msg.applyingTo || ctx.applyingTo || {}), submitted_at: new Date().toISOString() };
+        const name = job.company || "The site";
+        if (!settleSubmit.codeTried) {
+          settleSubmit.codeTried = true;
+          // The email can take a few seconds.
+          let got = await codeFromMail(job);
+          for (let i = 0; i < 3 && !got.code && !got.problem; i++) { await sleep(T.pageLoad ?? 4000); got = await codeFromMail(job); }
+          if (got.code) {
+            const problem = await enterCode(got.code);
+            if (!problem) return settleSubmit();   // the click after the code: confirmed, refused, or still pending
+            msg.text = `${name} accepted the form and emailed a verification code; I found it in Gmail, but ${problem.charAt(0).toLowerCase() + problem.slice(1)}`;
+            return;
+          }
+          msg.applyingTo = { ...(msg.applyingTo || ctx.applyingTo || {}), step: "code" };
+          msg.text = `Almost done: ${name} accepted the form and emailed you a verification code to finish the application. Paste the code here and I'll enter it.${got.problem ? ` (I couldn't read it from Gmail myself: ${got.problem}.)` : ""}`;
+          return;
+        }
+      }
       if (refused && !confirmed) {
         const job = msg.applyingTo || ctx.applyingTo || null;
         const why = refused.label.replace(/^.*the site didn't accept it: /, "");
@@ -499,7 +544,10 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       const now = new Date().toISOString();
       if (confirmed) {
         if (found) await saveApp(found, { status: "applied", submitted_at: now, confirmation: "the site's confirmation page" });
-        msg.text = `Submitted: the site confirmed it received your ${name}.${found ? " I've marked it applied." : ""}\n\n${withoutCheckYourself(msg.text)}`.trim();
+        // The model wrote its text before the confirmation: drop its own claims and
+        // its "no confirmation yet" / "check your email" lines.
+        const rest = withoutCheckYourself(withoutClaims(msg.text)).replace(/[^.!?\n]*\bno confirmation\b[^.!?\n]*[.!?]?/gi, "").trim();
+        msg.text = `Submitted: the site confirmed it received your ${name}.${found ? " I've marked it applied." : ""}${rest ? `\n\n${rest}` : ""}`;
         return;
       }
       // No thank-you on the page: look for the company's email.
@@ -510,7 +558,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         return;
       }
       if (found) await saveApp(found, { submitted_at: now, confirmation: "pending" });
-      msg.text = `I clicked Submit on your ${name}, but neither the page nor your Gmail shows a confirmation yet${mail.checked ? "" : " (Gmail isn't connected, so I can only go by the page)"}. ${mail.checked ? "I'll check Gmail again when you next message me and in the morning check-in, and mark it applied when the confirmation arrives." : "Connect Gmail in Settings and I'll watch for the confirmation."}\n\n${withoutClaims(msg.text)}`.trim();
+      msg.text = `I clicked Submit on your ${name}, but the page shows no confirmation${mail.checked ? " and nothing from them is in your Gmail yet. I'll check Gmail again when you next message me and in the morning check-in, and mark it applied when the confirmation arrives." : `, and I couldn't check Gmail: ${gmailProblem(mail)}.`}\n\n${withoutClaims(msg.text)}`.trim();
     }
 
     // Applications sent earlier whose confirmation hasn't arrived: check Gmail
@@ -605,6 +653,16 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         catch (e) { reply = `I couldn’t open the application page: ${e?.message || e}`; }
         // A freshly opened tab needs a moment to load before we read its form.
         if (opened) await sleep(T.pageLoad ?? 2500);
+      }
+      // The site is waiting for the code it emailed, and the user pasted it.
+      const waitingCode = ctx.applyingTo?.step === "code" ? codeIn(text) : "";
+      if (waitingCode && reply == null && tool("browser_focus")) {
+        msg.applyingTo = { ...ctx.applyingTo, step: "" };
+        await tool("browser_focus").execute({ url: ctx.applyingTo.url || "", company: ctx.applyingTo.company || "" }).catch(() => {});
+        settleSubmit.codeTried = true;
+        const problem = await enterCode(waitingCode);
+        if (problem) reply = problem;
+        else { await settleSubmit(); reply = msg.text; }
       }
       // Asked to apply to a job Muse is tracking: work in that job's tab (or open
       // it), never whatever tab the user happened to use last.

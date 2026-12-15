@@ -41,7 +41,26 @@ export const confirmationQuery = job => `newer_than:2d (${companyKeys(job).map(k
 
 // Sentences a reply must not contain when nothing confirmed the submit, and the
 // ones that hand the checking to the user.
-const CLAIMS = /[^.!?\n]*(?:successfully submitted|has been (?:successfully )?submitted|was submitted|submitted successfully|application is (?:now )?submitted)[^.!?\n]*[.!?]?/gi;
-const CHECK_YOURSELF = /[^.!?\n]*check (?:your )?(?:email|inbox|the (?:application )?tab)[^.!?\n]*[.!?]?/gi;
+const CLAIMS = /[^.!?\n]*(?:successfully (?:submitted|processed|sent|completed)|has been (?:successfully )?(?:submitted|processed|sent|completed)|was (?:successfully )?(?:submitted|processed)|(?:submitted|processed|completed) successfully|application is (?:now )?(?:submitted|complete))[^.!?\n]*[.!?]?/gi;
+const CHECK_YOURSELF = /[^.!?\n]*\bcheck (?:your |the )?(?:browser |application )?(?:email|e-mail|inbox|gmail|tab|page|browser)[^.!?\n]*[.!?]?/gi;
 export const withoutClaims = text => String(text || "").replace(CLAIMS, "").replace(CHECK_YOURSELF, "").replace(/\n{3,}/g, "\n\n").trim();
 export const withoutCheckYourself = text => String(text || "").replace(CHECK_YOURSELF, "").replace(/\n{3,}/g, "\n\n").trim();
+
+// The page after Submit asks for a code the site emailed (Toast does this).
+export const CODE_STEP = /\b(?:verification|confirmation|security|one[- ]time|6[- ]digit|access) code\b|\benter (?:the|your) code\b|\bwe(?:'ve| have)? (?:sent|emailed) (?:you )?(?:a|an) (?:\w+ )?code\b|\bcode (?:we|was) (?:sent|emailed)\b|\bverify your email\b/i;
+export const isCodeStep = (page, form) => CODE_STEP.test(`${page?.title || ""} ${String(page?.text || "").slice(0, 6000)}`) || !!codeField(form);
+export const codeField = form => (form?.fields || []).find(f => !f.sensitive && f.type !== "file" && /\b(?:verification |security |confirmation |one[- ]time |access )?code\b|\botp\b|passcode/i.test(`${f.label} ${f.selector}`) && !/postal|zip|country|area|promo|referral|coupon/i.test(f.label || "")) || null;
+// The code in an email or a user's message: 4–8 digits, or 6–8 letters and digits with at least one digit.
+export function codeIn(text) {
+  const t = String(text || "");
+  const m = t.match(/\b(\d{4,8})\b/) || t.match(/\b((?=[A-Z0-9]*\d)[A-Z0-9]{6,8})\b/);
+  return m ? m[1] : "";
+}
+// The company's code email, newest first, sent around the submit.
+export function findCodeEmail(messages, job, since) {
+  const keys = companyKeys(job);
+  const after = since ? new Date(since).getTime() - 10 * 60_000 : 0;
+  return (messages || []).filter(m => (!after || !m.date || new Date(m.date).getTime() >= after) && keys.some(k => squash(`${m.from} ${m.subject} ${m.preview}`).includes(k)) && /code/i.test(`${m.subject} ${m.preview}`) && codeIn(`${m.subject} ${m.preview}`))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+}
+export const codeQuery = job => `newer_than:1d (${companyKeys(job).map(k => `"${k}"`).join(" OR ") || "application"}) code`;

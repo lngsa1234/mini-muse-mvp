@@ -89,7 +89,7 @@ test("'Go — submit Toast' on a filled form goes straight to the final card", a
   const msg = await running;
   assert.equal(t.llm.seen.length, 0, "no model step between 'go' and the card");
   // No thank-you page and no Gmail here: Muse says so itself and doesn't mark it applied.
-  assert.match(msg.text, /^I clicked Submit on your Toast “Senior PM” application, but neither the page nor your Gmail shows a confirmation yet/);
+  assert.match(msg.text, /^I clicked Submit on your Toast “Senior PM” application, but the page shows no confirmation, and I couldn't check Gmail: Gmail isn't connected\./);
   assert.deepEqual([t.repo.data.goals[0].applications[0].status, t.repo.data.goals[0].applications[0].confirmation], ["drafted", "pending"]);
 });
 

@@ -7,6 +7,7 @@ import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
 import { isPlaceholder, unanswered } from "../applicant.js";
+import { isCodeStep, codeField } from "../confirm.js";
 
 // Once per turn, before any browser action: back to the tab of the application
 // this conversation is on. At 12:23 the user's answer went to the model, which
@@ -199,7 +200,10 @@ export default {
         // No Submit card while a required field is empty or holds a placeholder.
         const notReady = submits && form ? form.fields.filter(f => f.required && !f.sensitive && unanswered(f)) : [];
         if (notReady.length) throw new Error(`Not ready to submit: these required fields are empty or hold a placeholder: ${notReady.map(f => f.label || f.selector).join("; ")}. Fill them with browser_fill from the résumé and memory; ask the user, in one question, only for what neither says.`);
-        const ok = await h.ask("browser_click", submits
+        // The verification code after an approved Submit (entered by the runtime,
+        // never by the model) finishes that same application: no second card.
+        const codeOnly = ctx.codeApproved === true && /verification code/i.test(String(description));
+        const ok = codeOnly ? true : await h.ask("browser_click", submits
           ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector)), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });
         if (ok !== true) return h.refusal(ok);
@@ -218,6 +222,11 @@ export default {
           confirmed = CONFIRMED.test(`${after?.title || ""} ${String(after?.text || "").slice(0, 6000)}`);
         }
         if (confirmed) { h.act("the site confirmed the application was received"); return { ...out, submitted: true, page: pageName(after), note: "The site shows a confirmation: the application went through." }; }
+        const afterForm = await relay(ctx, "browser_fields", {}).catch(() => null);
+        if (isCodeStep(after, afterForm)) {
+          h.act("the site asked for the code it emailed");
+          return { ...out, submitted: "code", code_field: codeField(afterForm)?.selector || null, page: pageName(after), note: "The site accepted the form and emailed a verification code; Muse enters it next." };
+        }
         h.act("clicked Submit; no confirmation on the page yet");
         const still = await relay(ctx, "browser_fields", {}).catch(() => null);
         const missing = (still?.fields || []).filter(f => f.required && !f.sensitive && !(f.attached || f.checked || String(f.value || "").trim())).map(f => f.label || f.selector);

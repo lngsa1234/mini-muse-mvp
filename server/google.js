@@ -49,6 +49,9 @@ function tokenCookie(tokens, env) { return `${TOKEN_COOKIE}=${encodeURIComponent
 async function exchange(params) {
   const res = await fetch(TOKEN_URL, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
   const data = await res.json();
+  // invalid_grant ("Bad Request"): the refresh token expired or was revoked.
+  // Apps in Google's "Testing" mode get refresh tokens that last 7 days.
+  if (!res.ok && data.error === "invalid_grant") throw Object.assign(new Error("Your Google connection has expired. Reconnect Google in Mini Muse's Settings."), { status: 401, expired: true });
   if (!res.ok) throw new Error(data.error_description || data.error || "Google token exchange failed.");
   return data;
 }
