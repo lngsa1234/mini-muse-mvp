@@ -5,6 +5,7 @@ import { rankDocs } from "../../../public/js/features/library/rank.js";
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { rankJobs } from "../jobrank.js";
 import { findJobs } from "../findjobs.js";
+import { saveShortlist } from "../shortlist.js";
 import { tailorPrompt, checkTailored } from "../../../public/js/features/jobs/tailor.js";
 import { RESUME_WORD } from "../../../public/js/core/words.js";
 
@@ -40,7 +41,7 @@ export function findResume(docs) {
 
 export default {
   id: "jobs",
-  guidance: "Jobs: to find openings for the user, call find_jobs once with 2-3 themes and a location (their city or remote, e.g. \"Detroit, MI or remote\"). A theme is 1-2 job titles at the user's level plus 1-3 domain words, taken from the résumé AND what you know about the user — where they're strong and where they're heading (e.g. { titles: [\"Senior Product Manager\"], domains: [\"applied AI\", \"agent platform\"] } and { titles: [\"Senior Product Manager\"], domains: [\"connected vehicle\", \"automotive AI\"] }). Never search a bare title: it finds jobs in any field. find_jobs searches, filters, scores in parallel, ranks and broadens once by itself; present its ranking as it is — a ranked shortlist with links and one line per job (fit, pay, deadline, remote, how long it's been posted), the closing-soon ones first — then save the good fits (track_application, status saved, at most 5) and ask which ones to apply to. Write tailored résumés with tailor_resume only for the jobs the user picks (never docs_add with a placeholder); the one exception is a strong fit closing within 7 days, where you offer to start right away. Ask once for anything else you need to apply. If it finds no good fits, say what you searched and why the results were weak, and suggest different themes; don't list weak jobs. Use jobs_search and score_fit only for specific companies' boards the user names or a single posting, and rank_jobs after scoring those. Muse cannot search general job sites (LinkedIn, Indeed, Glassdoor and the like): their terms forbid automated searching; you may mention one for the user to browse themselves. Recommend applying only for strong or possible fits without dealbreakers. Tailored résumés come from tailor_resume, which keeps to what the original résumé truthfully supports.",
+  guidance: "Jobs: to find openings for the user, call find_jobs once with 2-3 themes and a location (their city or remote, e.g. \"Detroit, MI or remote\"). A theme is 1-2 job titles at the user's level plus 1-3 domain words, taken from the résumé AND what you know about the user — where they're strong and where they're heading (e.g. { titles: [\"Senior Product Manager\"], domains: [\"applied AI\", \"agent platform\"] } and { titles: [\"Senior Product Manager\"], domains: [\"connected vehicle\", \"automotive AI\"] }). Never search a bare title: it finds jobs in any field. find_jobs searches, filters, scores in parallel, ranks and broadens once by itself; present its ranking as it is — a ranked shortlist with links and one line per job (fit, pay, deadline, remote, how long it's been posted), the closing-soon ones first — and ask which ones to apply to (find_jobs saves the good fits on the job goal's tracker itself). Write tailored résumés with tailor_resume only for the jobs the user picks (never docs_add with a placeholder); the one exception is a strong fit closing within 7 days, where you offer to start right away. Ask once for anything else you need to apply. If it finds no good fits, say what you searched and why the results were weak, and suggest different themes; don't list weak jobs. Use jobs_search and score_fit only for specific companies' boards the user names or a single posting, and rank_jobs after scoring those. Muse cannot search general job sites (LinkedIn, Indeed, Glassdoor and the like): their terms forbid automated searching; you may mention one for the user to browse themselves. Recommend applying only for strong or possible fits without dealbreakers. Tailored résumés come from tailor_resume, which keeps to what the original résumé truthfully supports.",
   tools: [
     { name: "find_jobs", description: "The job search, in one call: give 1-3 themes, each { titles: 1-2 job titles at the user's level, domains: 1-3 domain words from their résumé and what you know about them (where they're strong and where they're heading) }, and a location like \"Detroit, MI or remote\". It searches employers' hiring sites for every theme, skips postings that aren't product roles or don't touch a theme, scores the rest against the Library résumé in parallel, ranks them (fits first, applications closing within two weeks first, then score, then pay; closed postings dropped), and broadens to adjacent titles once if fewer than 3 are good fits. Returns the ranked shortlist with a one-line reason each. Use it for any job search; use jobs_search and score_fit only for specific companies' boards or a single posting.",
       inputSchema: { type: "object", properties: {
@@ -53,6 +54,14 @@ export default {
           now: +ctx.now()
         });
         const { scored, ...result } = out;
+        // Saving the good fits is code's job: left to the model it never happened
+        // (Dec 14: Via, ParallelPartners, Bounteous ranked; only Toast tracked).
+        if (out.good) {
+          const { saved, goal_id } = await saveShortlist(ctx, h, out.ranked);
+          result.saved = saved;
+          result.next = String(result.next || "").replace(/,? and save them with track_application \(status saved\)/, "") +
+            (saved.length ? ` Muse already saved ${saved.length} of them on the goal's tracker (status saved) — don't call track_application for them.` : goal_id ? " They're already on the goal's tracker." : " There's no job goal to save them on yet; the user can create one.");
+        }
         h.act(`${out.searched.postings} postings for ${out.themes.length} theme${out.themes.length === 1 ? "" : "s"}, scored ${out.searched.scored}${out.broadened ? " (broadened)" : ""}: ${out.good} good fit${out.good === 1 ? "" : "s"}${out.ranked[0] && out.good ? `, top ${out.ranked[0].company}` : ""}`, { scored });
         return result;
       } },

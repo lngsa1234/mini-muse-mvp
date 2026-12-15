@@ -22,6 +22,7 @@
  * Events: user, msg (whole assistant message), text (partial text), phase,
  * client_tool, audit, data (fresh memory/contacts/docs/ideas/plans), error, done.
  */
+import { ANOTHER_JOB, nextJobs, proposeNext, pickedFromList, proposedIn } from "./shortlist.js";
 import { randomBytes } from "node:crypto";
 import { runLoop } from "./loop.js";
 import { rememberFromTurn } from "./automemory.js";
@@ -210,7 +211,9 @@ export function makeIntents(chatBefore) {
   // "Try again", "continue", "done" right after Muse talked about an
   // application carry on with it (the same code path as "submit the application").
   const continuesApplication = message => CONTINUE.test(String(message || "")) && APPLICATION_TALK.test(lastAssistantText);
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message));
+  // "2" answering Muse's "Other saved jobs" list picks that job.
+  const pickedJob = message => offersToApply(lastAssistantText) ? pickedFromList(message, lastAssistantText) : null;
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");
@@ -242,6 +245,7 @@ export function makeIntents(chatBefore) {
   let tailoredJobs = [];
   const setTailoredJobs = docs => { tailoredJobs = (docs || []).map(d => String(d.title || "").match(/^R[ée]sum[ée]\s*[—–]\s*([^·]+?)\s*·\s*(.+)$/)).filter(Boolean).map(m => ({ company: m[1].trim(), role: m[2].trim() })); };
   function trackedJob(text, goals) {
+    text = pickedJob(text) || text;
     const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const all = (goals || []).flatMap(g => (g.applications || []).map(a => ({ ...a, goal_id: g.id }))).filter(a => a.company)
       .map(a => ({ ...a, url: /^https?:/i.test(a.url || "") ? a.url : "" }));
@@ -257,7 +261,10 @@ export function makeIntents(chatBefore) {
       if (fromCv) return { ...fromCv, url: "", status: "drafted", untracked: true };
     }
     if (named.length) return /\breapply\b|\bapply again\b|didn'?t go through/i.test(text) ? { ...named[0], status: "drafted" } : named[0];
-    const earlier = apps.filter(a => has(lastAssistantText, a));
+    // Several named ("Next up: Via… Other saved jobs: 2. ParallelPartners…"):
+    // the one named first is the one a "yes" answers.
+    const at = a => norm(lastAssistantText).indexOf(norm(a.company));
+    const earlier = apps.filter(a => has(lastAssistantText, a)).sort((x, y) => at(x) - at(y));
     if (earlier.length) return earlier[0];
     // The application this conversation was working on (saved on Muse's
     // message when it went to that job), at any status: "try again" means it.
@@ -294,7 +301,7 @@ export function makeIntents(chatBefore) {
   // right after Muse said the form is ready to submit.
   const wantsToSubmit = message => wantsToApply(message) && (/\bsubmit\b/i.test(message) || (isAffirmation(message) && /\bsubmit\b/i.test(lastAssistantText)));
 
-  return { documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, planningRequest, trackedJob, wantsToSubmit, setTailoredJobs, tailoredFor: page => tailoredJobs.find(j => { const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return n(j.role).length > 8 && (n(page?.title).includes(n(j.role)) || n(j.role).includes(n(page?.title).slice(0, 40))); }) || null };
+  return { lastAssistantText, documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, planningRequest, trackedJob, wantsToSubmit, setTailoredJobs, tailoredFor: page => tailoredJobs.find(j => { const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return n(j.role).length > 8 && (n(page?.title).includes(n(j.role)) || n(j.role).includes(n(page?.title).slice(0, 40))); }) || null };
 }
 
 function documentCompletionReply(v) {
@@ -699,8 +706,18 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       }
       // Asked to apply to a job Muse is tracking: work in that job's tab (or open
       // it), never whatever tab the user happened to use last.
+      // "Submit another application": code picks the next tracked job and
+      // proposes it (Dec 15: the model asked for the company and link though
+      // find_jobs had ranked several).
+      const another = reply == null && !url && !resume && ANOTHER_JOB.test(text) && !isEmailRequest(text);
+      if (another) {
+        const list = nextJobs(goals, [ctx.applyingTo, proposedIn(intents.lastAssistantText)]);
+        // Not msg.applyingTo: until the user says yes, the conversation is still
+        // on the current application (Toast waiting for its emailed code).
+        reply = proposeNext(list);
+      }
       if (intents.wantsToApply(text)) intents.setTailoredJobs(await ctx.docs());
-      const job = !url && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
+      const job = !another && !url && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
       // lost: the job Muse must find itself (no tab shows it, or the tab is another job)
       // Already sent (applied, interview, offer, rejected): say so rather than
       // working in some tab to send it again.
@@ -710,6 +727,18 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       }
       // Remember which application this conversation is on, for "try again".
       if (job) msg.applyingTo = { company: job.company, role: job.role || "", url: job.url || "", goal_id: job.goal_id };
+      // A saved job has no tailored résumé yet: write it now (the user picked
+      // this job), so the upload is the tailored one.
+      if (job && reply == null && job.status === "saved" && job.url && tool("tailor_resume")) {
+        const k = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const has = (await ctx.docs()).some(d => /^R[ée]sum[ée]\s*[—–]/.test(d.title || "") && k(d.title).includes(k(job.company)));
+        if (!has) {
+          msg.text = `Tailoring your résumé for ${job.company}…`; show();
+          try { await tool("tailor_resume").execute({ company: job.company, role: job.role || "", url: job.url, goal_id: job.goal_id }); }
+          catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
+          msg.text = "";
+        }
+      }
       if (job && reply == null) {
         let focus = null;
         try { focus = await tool("browser_focus").execute({ url: job.url || undefined, company: job.company }); }

@@ -61,6 +61,9 @@ export function normApplication(a, now = Date.now()) {
   if (confirmation) out.confirmation = confirmation;
   const submitted = clip(a?.submitted_at, 40);
   if (submitted && !Number.isNaN(Date.parse(submitted))) out.submitted_at = submitted;
+  // The fit score find_jobs gave it (0-100): orders "apply to the next one".
+  const fit = Number(a?.fit);
+  if (a?.fit != null && a?.fit !== "" && Number.isFinite(fit)) out.fit = Math.max(0, Math.min(100, Math.round(fit)));
   return out;
 }
 
