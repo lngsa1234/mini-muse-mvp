@@ -49,7 +49,7 @@ async function inTab(tabId, request) {
     const out = await chrome.scripting.executeScript({
       target: frameIds ? { tabId, frameIds } : { tabId, allFrames: true },
       args: [type, arg ?? null],
-      func: (type, arg) => { try { return { ok: globalThis.__miniMuse[type](arg) }; } catch (e) { return { err: e?.message || String(e) }; } }
+      func: async (type, arg) => { try { return { ok: await globalThis.__miniMuse[type](arg) }; } catch (e) { return { err: e?.message || String(e) }; } }
     });
     return out.map(r => ({ frameId: r.frameId, ...(r.result || { err: "no answer" }) }));
   };
@@ -85,14 +85,15 @@ async function inTab(tabId, request) {
     const byFrame = new Map();
     for (const field of request.fields || []) { const [id, sel] = inFrame(field.selector); byFrame.set(id, [...(byFrame.get(id) || []), { ...field, selector: sel }]); }
     if (!byFrame.size) throw new Error("No form fields were provided.");
-    const filled = [], skipped = [], failed = [];
+    const filled = [], skipped = [], failed = [], picked = {};
     for (const [id, list] of byFrame) {
       const tag = s => id ? `frame:${id} ${s}` : s;
       const out = await one(id, "fill", list).catch(e => ({ filled: [], skipped: [], failed: list.map(f => ({ selector: f.selector, error: e.message })) }));
       filled.push(...out.filled.map(tag)); skipped.push(...out.skipped.map(tag));
       failed.push(...(out.failed || []).map(f => ({ ...f, selector: tag(f.selector) })));
+      for (const [k, v] of Object.entries(out.picked || {})) picked[tag(k)] = v;
     }
-    return { filled, skipped, failed, url: (await chrome.tabs.get(tabId)).url };
+    return { filled, skipped, failed, picked, url: (await chrome.tabs.get(tabId)).url };
   }
   if (request.type === "click" || request.type === "describe") {
     const [id, sel] = inFrame(request.selector);

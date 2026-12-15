@@ -114,8 +114,8 @@ test.describe("J1 Land interviews within a deadline", () => {
     // An apply request goes to the tracked Acme job's tab first, reads it (snapshot, fields), then
     // Muse fills it, checks what the Submit button does and reads the form again for the card;
     // nothing is clicked yet.
-    // (browser_fill checks the tab is a job page first: the second snapshot.)
-    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "fields", "snapshot", "fill", "describe", "fields"]);
+    // (browser_fill also reads the fields again to match each request to a real field.)
+    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "fields", "snapshot", "fields", "fill", "describe", "fields"]);
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit now" }).click();

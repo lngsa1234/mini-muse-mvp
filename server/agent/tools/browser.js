@@ -13,6 +13,20 @@ const relay = async (ctx, name, input) => ctx.clientTool(name, input);
 // field (from the Submit button's own frame), the attached files, and any
 // required field that's still empty. Sensitive fields are never shown.
 const MAX_ROWS = 14;
+// The real field for a fill request: the same selector, the same one without
+// a frame prefix the model dropped, else the field whose label best matches the
+// request's label (or the words in a made-up selector like "#location").
+const words = s => String(s || "").toLowerCase().replace(/^frame:\d+ /, "").split(/[^a-z0-9]+/).filter(w => w.length > 1 && !["input", "name", "id", "field", "the", "your", "select", "textarea", "type", "text"].includes(w));
+export function resolveField(req, fields) {
+  const sel = String(req.selector || ""), bare = s => String(s).replace(/^frame:\d+ /, "");
+  const hit = fields.find(f => f.selector === sel) || (sel && fields.find(f => bare(f.selector) === bare(sel)));
+  if (hit) return { ...req, selector: hit.selector };
+  const want = words(req.label || sel);
+  if (!want.length) return { ...req, unmatched: req.label || sel };
+  const score = f => { const have = new Set([...words(f.label), ...words(f.selector)]); return want.filter(w => have.has(w)).length / want.length; };
+  const best = fields.filter(f => !f.sensitive).map(f => [score(f), f]).sort((a, b) => b[0] - a[0])[0];
+  return best && best[0] >= 0.5 ? { ...req, selector: best[1].selector } : { ...req, selector: sel || "#none", unmatched: req.label || sel };
+}
 // Before typing into a page or uploading the résumé to it: it must be a job
 // posting or application. Typing into X's composer or uploading the résumé to
 // an unrelated site is exactly what the user doesn't want.
@@ -54,16 +68,21 @@ export default {
       run: async (_input, ctx) => relay(ctx, "browser_snapshot", {}) },
     { name: "browser_fields", client: true, writes: false, description: "Read the structured form fields of the selected Chrome tab: each field's CSS selector, label, type, whether it is required, dropdown options, and current value. Use this before browser_fill to know exactly what to fill and how. Fields marked sensitive (passwords, SSN, payment) are reported but must not be filled.", inputSchema: { type: "object", properties: {} },
       run: async (_input, ctx) => relay(ctx, "browser_fields", {}) },
-    { name: "browser_fill", client: true, writes: true, description: "Fill form fields in the selected Chrome tab from the applicant's résumé. Each field needs a CSS selector (from browser_fields) and a value. For checkboxes/radios pass true/false; for dropdowns pass the option value or visible label. Applies immediately so the user can review; it does NOT submit. Sensitive fields are skipped automatically.", inputSchema: { type: "object", properties: { fields: { type: "array", items: { type: "object", properties: { selector: S, value: S }, required: ["selector", "value"] } } }, required: ["fields"] },
+    { name: "browser_fill", client: true, writes: true, description: "Fill form fields in the selected Chrome tab from the applicant's résumé. Each field needs its selector from browser_fields (copy it exactly, \"frame:N …\" included) or its label, and a value. For checkboxes/radios pass true/false; for dropdowns pass the option value or visible label; for autocomplete fields (location, school) pass the text and the extension picks the matching suggestion. Applies immediately so the user can review; it does NOT submit. Sensitive fields are skipped automatically.", inputSchema: { type: "object", properties: { fields: { type: "array", items: { type: "object", properties: { selector: S, label: S, value: S }, required: ["value"] } } }, required: ["fields"] },
       run: async ({ fields }, ctx, h) => {
-        const list = Array.isArray(fields) ? fields : [];
-        if (!list.length) throw new Error("No fields to fill.");
+        const asked = Array.isArray(fields) ? fields : [];
+        if (!asked.length) throw new Error("No fields to fill.");
         await assertJobPage(ctx);
-        const out = await relay(ctx, "browser_fill", { fields: list });
+        // Point each request at a field that's really on the page: the model
+        // sometimes drops a "frame:N " prefix or makes up "#location".
+        const form = await relay(ctx, "browser_fields", {}).catch(() => null);
+        const list = asked.map(f => resolveField(f, form?.fields || []));
+        const out = await relay(ctx, "browser_fill", { fields: list.map(({ selector, value }) => ({ selector, value })) });
         const filled = out?.filled?.length || 0;
-        const failed = out?.failed || [];
+        const failed = (out?.failed || []).map(f => { const r = list.find(x => x.selector === f.selector); return r?.unmatched ? { ...f, error: `no field like “${r.unmatched}” on the page (fields: ${(form?.fields || []).map(x => x.label).filter(Boolean).slice(0, 20).join(", ")})` } : f; });
         h.act(`filled ${filled} field${filled === 1 ? "" : "s"}${out?.skipped?.length ? `, skipped ${out.skipped.length} sensitive` : ""}${failed.length ? `, ${failed.length} couldn't be filled` : ""}`);
-        return failed.length ? { ...out, note: "Every other field was filled. For each failed one, fix it from the error (another option label, the right selector from browser_fields) and call browser_fill again with just those; if it still fails, tell the user exactly which field to set by hand." } : out;
+        const res = { ...out, failed };
+        return failed.length ? { ...res, note: "Every other field was filled. For each failed one, fix it from the error (another option label, the field's label or selector from browser_fields) and call browser_fill again with just those; if it still fails, tell the user exactly which field to set by hand." } : res;
       } },
     { name: "browser_focus", client: true, writes: false, description: "Work in the Chrome tab that shows this job: its own page, or a tab whose title or address names the company (or the application tab opened from one), else open the job's URL in a new tab. Pass the tracked job's url and company before reading or filling an application, so you never work in an unrelated tab. If it finds no tab and you have no url, find the posting yourself (jobs_search with boards like greenhouse:<company>, lever:<company>, ashby:<company>, else web_search) and browser_open it; never ask the user to open or switch tabs.", inputSchema: { type: "object", properties: { url: S, company: S } },
       run: async ({ url, company }, ctx, h) => {

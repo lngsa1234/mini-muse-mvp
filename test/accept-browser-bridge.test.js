@@ -39,7 +39,7 @@ test("browser-bridge AC4: a click the user doesn't approve clicks nothing", asyn
 function fakeField({ tag = "input", type = "text", name = "", id = "", autocomplete = "" }) {
   const attrs = { type, name, autocomplete };
   return { tagName: tag.toUpperCase(), nodeType: 1, type, name, id, value: "", required: false, labels: [], placeholder: "", parentElement: null,
-    getAttribute: k => attrs[k] ?? null, getClientRects: () => [{}] };
+    getAttribute: k => attrs[k] ?? null, hasAttribute: k => k in attrs, className: "", getClientRects: () => [{}] };
 }
 
 test("browser-bridge AC5: password, SSN and card number fields are marked sensitive and not filled", async () => {
@@ -56,7 +56,7 @@ test("browser-bridge AC5: password, SSN and card number fields are marked sensit
     querySelector: sel => byId[sel.slice(1)] || null
   };
   const ctx = { document, location: { href: "https://jobs.example/apply" }, getComputedStyle: () => ({ visibility: "visible" }),
-    window: {}, Event: class {}, InputEvent: class {} };
+    window: {}, Event: class {}, InputEvent: class {}, KeyboardEvent: class {}, MouseEvent: class {} };
   ctx.globalThis = ctx;
   for (const e of els) { e.focus = () => {}; e.dispatchEvent = () => {}; }
   vm.runInNewContext(await readFile(new URL("../chrome-extension/target.js", import.meta.url), "utf8"), ctx);
@@ -67,7 +67,7 @@ test("browser-bridge AC5: password, SSN and card number fields are marked sensit
   assert.deepEqual(fields.filter(f => f.sensitive).map(f => f.selector), ["#pw", "#ssn", "#cc"]);
   assert.ok(!fields.find(f => f.selector === "#name").sensitive);
 
-  const out = here(ctx.__miniMuse.fill(["#name", "#pw", "#ssn", "#cc"].map(selector => ({ selector, value: "x" }))));
+  const out = here(await ctx.__miniMuse.fill(["#name", "#pw", "#ssn", "#cc"].map(selector => ({ selector, value: "x" }))));
   assert.deepEqual(out.filled, ["#name"]);
   assert.deepEqual(out.skipped, ["#pw", "#ssn", "#cc"]);
   assert.equal(byId.pw.value, "");
@@ -116,4 +116,19 @@ test("the Submit card lists what the form will send, from the Submit button's fr
     ["Still empty (required)", "Phone"]
   ]);
   assert.deepEqual(submitSummary(null, "#s"), [["Form", "Couldn't read the form; check it in the tab"]]);
+});
+
+test("browser_fill finds the real field when the model drops the frame prefix or makes up a selector", async () => {
+  const { resolveField } = await import("../server/agent/tools/browser.js");
+  const fields = [
+    { selector: "frame:4 #first_name", label: "First Name" },
+    { selector: "frame:4 #candidate-location", label: "Location (City)" },
+    { selector: "frame:4 #question_123", label: "Postal code" },
+    { selector: "frame:4 #pw", label: "Password", sensitive: true }
+  ];
+  assert.equal(resolveField({ selector: "#first_name", value: "A" }, fields).selector, "frame:4 #first_name");
+  assert.equal(resolveField({ selector: "#location", value: "Bloomfield Hills, MI" }, fields).selector, "frame:4 #candidate-location");
+  assert.equal(resolveField({ label: "Postal Code", value: "48301" }, fields).selector, "frame:4 #question_123");
+  assert.equal(resolveField({ selector: "#password", value: "x" }, fields).unmatched, "#password", "never redirected onto a sensitive field");
+  assert.equal(resolveField({ selector: "#favorite_color", value: "blue" }, fields).unmatched, "#favorite_color");
 });

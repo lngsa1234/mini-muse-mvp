@@ -84,3 +84,36 @@ test("fill: React-style inputs register, a bad field doesn't stop the rest, agre
   const bad = await call(page, "fill", [{ selector: "#gender", value: "Prefer to dance" }]);
   expect(bad.failed[0].error).toMatch(/no option matches “Prefer to dance” \(options: Select…, Male, Female, I decline to self-identify\)/);
 });
+
+test("autocomplete location: types, waits for suggestions, picks the best one", async ({ page }) => {
+  // Like Google Places: suggestions appear after typing; only a click on one sets the value the form keeps.
+  await load(page, `<form><input id="loc" class="pac-target-input" autocomplete="off"><input id="city" role="combobox" aria-autocomplete="list"></form>`);
+  await page.evaluate(() => {
+    window.chosen = {};
+    const suggest = (input, list, cls, attrs) => input.addEventListener("input", () => {
+      document.querySelectorAll(`.${cls}`).forEach(n => n.remove());
+      const q = input.value.toLowerCase();
+      for (const text of list.filter(t => q.split(/[ ,]+/).filter(Boolean).every(w => t.toLowerCase().includes(w)))) {
+        const o = document.createElement("div"); o.className = cls; o.textContent = text; Object.entries(attrs).forEach(([k, v]) => o.setAttribute(k, v));
+        o.addEventListener("mousedown", () => { input.value = text; window.chosen[input.id] = text; });
+        setTimeout(() => document.body.appendChild(o), 150);
+      }
+    });
+    const places = ["Bloomfield Hills, MI, USA", "Bloomfield Township, MI, USA", "Bloomfield, NJ, USA"];
+    suggest(document.querySelector("#loc"), places, "pac-item", {});
+    suggest(document.querySelector("#city"), places, "opt", { role: "option" });
+  });
+  const fields = (await call(page, "fields")).fields;
+  expect(fields.find(f => f.selector === "#loc").autocomplete).toMatch(/pick from the suggestions/);
+  const out = await call(page, "fill", [{ selector: "#loc", value: "Bloomfield Hills, MI 48301" }, { selector: "#city", value: "Bloomfield Hills, MI" }]);
+  expect(out.failed).toEqual([]);
+  expect(out.picked).toEqual({ "#loc": "Bloomfield Hills, MI, USA", "#city": "Bloomfield Hills, MI, USA" });
+  expect(await page.evaluate(() => window.chosen)).toEqual({ loc: "Bloomfield Hills, MI, USA", city: "Bloomfield Hills, MI, USA" });
+});
+
+test("autocomplete with no matching suggestion fails clearly instead of claiming it filled", async ({ page }) => {
+  await load(page, `<form><input id="loc" role="combobox"></form>`);
+  const out = await call(page, "fill", [{ selector: "#loc", value: "Atlantis" }]);
+  expect(out.filled).toEqual([]);
+  expect(out.failed[0].error).toMatch(/typed “Atlantis” but no suggestion matched/);
+});

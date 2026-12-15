@@ -93,6 +93,7 @@
       if (skip.has(type) || (type !== "file" && !visible(el))) continue;
       const field = { selector: uniqueSelector(el), label: labelFor(el), type, required: !!el.required };
       if (isSensitive(el)) { field.sensitive = true; out.push(field); continue; }
+      if (isAutocomplete(el)) field.autocomplete = "type, then pick from the suggestions (browser_fill does both)";
       if (el.tagName.toLowerCase() === "select") field.options = [...el.options].map(o => ({ value: o.value, label: o.text.trim() })).slice(0, 50);
       else if (type === "checkbox" || type === "radio") field.checked = el.checked;
       else if (type === "file") { field.note = "file upload: attach the résumé with browser_attach_resume"; field.accept = el.getAttribute("accept") || ""; field.attached = el.files?.length ? el.files[0].name : ""; }
@@ -141,11 +142,50 @@
   }
   const truthy = v => v === true || /^(true|yes|on|1|checked|agree|i agree|accept|acknowledged?)$/i.test(String(v ?? "").trim());
 
+  // Type-and-pick fields: a location or school box whose value only counts
+  // once a suggestion is picked (Google Places, react-select, Workday prompts).
+  const isAutocomplete = el => el.getAttribute("role") === "combobox" || !!el.getAttribute("aria-autocomplete") || el.hasAttribute("list")
+    || /\bpac-target-input\b/.test(el.className || "") || /select__input|autocomplete|typeahead/i.test(`${el.className} ${el.id}`);
+  const tokens = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1);
+  const OPTIONS = '[role="option"], .pac-item, [id*="-option-"], [data-automation-id="promptOption"], .select__option, li[data-value]';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const press = el => { for (const type of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window })); };
+  function typeInto(el, value) {
+    el.focus();
+    setNative(el, value);
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: String(value).slice(-1) || "a" }));
+    el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: String(value).slice(-1) || "a" }));
+  }
+  // Type, wait for the suggestions, click the one that best matches. Tries the
+  // whole value, then just the part before the first comma ("Bloomfield Hills").
+  async function pickSuggestion(el, value) {
+    const tries = [...new Set([value, String(value).split(",")[0].trim()].filter(Boolean))];
+    // Only this field's suggestions: the list it controls (aria-controls/owns),
+    // else ones that appeared after typing. Another box's leftover list is ignored.
+    const scope = () => { const id = el.getAttribute("aria-controls") || el.getAttribute("aria-owns"); return (id && document.getElementById(id)) || document; };
+    for (const text of tries) {
+      const before = new Set(scope().querySelectorAll(OPTIONS));
+      typeInto(el, text);
+      const want = tokens(value);
+      for (let waited = 0; waited < 2000; waited += 100) {
+        await sleep(100);
+        const options = [...scope().querySelectorAll(OPTIONS)].filter(o => !before.has(o) && visible(o) && o.innerText?.trim());
+        if (!options.length) continue;
+        const score = o => { const have = new Set(tokens(o.innerText)); return want.filter(w => have.has(w)).length; };
+        const best = options.map(o => [score(o), o]).sort((a, b) => b[0] - a[0])[0];
+        if (best[0] > 0) { press(best[1]); await sleep(150); return best[1].innerText.trim().replace(/\s+/g, " ").slice(0, 80); }
+        break;  // suggestions, but none match: try the shorter text
+      }
+    }
+    return "";
+  }
+
   // One field that can't be filled doesn't stop the rest: it's reported in
   // `failed` with the reason, and every other field is still filled.
-  function fill(list) {
+  async function fill(list) {
     if (!Array.isArray(list) || !list.length) throw new Error("No form fields were provided.");
-    const filled = [], skipped = [], failed = [];
+    const filled = [], skipped = [], failed = [], picked = {};
     for (const field of list) {
       const selector = String(field.selector || "");
       try {
@@ -173,16 +213,20 @@
         } else {
           if (!("value" in el)) throw new Error("not an editable field");
           const value = String(field.value ?? "");
-          el.focus();
-          setNative(el, value);
-          el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
-          el.dispatchEvent(new Event("change", { bubbles: true }));
-          el.dispatchEvent(new Event("blur", { bubbles: true }));
+          if (isAutocomplete(el)) {
+            const choice = await pickSuggestion(el, value);
+            if (choice) picked[selector] = choice;
+            else throw new Error(`typed “${value}” but no suggestion matched; the site may need one picked from its list`);
+          } else {
+            typeInto(el, value);
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+            el.dispatchEvent(new Event("blur", { bubbles: true }));
+          }
         }
         filled.push(selector);
       } catch (e) { failed.push({ selector, error: e?.message || String(e) }); }
     }
-    return { filled, skipped, failed, url: location.href };
+    return { filled, skipped, failed, picked, url: location.href };
   }
 
   function click(selector) {
