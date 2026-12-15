@@ -13,7 +13,7 @@ export const JUDGED_CASES = [
     id: "judged-job-search-shortlist",
     user: "please create a goal: Land at least one interview within 30 days",
     memory: ["Building AI agents (Mini Muse) and leading an agent engineering learning circle", "Interested in applied AI, agent platforms, evals and MCP", "Former Ford PM: connected vehicle, camera streaming, telematics"],
-    docs: [{ id: "doc-cv", title: "Ling_Wang_General_Product_Manager", text: "Ling Wang\nling@example.com · Detroit, MI\n\nSummary\nProduct manager, 6+ years at Ford.\n\nProfessional Experience\nProduct Manager, Connected Vehicle Platforms — Ford Motor Company\n2018 - 2024\nCamera streaming (WebRTC/HLS), telematics, edge AI.\n\nEducation\nPhD Computer Engineering, Iowa State University" }],
+    docs: [{ id: "doc-cv", title: "Ling_Wang_General_Product_Manager", text: "Ling Wang\nling@lingmail.net · Detroit, MI\n\nSummary\nProduct manager, 6+ years at Ford.\n\nProfessional Experience\nProduct Manager, Connected Vehicle Platforms — Ford Motor Company\n2018 - 2024\nCamera streaming (WebRTC/HLS), telematics, edge AI.\n\nEducation\nPhD Computer Engineering, Iowa State University" }],
     mocks: jobMarketMocks,
     reference: JOB_SEARCH_REFERENCE,
     rubric: JOB_SEARCH_STANDARD

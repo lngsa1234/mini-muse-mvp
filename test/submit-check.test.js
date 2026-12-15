@@ -11,7 +11,7 @@ import { answerWait } from "../server/agent/runtime.js";
 const tool = name => browser.tools.find(t => t.name === name);
 const form = { title: "Apply – Toast", url: "https://job-boards.greenhouse.io/toast/jobs/7", fields: [
   { selector: "frame:3 #first_name", label: "First Name", type: "text", value: "Avery", required: true },
-  { selector: "frame:3 #email", label: "Email", type: "email", value: "avery@example.com", required: true }] };
+  { selector: "frame:3 #email", label: "Email", type: "email", value: "avery@quinnmail.net", required: true }] };
 const page = { title: "Job Application for Senior PM at Toast", url: form.url, text: "Apply", buttons: [{ text: "Submit application", selector: "frame:3 #submit_app", submits: true }] };
 
 function fakeTab({ afterSubmit }) {

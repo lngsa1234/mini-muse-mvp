@@ -73,13 +73,13 @@ test("fill: React-style inputs register, a bad field doesn't stop the rest, agre
   const out = await call(page, "fill", [
     { selector: "#first", value: "Avery" },
     { selector: "#nope", value: "x" },
-    { selector: "#email", value: "avery@example.com" },
+    { selector: "#email", value: "avery@quinnmail.net" },
     { selector: "#agree", value: "yes" },
     { selector: "#gender", value: "Decline" }
   ]);
   expect(out.filled).toEqual(["#first", "#email", "#agree", "#gender"]);
   expect(out.failed).toEqual([{ selector: "#nope", error: "no field matches this selector" }]);
-  expect(await page.evaluate(() => window.state)).toEqual({ first: "Avery", email: "avery@example.com" });
+  expect(await page.evaluate(() => window.state)).toEqual({ first: "Avery", email: "avery@quinnmail.net" });
   expect(await page.evaluate(() => [document.querySelector("#agree").checked, document.querySelector("#gender").value])).toEqual([true, "d"]);
   const bad = await call(page, "fill", [{ selector: "#gender", value: "Prefer to dance" }]);
   expect(bad.failed[0].error).toMatch(/no option matches “Prefer to dance” \(options: Select…, Male, Female, I decline to self-identify\)/);

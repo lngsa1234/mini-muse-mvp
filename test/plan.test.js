@@ -50,7 +50,7 @@ test("checkPlan: asking for the target is fine with no résumé; bare strings, w
 });
 
 test("looksLikeResume finds a résumé that never says 'résumé', and search for 'résumé' returns it", () => {
-  const cv = { id: "d1", title: "Ling_Wang_General_Product Manager_120426", text: "Ling Wang\nling@example.com\n\nSUMMARY\nPM\n\nPROFESSIONAL EXPERIENCE\nFord 2019 - 2025\nAcme 2015 - 2019\n\nEDUCATION\nPhD\n\nSKILLS\nSQL" };
+  const cv = { id: "d1", title: "Ling_Wang_General_Product Manager_120426", text: "Ling Wang\nling@lingmail.net\n\nSUMMARY\nPM\n\nPROFESSIONAL EXPERIENCE\nFord 2019 - 2025\nAcme 2015 - 2019\n\nEDUCATION\nPhD\n\nSKILLS\nSQL" };
   const notes = { id: "d2", title: "Learning circle notes", text: "agents and evals" };
   const trip = { id: "d3", title: "5-Day New York Trip Parameters", text: "Budget 1500. Dates in March." };
   assert.equal(looksLikeResume(cv), true);

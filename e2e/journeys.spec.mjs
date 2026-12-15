@@ -43,7 +43,7 @@ async function fakeExtension(page, { prefilled = false } = {}) {
     window.__ext = [];
     const fields = [
       { selector: "#name", label: "Full name", type: "text", required: true, value: prefilled ? "Ling" : "" },
-      { selector: "#email", label: "Email", type: "email", required: true, value: prefilled ? "ling@example.com" : "" },
+      { selector: "#email", label: "Email", type: "email", required: true, value: prefilled ? "ling@lingmail.net" : "" },
       { selector: "#resume", label: "Resume", type: "file", required: true, attached: prefilled ? "Resume - Acme.pdf" : "" },
       { selector: "#ssn", label: "SSN", type: "text", required: false, sensitive: true, value: "" }
     ];
@@ -53,6 +53,7 @@ async function fakeExtension(page, { prefilled = false } = {}) {
       window.__ext.push(request);
       // Remembers what was filled, like a real form, so the Submit card can show it.
       if (request.type === "fill") for (const f of request.fields) { const x = fields.find(y => y.selector === f.selector); if (x && !x.sensitive) x.value = f.value; }
+      if (request.type === "upload") { const x = fields.find(y => y.selector === request.selector); if (x) x.attached = request.name; }
       const url = "https://boards.greenhouse.io/acme/jobs/1";
       const result = request.type === "fields" ? { title: "Apply – Acme", url, fields }
         : request.type === "snapshot" ? { title: "Senior Product Manager – Acme", url, text: "Apply for this job", links: [], buttons: [{ text: "Submit application", selector: "#submit", submits: true }] }
@@ -87,7 +88,7 @@ test.describe("J1 Land interviews within a deadline", () => {
         { tools: [call("docs_add", { title: "Résumé — Acme Senior PM", text: tailoredForAcme })] },
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "drafted" })] },
         { tools: [call("browser_fields", {})] },
-        { tools: [call("browser_fill", { fields: [{ selector: "#name", value: "Ling" }, { selector: "#email", value: "ling@example.com" }] })] },
+        { tools: [call("browser_fill", { fields: [{ selector: "#name", value: "Ling" }, { selector: "#email", value: "ling@lingmail.net" }] })] },
         { tools: [call("browser_click", { selector: "#submit", description: "Submit the Acme application" })] },
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "applied" })] },
         { text: "Submitted." }
@@ -115,9 +116,10 @@ test.describe("J1 Land interviews within a deadline", () => {
     // Muse fills it, checks what the Submit button does and reads the form again for the card;
     // nothing is clicked yet.
     // (browser_fill also reads the fields again to match each request to a real field.)
+    // (browser_fill reads the form again after filling to check every value stuck.)
     // (The empty résumé upload is attached in code right after the first read: snapshot and fields
     // to find the real upload field, upload, then fields again.)
-    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "snapshot", "fields", "upload", "fields", "fields", "snapshot", "fields", "fill", "describe", "fields"]);
+    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "snapshot", "fields", "upload", "fields", "fields", "snapshot", "fields", "fill", "fields", "describe", "fields"]);
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit now" }).click();

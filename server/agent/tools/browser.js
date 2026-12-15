@@ -6,6 +6,7 @@ import { S } from "./schema.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
+import { isPlaceholder, unanswered } from "../applicant.js";
 
 const relay = async (ctx, name, input) => ctx.clientTool(name, input);
 
@@ -49,6 +50,7 @@ export function submitSummary(form, selector) {
   const shown = f => {
     if (f.type === "file") return f.attached || "";
     if (f.type === "checkbox" || f.type === "radio") return f.checked ? "Yes" : "";
+    if (isPlaceholder(f.value)) return "";
     if (f.options) return f.options.find(o => o.value === f.value)?.label || f.value || "";
     return String(f.value || "").trim();
   };
@@ -80,10 +82,22 @@ export default {
         // Point each request at a field that's really on the page: the model
         // sometimes drops a "frame:N " prefix or makes up "#location".
         const form = await relay(ctx, "browser_fields", {}).catch(() => null);
-        const list = asked.map(f => resolveField(f, form?.fields || []));
-        const out = await relay(ctx, "browser_fill", { fields: list.map(({ selector, value }) => ({ selector, value })) });
-        const filled = out?.filled?.length || 0;
-        const failed = (out?.failed || []).map(f => { const r = list.find(x => x.selector === f.selector); return r?.unmatched ? { ...f, error: `no field like “${r.unmatched}” on the page (fields: ${(form?.fields || []).map(x => x.label).filter(Boolean).slice(0, 20).join(", ")})` } : f; });
+        const resolved = asked.map(f => resolveField(f, form?.fields || []));
+        // Never type a placeholder ("[Your Email]") into a real application.
+        const fake = resolved.filter(f => isPlaceholder(f.value));
+        const list = resolved.filter(f => !isPlaceholder(f.value));
+        const out = list.length ? await relay(ctx, "browser_fill", { fields: list.map(({ selector, value }) => ({ selector, value })) }) : { filled: [], skipped: [], failed: [] };
+        // Check the site kept each value: read the form again.
+        const after = (out?.filled || []).length ? await relay(ctx, "browser_fields", {}).catch(() => null) : null;
+        const dropped = after ? (out.filled || []).filter(sel => { const f = after.fields.find(x => x.selector === sel); return f && unanswered(f); }) : [];
+        const kept = (out?.filled || []).filter(sel => !dropped.includes(sel));
+        const failed = [
+          ...(out?.failed || []).map(f => { const r = list.find(x => x.selector === f.selector); return r?.unmatched ? { ...f, error: `no field like “${r.unmatched}” on the page (fields: ${(form?.fields || []).map(x => x.label).filter(Boolean).slice(0, 20).join(", ")})` } : f; }),
+          ...fake.map(f => ({ selector: f.selector, error: `“${f.value}” is a placeholder, not the applicant's answer: use the real value from the résumé or memory, or ask the user` })),
+          ...dropped.map(sel => ({ selector: sel, error: "the site didn't keep this value (it's empty again); for a dropdown or type-and-pick field, try the option's exact label" }))
+        ];
+        const filled = kept.length;
+        out.filled = kept;
         h.act(`filled ${filled} field${filled === 1 ? "" : "s"}${out?.skipped?.length ? `, skipped ${out.skipped.length} sensitive` : ""}${failed.length ? `, ${failed.length} couldn't be filled` : ""}`);
         const res = { ...out, failed };
         return failed.length ? { ...res, note: "Every other field was filled. For each failed one, fix it from the error (another option label, the field's label or selector from browser_fields) and call browser_fill again with just those; if it still fails, tell the user exactly which field to set by hand." } : res;
@@ -150,6 +164,9 @@ export default {
         if (submits && form && (!filledCount(form) || !looksLikeJobPage({ ...form, text: form.fields.map(f => f.label).join(" ") }))) {
           throw new Error(`Not submitting: ${pageName(form)} ${filledCount(form) ? "isn't a job application" : "has nothing filled in, so it isn't an application ready to send"}. Tell the user which page you see; don't click anything there.`);
         }
+        // No Submit card while a required field is empty or holds a placeholder.
+        const notReady = submits && form ? form.fields.filter(f => f.required && !f.sensitive && unanswered(f)) : [];
+        if (notReady.length) throw new Error(`Not ready to submit: these required fields are empty or hold a placeholder: ${notReady.map(f => f.label || f.selector).join("; ")}. Fill them with browser_fill from the résumé and memory; ask the user, in one question, only for what neither says.`);
         const ok = await h.ask("browser_click", submits
           ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector)), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });

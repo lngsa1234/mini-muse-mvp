@@ -8,11 +8,11 @@ import { answerWait, readyToSubmit, submitButton } from "../server/agent/runtime
 
 const page = { title: "Apply – Acme", url: "https://jobs.example/apply", text: "Form",
   buttons: [{ text: "Apply", selector: "#top-apply", submits: false }, { text: "Submit application", selector: "frame:2 #submit_app", submits: true }] };
-const form = { title: "Apply – Acme", url: "https://jobs.example/apply", fields: [{ selector: "frame:2 #email", label: "Email", type: "email", value: "avery@example.com", required: true }] };
+const form = { title: "Apply – Acme", url: "https://jobs.example/apply", fields: [{ selector: "frame:2 #email", label: "Email", type: "email", value: "avery@quinnmail.net", required: true }] };
 
 test("after filling, a reply that asks about submitting brings up the Submit card", async () => {
   const t = setup({ script: [
-    { tools: [call("browser_fill", { fields: [{ selector: "frame:2 #email", value: "avery@example.com" }] })] },
+    { tools: [call("browser_fill", { fields: [{ selector: "frame:2 #email", value: "avery@quinnmail.net" }] })] },
     { text: "Your form is filled. Let me know if you'd like to proceed with submitting the application!" }
   ] });
   const running = t.turn({ text: "fill out the Acme form now" });
@@ -30,7 +30,7 @@ test("after filling, a reply that asks about submitting brings up the Submit car
   const card = await waitForCard(t.events);
   assert.equal(card.card.heading, "Ready to submit this application?");
   assert.equal(card.card.yes, "Submit now");
-  assert.deepEqual(card.card.rows.find(r => r[0] === "Email"), ["Email", "avery@example.com"]);
+  assert.deepEqual(card.card.rows.find(r => r[0] === "Email"), ["Email", "avery@quinnmail.net"]);
   await answerWait(t.store, U, card.id, { answer: true });
   const msg = await running;
   assert.ok(asked.includes("browser_click"), asked.join(","));
@@ -68,7 +68,7 @@ test("'Go — submit Toast' on a filled form goes straight to the final card", a
   const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "should not be needed" }] });
   const filledForm = { title: "Toast – Senior PM", url: "https://careers.toasttab.example/jobs/7", fields: [
     { selector: "#first", label: "First Name", type: "text", value: "Avery" },
-    { selector: "#email", label: "Email", type: "email", value: "avery@example.com" },
+    { selector: "#email", label: "Email", type: "email", value: "avery@quinnmail.net" },
     { selector: "#resume", label: "Resume", type: "file", attached: "Avery Quinn Resume - Toast.pdf" }] };
   const snap = { title: "Toast – Senior PM", url: "https://careers.toasttab.example/jobs/7", text: "", buttons: [{ text: "Submit application", selector: "#submit", submits: true }] };
   await t.store.saveMessage(U, { id: "m1", role: "user", text: "submit the Toast application", t: 1 });

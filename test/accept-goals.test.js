@@ -42,7 +42,7 @@ test("goals AC13: create_goal without plan_context is refused once, with plan_co
 });
 
 test("goals AC14: plan_context gathers what to plan from: tools available now, apps not connected, the résumé, existing goals", async () => {
-  const resume = { id: "d1", title: "Ling_Wang_PM_120426", text: "Ling Wang\nling@example.com\n\nSummary\nProduct manager.\n\nExperience\nFord 2019 - 2025\nAcme 2015 - 2019\n\nEducation\nPhD" };
+  const resume = { id: "d1", title: "Ling_Wang_PM_120426", text: "Ling Wang\nling@lingmail.net\n\nSummary\nProduct manager.\n\nExperience\nFord 2019 - 2025\nAcme 2015 - 2019\n\nEducation\nPhD" };
   const t = setup({ repoSeed: { docs: [resume], goals: [jobGoal()] }, script: [planFirst("Land 3 interviews in 30 days"), { text: "ok" }] });
   await t.turn({ text: "make a goal" });
   const out = JSON.parse(toolReply(t.llm));
@@ -314,8 +314,8 @@ test("goals AC22: with nothing remembered about direction, Muse is told to ask o
 });
 
 test("goals AC23: tailor_resume writes a full résumé from the original and marks the saved job drafted; a placeholder résumé is refused", async () => {
-  const original = "Ling Wang\nling@example.com · Detroit, MI\n\nSummary\nProduct manager, connected vehicle platforms.\n\nExperience\nProduct Manager — Ford Motor Company, 2018 - 2024\n- Led camera streaming (WebRTC/HLS) and telematics products.\n\nEducation\nPhD Computer Engineering";
-  const tailored = "Ling Wang\nling@example.com · Detroit, MI\n\nSummary\nProduct manager who ships AI-powered connected vehicle features.\n\nExperience\nProduct Manager — Ford Motor Company, 2018 - 2024\n- Led AI-assisted camera streaming (WebRTC/HLS) and telematics products.\n\nEducation\nPhD Computer Engineering";
+  const original = "Ling Wang\nling@lingmail.net · Detroit, MI\n\nSummary\nProduct manager, connected vehicle platforms.\n\nExperience\nProduct Manager — Ford Motor Company, 2018 - 2024\n- Led camera streaming (WebRTC/HLS) and telematics products.\n\nEducation\nPhD Computer Engineering";
+  const tailored = "Ling Wang\nling@lingmail.net · Detroit, MI\n\nSummary\nProduct manager who ships AI-powered connected vehicle features.\n\nExperience\nProduct Manager — Ford Motor Company, 2018 - 2024\n- Led AI-assisted camera streaming (WebRTC/HLS) and telematics products.\n\nEducation\nPhD Computer Engineering";
   const goal = { id: "g1", goal: "Land 1 interview", steps: steps(3).map(text => ({ text, status: "todo" })), applications: [{ company: "autointegrate", role: "Senior Product Manager, Intelligence & AI", status: "saved", t: 1 }] };
   const t = setup({ repoSeed: { docs: [{ id: "d1", title: "Ling resume", text: original }], goals: [goal] }, services: { webOpen: async () => ({ status: 200, json: { text: "posting ".repeat(60) } }) },
     script: [
@@ -374,7 +374,7 @@ test("goals AC26: an unknown goal_id with several goals lists the goals to choos
 });
 
 test("goals AC27: asking for a goal, the runtime gathers plan_context and the résumé before the model plans, so create_goal isn't refused", async () => {
-  const resume = { id: "d1", title: "My resume", text: "Ling Wang\nling@example.com\n\nSummary\nPM\n\nExperience\nFord 2018 - 2024\nAcme 2014 - 2018\n\nEducation\nPhD" };
+  const resume = { id: "d1", title: "My resume", text: "Ling Wang\nling@lingmail.net\n\nSummary\nPM\n\nExperience\nFord 2018 - 2024\nAcme 2014 - 2018\n\nEducation\nPhD" };
   const steps3 = [museStep("Set target: Senior PM, applied AI or connected vehicle", ["docs_read"]), museStep("Find openings", ["find_jobs"]), { text: "Approve each submission", owner: "user", tools: [], why: "approve", done_when: "approved" }];
   const t = setup({ repoSeed: { docs: [resume] }, data: { memory: [{ id: "m1", fact: "Moving toward applied AI and agent platform PM roles" }] },
     script: [{ tools: [call("create_goal", { goal: "Land at least one interview within 30 days", steps: steps3 })] }, { text: "ok" }] });

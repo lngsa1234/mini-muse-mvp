@@ -5,7 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import { resumePdf, resumeFileName, isHeading } from "../server/resume-pdf.js";
 import browser from "../server/agent/tools/browser.js";
 
-const RESUME = "Avery Quinn\nAustin, TX · avery@example.com\n\nEXPERIENCE\nProduct Manager, Acme · 2020–2024\n- Led the payments platform – “zero to one”.\n\nEducation:\nB.S., Example University 東京";
+const RESUME = "Avery Quinn\nAustin, TX · avery@quinnmail.net\n\nEXPERIENCE\nProduct Manager, Acme · 2020–2024\n- Led the payments platform – “zero to one”.\n\nEducation:\nB.S., Example University 東京";
 const tool = name => browser.tools.find(t => t.name === name);
 
 test("a tailored résumé becomes a valid PDF; characters the font lacks are dropped, not fatal", async () => {

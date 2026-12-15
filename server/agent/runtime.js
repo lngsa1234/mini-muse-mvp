@@ -35,6 +35,7 @@ import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
+import { applicantFacts, answerFor, unanswered } from "./applicant.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
 
 // An approval card waits this long for an answer (from any device). Keep it under
@@ -131,7 +132,13 @@ export function filledEnough(form) {
 }
 // Required fields the form still needs (sensitive ones are the user's anyway).
 export function requiredEmpty(form) {
-  return (form?.fields || []).filter(f => f.required && !f.sensitive && !(f.attached || f.checked || String(f.value || "").trim())).map(f => f.label || f.selector);
+  return (form?.fields || []).filter(f => f.required && !f.sensitive && unanswered(f)).map(f => f.label || f.selector);
+}
+// Every résumé's text, the original ones first (they hold the contact header
+// the user wrote), then tailored ones ("Résumé — Company · Role").
+export function resumeTexts(docs) {
+  const cvs = (docs || []).filter(d => isResumeTitle(d.title) && d.text);
+  return [...cvs.filter(d => !/[—–]/.test(d.title)), ...cvs.filter(d => /[—–]/.test(d.title))].map(d => d.text);
 }
 const CONTINUE = /^\s*(?:please\s+|ok(?:ay)?[,\s]+|can you\s+)?(?:try (?:it )?again|retry|again|continue|carry on|keep going|go on|resume|done|finished|i(?:'ve| have)? (?:done|attached|filled|fixed|opened) (?:it|that|them)|it'?s (?:done|open|there))\b[\s\S]{0,60}$/i;
 const APPLICATION_TALK = /\b(?:applications?|apply|résumé|resume|upload|attach|submit|form|chrome|tab|browser bridge)\b/i;
@@ -567,6 +574,18 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           if (cvForUpload) {
             try {
               await tool("browser_attach_resume").execute({ selector: upload.selector, doc_id: cvForUpload.id });
+              application.form = await tool("browser_fields").execute({}).catch(() => application.form);
+            } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
+          }
+          // Standard fields from facts Muse has (résumés + what the user told it):
+          // name, email, phone, location, postal code, links, work authorization,
+          // sponsorship, agreements, declined self-ID. Code fills them, then the
+          // model only handles what's left.
+          const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: [...chatBefore.filter(m => m.role === "user").slice(-30).map(m => m.text), text] });
+          const answers = (application.form?.fields || []).filter(f => unanswered(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value);
+          if (answers.length && tool("browser_fill")) {
+            try {
+              application.autofill = await tool("browser_fill").execute({ fields: answers });
               application.form = await tool("browser_fields").execute({}).catch(() => application.form);
             } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
           }
