@@ -30,7 +30,7 @@ const RUN = {
   browser_fields: () => request({ type: "fields" }),
   browser_fill: ({ fields }) => request({ type: "fill", fields: Array.isArray(fields) ? fields : [] }),
   // The server only sends this after the user approved the click.
-  browser_click: ({ selector }) => request({ type: "click", selector: String(selector) }),
+  browser_click: ({ selector, watch }) => request({ type: "click", selector: String(selector), watch: !!watch }),
   // What a click would do (opens the application vs sends it), asked before the click.
   browser_describe: ({ selector }) => request({ type: "describe", selector: String(selector) }),
   browser_upload: ({ selector, name, mime, base64 }) => request({ type: "upload", selector: String(selector), name: String(name), mime: String(mime), base64: String(base64) })

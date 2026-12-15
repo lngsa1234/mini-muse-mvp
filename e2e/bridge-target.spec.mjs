@@ -137,3 +137,28 @@ test("Toast's native dropdowns: fields() reports the selected value, so a fill i
     ["#question_2_0_4_0_4", "94465789f8331ad12f75a072a9c7a183", "Yes"],
     ["#question_2_0_4_0_6", "a957559764a49502c3a0755dce3ce4c4", "I agree"]]);
 });
+
+// The watch code background.js runs in the page's world, taken from its source.
+const bg = readFileSync(new URL("../chrome-extension/background.js", import.meta.url), "utf8");
+const watchSrc = bg.slice(bg.indexOf("func: async sel => {") + "func: ".length, bg.indexOf("\n    }\n  }).catch") + 6);
+
+test("submit watch: the browser's own validation messages are reported", async ({ page }) => {
+  await page.setContent(`<form id="f"><label for="pc">What's your postal code?</label><input id="pc" required><button id="go" type="submit">APPLY NOW!</button></form>`);
+  const out = await page.evaluate(async ([src, sel]) => (await eval(`(${src})`)(sel)).ok, [watchSrc, "#go"]);
+  expect(out.invalid).toEqual([{ field: "What's your postal code?", message: expect.stringMatching(/fill (out|in) this field/i) }]);
+  expect(out.submitEvent).toBe(false);
+});
+
+test("submit watch: a Turbo submission the server rejects is reported with its status and errors", async ({ page }) => {
+  await page.setContent(`<form id="f" action="javascript:void 0"><input id="n" value="Avery"><button id="go" type="submit">APPLY NOW!</button></form>`);
+  await page.evaluate(() => document.querySelector("#f").addEventListener("submit", e => {
+    e.preventDefault();
+    setTimeout(() => {
+      document.body.insertAdjacentHTML("beforeend", `<div class="alert alert-danger">Resume can't be blank</div>`);
+      // As Turbo does: a bubbling event from the form, detail set at creation.
+      e.target.dispatchEvent(new CustomEvent("turbo:submit-end", { bubbles: true, detail: { success: false, fetchResponse: { response: { status: 422, redirected: false } } } }));
+    }, 100);
+  }));
+  const out = await page.evaluate(async ([src, sel]) => (await eval(`(${src})`)(sel)).ok, [watchSrc, "#go"]);
+  expect(out).toMatchObject({ submitEvent: true, turbo: { success: false, status: 422 }, errors: ["Resume can't be blank"], ended: "turbo" });
+});

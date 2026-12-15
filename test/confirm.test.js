@@ -89,3 +89,12 @@ test("the page shows the thank-you: submitted, marked applied, no Gmail needed",
   assert.equal(t.repo.data.goals[0].applications[0].status, "applied");
   assert.equal(g.queries.length, 0);
 });
+
+test("a refused submit says why, from what the site answered", async () => {
+  const { refusal } = await import("../server/agent/tools/browser.js");
+  assert.equal(refusal({ invalid: [{ field: "What's your postal code?", message: "Please fill out this field." }] }), "What's your postal code?: Please fill out this field.");
+  assert.equal(refusal({ submitEvent: true, turbo: { success: false, status: 422 }, errors: ["Resume can't be blank"] }), "the server answered 422 (“Resume can't be blank”)");
+  assert.equal(refusal({ submitEvent: false, ended: "timeout", errors: [] }), "the form never submitted (the click didn't start a submission)");
+  assert.equal(refusal({ submitEvent: true, turbo: { success: true, status: 200 }, errors: [] }), "");
+  assert.equal(refusal({ clicked: "#s" }), "", "an older extension's plain click: no claim either way");
+});

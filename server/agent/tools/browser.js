@@ -25,6 +25,15 @@ const relay = async (ctx, name, input) => {
 // field (from the Submit button's own frame), the attached files, and any
 // required field that's still empty. Sensitive fields are never shown.
 const MAX_ROWS = 14;
+// Why a submit didn't go through, from submitAndWatch's report, or "".
+export function refusal(out) {
+  if (!out || typeof out !== "object") return "";
+  if (out.invalid?.length) return out.invalid.map(i => `${i.field || "a field"}: ${i.message}`).join("; ");
+  if (out.turbo && out.turbo.success === false) return `the server answered ${out.turbo.status || "with an error"}${out.errors?.length ? ` (“${out.errors.join("”, “")}”)` : ""}`;
+  if (out.errors?.length) return `the page shows: “${out.errors.join("”, “")}”`;
+  if (out.submitEvent === false && out.ended === "timeout") return "the form never submitted (the click didn't start a submission)";
+  return "";
+}
 // What a site says after taking an application.
 const CONFIRMED = /\b(?:thank you for (?:applying|your (?:application|interest))|application (?:has been |was )?(?:submitted|received|sent)|we(?:'ve| have) received your application|successfully (?:submitted|applied)|you(?:'ve| have) applied)\b/i;
 // The form's send button from a snapshot: one that sends, preferring "Submit".
@@ -194,8 +203,11 @@ export default {
           ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector)), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });
         if (ok !== true) return h.refusal(ok);
-        const out = await relay(ctx, "browser_click", { selector: String(selector) });
+        const out = await relay(ctx, "browser_click", { selector: String(selector), watch: submits });
         if (!submits) return out;
+        // What the site answered (extension 0.9.0+): say exactly why it didn't go.
+        const why = refusal(out);
+        if (why) { h.act(`clicked Submit; the site didn't accept it: ${why}`); return { ...out, submitted: false, reason: why, note: `The site did not accept the application: ${why}. Fix that (browser_fill) and submit again, or tell the user exactly this.` }; }
         // Did it go through? Read the page again: a confirmation, or the form
         // still there (often with a required field it rejected).
         // Sites often show their thank-you a few seconds later: look for ~10s.

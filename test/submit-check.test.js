@@ -32,7 +32,7 @@ test("a Submit aimed at a button that isn't there uses the form's real Submit bu
   const ctx = fakeTab({ afterSubmit: { page: { title: "Thank you for applying | Toast", text: "We've received your application." }, form: { fields: [] } } });
   const acts = [];
   const out = await tool("browser_click").run({ selector: "button[type=submit]", description: "Submit the application" }, ctx, h(acts));
-  assert.deepEqual(ctx.calls.find(c => c[0] === "browser_click"), ["browser_click", { selector: "frame:3 #submit_app" }]);
+  assert.deepEqual(ctx.calls.find(c => c[0] === "browser_click"), ["browser_click", { selector: "frame:3 #submit_app", watch: true }]);
   assert.equal(out.submitted, true);
   assert.deepEqual(acts, ["the site confirmed the application was received"]);
 });

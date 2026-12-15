@@ -485,6 +485,13 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       const acts = msg.acts || [];
       const confirmed = acts.some(a => a.tool === "browser_click" && /site confirmed the application/.test(a.label || ""));
       const pending = acts.some(a => a.tool === "browser_click" && /clicked Submit; no confirmation/.test(a.label || ""));
+      const refused = acts.find(a => a.tool === "browser_click" && /the site didn't accept it: /.test(a.label || ""));
+      if (refused && !confirmed) {
+        const job = msg.applyingTo || ctx.applyingTo || null;
+        const why = refused.label.replace(/^.*the site didn't accept it: /, "");
+        msg.text = `Not submitted: ${job?.company || "the site"} didn't accept the application. The reason it gave: ${why}.\n\n${withoutClaims(msg.text)}`.trim();
+        return;
+      }
       if (!confirmed && !pending) return;
       const job = msg.applyingTo || ctx.applyingTo || null;
       const found = await appFor(job);

@@ -22,7 +22,7 @@ test("browser-bridge AC3: clicking Submit shows the filled form and a Submit now
   await tool("browser_click").run({ selector: "#submit", description: "Submit application" }, ctx, h);
   assert.equal(cards[0].heading, "Ready to submit this application?");
   assert.equal(cards[0].yes, "Submit now");
-  assert.deepEqual(ctx.sent, [["browser_click", { selector: "#submit" }]]);
+  assert.deepEqual(ctx.sent, [["browser_click", { selector: "#submit", watch: true }]]);
 });
 
 test("browser-bridge AC4: a click the user doesn't approve clicks nothing", async () => {

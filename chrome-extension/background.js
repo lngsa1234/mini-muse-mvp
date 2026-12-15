@@ -95,6 +95,10 @@ async function inTab(tabId, request) {
     }
     return { filled, skipped, failed, picked, url: (await chrome.tabs.get(tabId)).url };
   }
+  if (request.type === "click" && request.watch) {
+    const [id, sel] = inFrame(request.selector);
+    return submitAndWatch(tabId, id, sel);
+  }
   if (request.type === "click" || request.type === "describe") {
     const [id, sel] = inFrame(request.selector);
     return one(id, request.type, sel);
@@ -104,6 +108,47 @@ async function inTab(tabId, request) {
     return one(id, "upload", { ...request, selector: sel });
   }
   throw new Error("Unsupported browser action.");
+}
+
+// Click Submit and report what the site answered: the browser's own validation
+// messages, Turbo/fetch's result, error text the site shows, whether the page
+// moved on. Runs in the page's own world so it sees the site's events (Toast's
+// form submits through Turbo, whose answer never reached the trace before).
+async function submitAndWatch(tabId, frameId, selector) {
+  const run = await chrome.scripting.executeScript({
+    target: { tabId, frameIds: [frameId] }, world: "MAIN", args: [selector],
+    func: async sel => {
+      const el = document.querySelector(sel);
+      if (!el) return { err: `No element matches ${sel}` };
+      const form = el.form || el.closest("form");
+      const out = { clicked: sel, urlBefore: location.href, submitEvent: false };
+      const labelOf = f => (f.labels?.[0]?.innerText || f.getAttribute("aria-label") || f.name || f.id || "").replace(/\s+/g, " ").trim().slice(0, 100);
+      if (form && !form.noValidate && !form.checkValidity()) {
+        out.invalid = [...form.elements].filter(f => f.willValidate && !f.checkValidity()).slice(0, 10).map(f => ({ field: labelOf(f), message: f.validationMessage }));
+      }
+      const done = new Promise(resolve => {
+        const t = setTimeout(() => resolve("timeout"), 8000);
+        form?.addEventListener("submit", () => { out.submitEvent = true; }, { once: true, capture: true });
+        document.addEventListener("turbo:submit-end", e => {
+          const r = e.detail?.fetchResponse?.response;
+          out.turbo = { success: e.detail?.success ?? null, status: r?.status ?? null, redirected: !!r?.redirected };
+          clearTimeout(t); setTimeout(() => resolve("turbo"), 800);
+        }, { once: true });
+        window.addEventListener("pagehide", () => resolve("navigated"), { once: true });
+      });
+      el.click();
+      out.ended = await done;
+      const visible = n => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden";
+      out.errors = [...document.querySelectorAll('.invalid-feedback, .field_with_errors, .error, .errors, .form-error, .alert-danger, .alert-error, [role="alert"], .flash-error, .help-block.error')]
+        .filter(visible).map(n => n.innerText.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8).map(t => t.slice(0, 160));
+      out.urlAfter = location.href;
+      return { ok: out };
+    }
+  }).catch(e => [{ result: { ok: { clicked: selector, ended: "navigated", note: String(e?.message || e).slice(0, 120) } } }]);
+  const r = run?.[0]?.result;
+  if (!r) throw new Error("No answer from the page.");
+  if (r.err) throw new Error(r.err);
+  return r.ok;
 }
 
 // "Apply" often opens the form in a new tab: follow it.
