@@ -94,7 +94,13 @@
       const field = { selector: uniqueSelector(el), label: labelFor(el), type, required: !!el.required };
       if (isSensitive(el)) { field.sensitive = true; out.push(field); continue; }
       if (isAutocomplete(el)) field.autocomplete = "type, then pick from the suggestions (browser_fill does both)";
-      if (el.tagName.toLowerCase() === "select") field.options = [...el.options].map(o => ({ value: o.value, label: o.text.trim() })).slice(0, 50);
+      // A dropdown's selected value too: without it every dropdown looked empty, so
+      // Toast's Yes/No/I agree were reported as "didn't keep" and Submit was refused.
+      if (el.tagName.toLowerCase() === "select") {
+        field.options = [...el.options].map(o => ({ value: o.value, label: o.text.trim() })).slice(0, 50);
+        field.value = el.value;
+        field.selected = el.options[el.selectedIndex]?.text?.trim() || "";
+      }
       else if (type === "checkbox" || type === "radio") field.checked = el.checked;
       else if (type === "file") { field.note = "file upload: attach the résumé with browser_attach_resume"; field.accept = el.getAttribute("accept") || ""; field.attached = el.files?.length ? el.files[0].name : ""; }
       else field.value = typeof el.value === "string" ? el.value.slice(0, 120) : "";

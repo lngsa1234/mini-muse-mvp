@@ -366,6 +366,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
 
   const ctx = {
     userId, data, env: deps.env || {}, tz: input.tz || "UTC", now, signal, llm, repo, userText: text,
+    // The application this conversation is on (company, role, link), for the browser tools.
+    applyingTo: [...chatBefore].reverse().slice(0, 12).find(m => m.role === "assistant" && m.applyingTo)?.applyingTo || null,
     // Muse's previous message, so a tool can tell when the user is answering its question.
     lastAssistantText: [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "",
     services: deps.services || {}, googleConnected: !!deps.googleConnected,

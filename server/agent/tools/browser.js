@@ -8,7 +8,18 @@ import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
 import { isPlaceholder, unanswered } from "../applicant.js";
 
-const relay = async (ctx, name, input) => ctx.clientTool(name, input);
+// Once per turn, before any browser action: back to the tab of the application
+// this conversation is on. At 12:23 the user's answer went to the model, which
+// filled without focusing, and the extension used the last tab viewed (muse.ai).
+const relay = async (ctx, name, input) => {
+  const job = ctx.applyingTo;
+  if (job && (job.url || job.company) && !ctx.focusedJobTab && !["browser_focus", "browser_open"].includes(name)) {
+    ctx.focusedJobTab = true;
+    await ctx.clientTool("browser_focus", { url: job.url || "", company: job.company || "" }).catch(() => {});
+  }
+  if (name === "browser_focus" || name === "browser_open") ctx.focusedJobTab = true;
+  return ctx.clientTool(name, input);
+};
 
 // What the form will send, for the Submit card: the page and every filled
 // field (from the Submit button's own frame), the attached files, and any
@@ -113,7 +124,10 @@ export default {
     { name: "browser_attach_resume", client: true, writes: true, description: "Attach a résumé from the Library to a file upload field in the selected Chrome tab, as a PDF (the original document is untouched). Pass the upload field's selector from browser_fields (\"frame:N …\" ones included) and the doc_id of the tailored résumé for this job, or of the original résumé. Doesn't submit anything.", inputSchema: { type: "object", properties: { selector: S, doc_id: S }, required: ["selector", "doc_id"] },
       run: async ({ selector, doc_id }, ctx, h) => {
         const docs = await ctx.docs(), key = String(doc_id || "");
-        const d = docs.find(x => x.id === key) || docs.find(x => x.title === key);
+        // The model passes titles and file names too ("Ling Wang Resume - Vision AI Experiences.pdf").
+        const squash = t => String(t || "").toLowerCase().replace(/\.pdf$/, "").replace(/[^a-z0-9]/g, "");
+        const d = docs.find(x => x.id === key) || docs.find(x => x.title === key) || docs.find(x => squash(x.title) === squash(key))
+          || (isResumeTitle(key) || /resume|cv/i.test(key) ? docs.filter(x => isResumeTitle(x.title)).sort((a, b) => (b.t || 0) - (a.t || 0)).find(x => squash(key).includes(squash(String(x.title).split("·")[0].replace(/^r[ée]sum[ée]\s*[—–]\s*/i, ""))) ) || null : null);
         if (!d) throw new Error(`No document ${doc_id}. Use docs_search to find the résumé's doc_id.`);
         if (!isResumeTitle(d.title) && !/\b(?:experience|education)\b/i.test(String(d.text || ""))) throw new Error(`“${d.title}” doesn't look like a résumé. Attach the tailored résumé for this job.`);
         await assertJobPage(ctx);

@@ -96,3 +96,33 @@ test("'try again' after Muse wrote about the résumé or submitting continues th
   for (const last of ["The résumé was attached, but submitting failed.", "Your résumé has been attached.", "Submitting didn't go through."])
     assert.equal(makeIntents([{ role: "assistant", text: last }]).wantsToApply("please try again"), true, last);
 });
+
+test("12:22: a filled dropdown counts as answered, so it isn't reported as 'didn't keep' and Submit isn't refused", async () => {
+  const { unanswered } = await import("../server/agent/applicant.js");
+  const yn = [{ label: "", value: "" }, { label: "Yes", value: "94465789f8331ad12f75a072a9c7a183" }, { label: "No", value: "7fc0f70a0fcb3034ec9504b612d4ee72" }];
+  assert.equal(unanswered({ type: "select", options: yn, value: "94465789f8331ad12f75a072a9c7a183", selected: "Yes" }), false);
+  assert.equal(unanswered({ type: "select", options: yn, value: "", selected: "" }), true);
+});
+
+test("12:23: a browser tool goes back to the application's tab first (it filled muse.ai)", async () => {
+  const calls = [];
+  const ctx = { applyingTo: { company: "Toast", url: TOAST }, clientTool: async (name, input) => { calls.push([name, input]); return name === "browser_snapshot" ? page : name === "browser_fields" ? form : { filled: [], skipped: [], failed: [] }; } };
+  await browser.tools.find(x => x.name === "browser_fill").run({ fields: [{ label: "Email", value: "avery@quinnmail.net" }] }, ctx, { act() {} });
+  assert.deepEqual(calls[0], ["browser_focus", { url: TOAST, company: "Toast" }]);
+  assert.equal(calls.filter(c => c[0] === "browser_focus").length, 1, "once per turn");
+});
+
+test("12:22: the code-side fill leaves the site's job search box alone", async () => {
+  const { answerFor, applicantFacts } = await import("../server/agent/applicant.js");
+  const facts = applicantFacts({ resumes: [RESUME] });
+  assert.equal(answerFor({ selector: "#search_control_query_4_0", label: "Search by location", type: "text" }, facts), null);
+  assert.equal(answerFor({ selector: "#question_2_0_4_1_0", label: "Location (required)", type: "text" }, facts), "Round Rock, TX");
+});
+
+test("12:22: browser_attach_resume accepts the PDF's file name the model passes as doc_id", async () => {
+  const sent = [];
+  const docs = async () => [{ id: "d1", title: "Avery_Quinn_General_PM", text: RESUME, t: 1 }, { id: "d2", title: "Résumé — Toast · Senior Principal Product Manager - Vision AI Experiences", text: RESUME, t: 2 }];
+  const ctx = { docs, clientTool: async (name, input) => { if (name === "browser_snapshot") return page; if (name === "browser_fields") return form; sent.push(input); return { attached: input.name }; } };
+  const out = await browser.tools.find(x => x.name === "browser_attach_resume").run({ selector: "#question_2_0_4_0_0", doc_id: "Avery Quinn Resume - Toast.pdf" }, ctx, { act() {} });
+  assert.equal(out.from, "Résumé — Toast · Senior Principal Product Manager - Vision AI Experiences");
+});

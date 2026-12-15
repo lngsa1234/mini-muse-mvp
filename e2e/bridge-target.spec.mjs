@@ -117,3 +117,23 @@ test("autocomplete with no matching suggestion fails clearly instead of claiming
   expect(out.filled).toEqual([]);
   expect(out.failed[0].error).toMatch(/typed “Atlantis” but no suggestion matched/);
 });
+
+test("Toast's native dropdowns: fields() reports the selected value, so a fill is seen to stick", async ({ page }) => {
+  // The markup careers.toasttab.com serves (Clinch + Stimulus), trimmed.
+  await load(page, `<form id="new_form_submission_2_0" class="form-template">
+    <div class="form-group" data-kind="dropdown" data-controller="call-to-action--job-conditional-question">
+      <label for="question_2_0_4_0_4">Are you legally authorized to work in the country where this job is located? <small>(required)</small></label>
+      <select id="question_2_0_4_0_4" class="form-control" required data-action="call-to-action--job-conditional-question#conditionallyDisplayQuestion">
+        <option value="" label=" "></option><option value="94465789f8331ad12f75a072a9c7a183">Yes</option><option value="7fc0f70a0fcb3034ec9504b612d4ee72">No</option></select></div>
+    <label for="question_2_0_4_0_6">By selecting "I agree" … (required)</label>
+    <select id="question_2_0_4_0_6" class="form-control" required><option value="" label=" "></option><option value="a957559764a49502c3a0755dce3ce4c4">I agree</option></select>
+  </form>`);
+  const before = (await call(page, "fields")).fields.find(f => f.selector === "#question_2_0_4_0_4");
+  expect([before.value, before.selected]).toEqual(["", ""]);
+  const out = await call(page, "fill", [{ selector: "#question_2_0_4_0_4", value: "Yes" }, { selector: "#question_2_0_4_0_6", value: "I agree" }]);
+  expect(out.failed).toEqual([]);
+  const after = (await call(page, "fields")).fields;
+  expect(after.map(f => [f.selector, f.value, f.selected])).toEqual([
+    ["#question_2_0_4_0_4", "94465789f8331ad12f75a072a9c7a183", "Yes"],
+    ["#question_2_0_4_0_6", "a957559764a49502c3a0755dce3ce4c4", "I agree"]]);
+});

@@ -59,6 +59,8 @@ const yesNo = (f, yes) => f.options ? optionLike(f, yes ? /^\s*yes\b/i : /^\s*no
 export function answerFor(field, facts) {
   const f = field;
   if (f.sensitive || f.type === "file") return null;
+  // The site's own job search box ("Search by location") isn't part of the application.
+  if (has(f, /search|keyword|filter/i)) return null;
   // Questions first: their labels mention names and emails too.
   if (has(f, /authori[sz]ed to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|right to work/i)) return facts.authorized == null ? null : yesNo(f, facts.authorized);
   if (has(f, /sponsor/i)) return facts.sponsorship == null ? null : yesNo(f, facts.sponsorship);
