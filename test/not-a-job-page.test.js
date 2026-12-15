@@ -38,15 +38,15 @@ test("asked to submit with the tab on X: Muse says which page it is and touches 
   const t = setup({ script: [{ text: "should not run" }] });
   const running = t.turn({ text: "please submit the application" });
   const asked = [];
-  for (let n = 1; n <= 3; n++) {
+  for (let n = 1; n <= 4; n++) {
     const req = await waitForEvent(t.events, "client_tool", n).catch(() => null);
     if (!req) break;
     asked.push(req.name);
-    await answerWait(t.store, U, req.waitId, { result: req.name === "browser_snapshot" ? X : {} });
+    await answerWait(t.store, U, req.waitId, req.name === "browser_focus" ? { error: "No open tab is a job application or careers page." } : { result: req.name === "browser_snapshot" ? X : {} });
     if (req.name === "browser_snapshot") break;
   }
   const msg = await running;
-  assert.deepEqual(asked, ["browser_snapshot"]);
+  assert.deepEqual(asked, ["browser_focus", "browser_snapshot"]);
   assert.match(msg.text, /“Home \/ X” \(x\.com\), which isn't a job application, so I didn't read or fill anything/);
   assert.equal(t.llm.seen.length, 0);
 });

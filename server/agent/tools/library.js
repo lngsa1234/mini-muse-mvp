@@ -10,6 +10,7 @@ export default {
     { name: "docs_search", parallel: true, description: "Search the user's Library of documents and notes by keywords. Returns the best matching passages with doc_id, title and a relevance score. Use it before answering questions about their notes.",
       inputSchema: { type: "object", properties: { query: S }, required: ["query"] },
       run: async ({ query }, ctx, h) => {
+        if (!String(query || "").trim()) throw new Error("docs_search needs a query, e.g. \"résumé\" or the document's title.");
         const r = rankDocs(await ctx.docs(), String(query || ""));
         h.act(`“${query}” → ${r.length ? r.map(x => x.title + " (" + x.score + ")").join(", ") : "no matches"}`, { query: String(query || ""), matches: r.length });
         return r.length ? r : "No passages matched. Try other keywords.";

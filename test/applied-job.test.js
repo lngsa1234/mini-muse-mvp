@@ -28,7 +28,10 @@ test("'reapply to Toast' goes to the Toast job's tab again", async () => {
 test("no tracked job: a chat page full of job words isn't taken for an application", async () => {
   const t = setup({ script: [{ text: "should not run" }] });
   const running = t.turn({ text: "please submit the application" });
-  const req = await waitForEvent(t.events, "client_tool", 1);
+  const focus = await waitForEvent(t.events, "client_tool", 1);
+  assert.deepEqual([focus.name, focus.input], ["browser_focus", { url: "", company: "" }], "no job named: the extension picks an open job-site tab");
+  await answerWait(t.store, U, focus.waitId, { error: "No open tab is a job application or careers page." });
+  const req = await waitForEvent(t.events, "client_tool", 2);
   assert.equal(req.name, "browser_snapshot");
   await answerWait(t.store, U, req.waitId, { result: { title: "Job application help", url: "https://chat.example.com/c/123", text: "Your application: résumé attached. Responsibilities, qualifications, work authorization, sponsorship…" } });
   const msg = await running;

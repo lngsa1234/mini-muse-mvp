@@ -21,7 +21,9 @@ const FORM_OFFER = /\b(?:click (?:the )?submit|ready (?:for me )?to submit|(?:sa
 // The user handed Muse the application itself: fill in or submit the form,
 // apply on the site, or "apply for this job for me". Naming the job to apply
 // to ("let's apply to ParallelPartners") picks it for a tailored résumé first.
-export const asksToFillApplication = text => FORM_REQUEST.test(String(text || "")) || GO_SUBMIT.test(String(text || ""));
+export const asksToFillApplication = text => FORM_REQUEST.test(String(text || "")) || GO_SUBMIT.test(String(text || "")) || AGAIN.test(String(text || ""));
+// "reapply to Toast", "refill the application", "apply again", "resubmit"
+const AGAIN = /\b(?:re-?apply|re-?fill|re-?submit|apply again|fill (?:it|the (?:form|application)) (?:in |out )?again)\b/i;
 // "Go — submit Toast", "yes, submit the Toast application", "ok submit"
 const GO_SUBMIT = /^\s*(?:go|yes|yep|ok(?:ay)?|sure|great|perfect|looks good)\b[\s,.!—–-]*(?:please\s+)?submit\b/i;
 const FORM_REQUEST = /\b(?:fill (?:in|out)|auto-?fill|submit (?:it|the|my|this|that)|application form|(?:apply|application) (?:on|through|via|in) (?:the )?(?:site|website|page|portal|chrome|browser|online)|apply online|apply\b[^.?!]{0,60}\bfor me)\b/i;

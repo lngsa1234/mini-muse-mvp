@@ -124,12 +124,22 @@ async function findRecentTarget() {
 // or an application tab opened from one of those. Else open the job's link.
 // Another job on the same site (LinkedIn) doesn't count.
 const squash = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const recentFirst = list => [...list].sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+// A job site by its address: application systems, or careers/jobs/apply pages.
+const JOB_SITE = /^https?:\/\/(?:[^/]*\.)?(?:greenhouse\.io|lever\.co|ashbyhq\.com|myworkdayjobs\.com|workday\.com|smartrecruiters\.com|icims\.com|jobvite\.com|bamboohr\.com|workable\.com|recruitee\.com|teamtailor\.com|breezy\.hr|applytojob\.com|taleo\.net|successfactors\.(?:com|eu)|rippling(?:-ats)?\.com|dover\.com|wellfound\.com)\/|^https?:\/\/[^/]+\/(?:[^?#]*\/)?(?:careers?|jobs?|job-openings|openings|positions?|apply|application)(?:[\/?#-]|$)/i;
 async function focusPage(value, company) {
   let want = null;
   if (value) { try { want = new URL(String(value)); } catch { throw new Error("Mini Muse can only focus a valid http(s) URL."); } }
   const name = squash(company).length >= 3 ? squash(company) : "";
-  if (!want && !name) throw new Error("Give the job's URL or its company.");
   const tabs = (await chrome.tabs.query({})).filter(isTarget);
+  // No job named: the most recent tab that is a job site by its address, never
+  // just the last tab the user looked at (often GitHub, email, a doc).
+  if (!want && !name) {
+    const jobSite = recentFirst(tabs.filter(t => JOB_SITE.test(t.url || "")))[0];
+    if (!jobSite) throw new Error("No open tab is a job application or careers page.");
+    lastTargetTabId = jobSite.id;
+    return { focused: jobSite.url, tabId: jobSite.id, opened: false };
+  }
   const parts = t => { try { const u = new URL(t.url); return [u.hostname, u.pathname.replace(/\/$/, "")]; } catch { return ["", ""]; } };
   const samePage = t => { if (!want) return false; const [h, p] = parts(t); return h === want.hostname && p.startsWith(want.pathname.replace(/\/$/, "")) && (p.length > 1 || want.pathname.length <= 1); };
   const named = t => !!name && squash(`${t.title} ${t.url}`).includes(name);

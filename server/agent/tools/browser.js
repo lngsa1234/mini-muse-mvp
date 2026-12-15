@@ -103,8 +103,9 @@ export default {
         return failed.length ? { ...res, note: "Every other field was filled. For each failed one, fix it from the error (another option label, the field's label or selector from browser_fields) and call browser_fill again with just those; if it still fails, tell the user exactly which field to set by hand." } : res;
       } },
     { name: "browser_focus", client: true, writes: false, description: "Work in the Chrome tab that shows this job: its own page, or a tab whose title or address names the company (or the application tab opened from one), else open the job's URL in a new tab. Pass the tracked job's url and company before reading or filling an application, so you never work in an unrelated tab. If it finds no tab and you have no url, find the posting yourself (jobs_search with boards like greenhouse:<company>, lever:<company>, ashby:<company>, else web_search) and browser_open it; never ask the user to open or switch tabs.", inputSchema: { type: "object", properties: { url: S, company: S } },
-      run: async ({ url, company }, ctx, h) => {
-        if (!url && !company) throw new Error("Pass the job's url or company.");
+      run: async ({ url, company, any_job_tab }, ctx, h) => {
+        // any_job_tab: Muse's own fallback (no job known) — the most recent job-site tab.
+        if (!url && !company && !any_job_tab) throw new Error("Pass the job's url or company.");
         const out = await relay(ctx, "browser_focus", { url: url ? String(url) : "", company: company ? String(company) : "" });
         h.act(out?.opened ? `opened ${out.opened}` : `working in ${out?.focused || url || company}`);
         return out;
@@ -150,6 +151,14 @@ export default {
           el = await relay(ctx, "browser_describe", { selector }).catch(() => null);
         }
         if (el?.missing) el = null;
+        // "Submit" aimed at something that doesn't send, like the résumé upload
+        // field (#question_2_0_4_0_0 on Toast's form): click the form's Submit.
+        if (el && el.submits === false && !el.opensApplication && /submit|send/i.test(String(description))) {
+          const real = sendButton(await relay(ctx, "browser_snapshot", {}).catch(() => null));
+          if (!real) throw new Error(`${selector} (“${el.text || el.tag}”) isn't a Submit button, and the page has no Submit button Muse can find.`);
+          selector = real.selector;
+          el = await relay(ctx, "browser_describe", { selector }).catch(() => null);
+        }
         if (el && el.opensApplication === true && el.submits === false) {
           const out = await relay(ctx, "browser_click", { selector: String(selector) });
           h.act(`opened the application form (clicked “${el.text}”)`);
