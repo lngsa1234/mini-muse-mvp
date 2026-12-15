@@ -51,10 +51,14 @@ export const CODE_STEP = /\b(?:verification|confirmation|security|one[- ]time|6[
 export const isCodeStep = (page, form) => CODE_STEP.test(`${page?.title || ""} ${String(page?.text || "").slice(0, 6000)}`) || !!codeField(form);
 export const codeField = form => (form?.fields || []).find(f => !f.sensitive && f.type !== "file" && /\b(?:verification |security |confirmation |one[- ]time |access )?code\b|\botp\b|passcode/i.test(`${f.label} ${f.selector}`) && !/postal|zip|country|area|promo|referral|coupon/i.test(f.label || "")) || null;
 // The code in an email or a user's message: 4–8 digits, or 6–8 letters and digits with at least one digit.
+// Toast's email: "Here is the code required to complete your form on the
+// Toast careers website. GKB35" — 5 letters and digits, a sentence after "code".
 export function codeIn(text) {
   const t = String(text || "");
-  const m = t.match(/\b(\d{4,8})\b/) || t.match(/\b((?=[A-Z0-9]*\d)[A-Z0-9]{6,8})\b/);
-  return m ? m[1] : "";
+  const isCode = w => /^\d{4,8}$/.test(w) || (/^[A-Z0-9]{4,8}$/.test(w) && /\d/.test(w) && /[A-Z]/.test(w));
+  const after = t.search(/\bcode\b/i);
+  const words = (after >= 0 ? t.slice(after) : t).split(/[^A-Za-z0-9]+/);
+  return words.find(isCode) || (after >= 0 ? t.split(/[^A-Za-z0-9]+/).find(isCode) : "") || "";
 }
 // The company's code email, newest first, sent around the submit.
 export function findCodeEmail(messages, job, since) {

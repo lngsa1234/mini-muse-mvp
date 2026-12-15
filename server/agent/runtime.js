@@ -491,6 +491,31 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         return { code: m ? codeIn(`${m.subject} ${m.preview}`) : "", from: m?.subject || "" };
       } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; return { code: "", problem: gmailProblem({ error: e?.message || String(e) }) }; }
     };
+    // Where an application stands, from Gmail: a confirmation, or a code the
+    // site is still waiting for. Times in the user's time zone.
+    const when = d => { try { return new Date(d).toLocaleString("en-US", { timeZone: ctx.tz || "UTC", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return d; } };
+    async function applicationStatus(job) {
+      if (!tool("mail_search")) return `I can't check: ${gmailProblem(null)}.`;
+      let mails;
+      try { mails = await tool("mail_search").execute({ query: confirmationQuery(job) }); }
+      catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; return `I can't check Gmail right now: ${gmailProblem({ error: e?.message || String(e) })}.`; }
+      const all = Array.isArray(mails) ? mails : [];
+      const conf = findConfirmation(all, job, null);
+      const code = findCodeEmail(all, job, null);
+      const found = await appFor(job);
+      const name = `${job.company}${job.role ? ` “${job.role}”` : ""}`;
+      if (code && (!conf || String(code.date) > String(conf.date))) {
+        const value = codeIn(`${code.subject} ${code.preview}`);
+        msg.applyingTo = { company: job.company, role: job.role || "", url: job.url || found?.app?.url || "", goal_id: job.goal_id || found?.goal?.id, step: "code", code: value };
+        return `Not finished yet: ${job.company} emailed a verification code on ${when(code.date)} (“${code.subject}”) and is waiting for it: **${value}**. Say “enter the code” and I'll finish the ${name} application in your Chrome tab (codes can expire, so sooner is better).`
+          + (conf ? `\n\nAlso in your Gmail: “${conf.subject}” on ${when(conf.date)}, so ${job.company} has received an application from you before. Check it isn't for this same role.` : "");
+      }
+      if (conf) {
+        if (found && found.app.status !== "applied") await saveApp(found, { status: "applied", confirmation: `email: ${conf.subject}` });
+        return `Yes: ${job.company} confirmed it — “${conf.subject}” on ${when(conf.date)}.${found ? " It's marked applied." : ""}`;
+      }
+      return `Not confirmed: there's nothing from ${job.company} in your Gmail from the last two days. If you submitted, the confirmation may still be on its way; I'll keep checking.`;
+    }
     // Type the code into the page and press its button. The user already
     // approved this application's Submit; the code only finishes it.
     const enterCode = async code => {
@@ -654,8 +679,15 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         // A freshly opened tab needs a moment to load before we read its form.
         if (opened) await sleep(T.pageLoad ?? 2500);
       }
-      // The site is waiting for the code it emailed, and the user pasted it.
-      const waitingCode = ctx.applyingTo?.step === "code" ? codeIn(text) : "";
+      // "Is my application complete?": answered from Gmail, in code. The model
+      // answered without looking ("Gmail isn't connected") while it was.
+      if (reply == null && !resume && asksApplicationStatus(text)) {
+        const asked = intents.trackedJob(text, goals) || (ctx.applyingTo?.company ? { ...ctx.applyingTo } : null);
+        if (asked?.company) reply = await applicationStatus(asked);
+      }
+      // The site is waiting for the code it emailed, and the user pasted it (or
+      // says to use the one Muse found).
+      const waitingCode = ctx.applyingTo?.step === "code" ? (codeIn(text) || (/\b(?:enter|use|type|finish|go ahead|do it|yes)\b/i.test(text) ? ctx.applyingTo.code || "" : "")) : "";
       if (waitingCode && reply == null && tool("browser_focus")) {
         msg.applyingTo = { ...ctx.applyingTo, step: "" };
         await tool("browser_focus").execute({ url: ctx.applyingTo.url || "", company: ctx.applyingTo.company || "" }).catch(() => {});
@@ -836,6 +868,9 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     // (the page, then Gmail) and says so itself; the job's status follows.
     await settleSubmit();
     if (confirmedNote) msg.text = confirmedNote + (msg.text || "");
+    // The model repeats old lines like "Gmail isn't connected" without checking.
+    if (tool("mail_search") && /gmail (?:isn'?t|is not|not|wasn'?t) connected|connect (?:it|gmail) (?:on|in) the connectors/i.test(msg.text || ""))
+      msg.text = String(msg.text).replace(/[^.!?\n]*(?:gmail (?:isn'?t|is not|not|wasn'?t) connected|connect (?:it|gmail) (?:on|in) the connectors)[^.!?\n]*[.!?]?/gi, "").replace(/\n{3,}/g, "\n\n").trim() || "Gmail is connected. Ask me to check your application and I'll look.";
   } catch (e) {
     if (e?.code === "parked") {
       const mins = Math.max(1, Math.round(T.approval / 60_000));

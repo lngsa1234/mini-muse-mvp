@@ -82,3 +82,41 @@ test("the 13:21 reply's claims are removed; codes and code pages are recognised"
   assert.equal(isCodeStep(codePage, null), true);
   assert.equal(isCodeStep(formPage, form), false);
 });
+
+// The emails the 13:43 trace's mail_search returned (name changed).
+const toastMail = [
+  { from: "Toast Recruiting <user-7e9d@toast.mail.clinchtalent.com>", subject: "Please verify your login at Toast Careers", date: "2026-12-15T18:21:06.000Z",
+    preview: "Hello Avery Here is the code required to complete your form on the Toast careers website. GKB35 This email was generated because of a form submitted on the Toast website, which had your contact details." },
+  { from: "no-reply@us.greenhouse-mail.io", subject: "Thanks for applying to Toast!", date: "2026-12-14T15:24:09.000Z",
+    preview: "Hi Avery, Thanks for your interest in becoming a Toaster! We're excited that you've chosen to apply for a role with us! You can now rest assured that we've received your application." },
+  { from: "Toast Recruiting <user-7e9d@toast.mail.clinchtalent.com>", subject: "Please verify your login at Toast Careers", date: "2026-12-14T15:23:06.000Z",
+    preview: "Hello Avery Here is the code required to complete your form on the Toast careers website. KOP91 This email was generated because of a form submitted on the Toast website, which had your contact details." }];
+
+test("Toast's 5-character code (GKB35) is read from its email", () => {
+  assert.equal(codeIn(`${toastMail[0].subject} ${toastMail[0].preview}`), "GKB35");
+  assert.equal(codeIn(`${toastMail[2].subject} ${toastMail[2].preview}`), "KOP91");
+});
+
+test("13:43 'Please check if application is complete': Muse checks Gmail itself and reports the waiting code", async () => {
+  const t = setup({ repoSeed: { goals: [goal()] }, google: async () => ({ messages: toastMail }), script: [{ text: "Gmail isn't connected, so I can't check." }] });
+  await t.store.saveMessage(U, { id: "m1", role: "assistant", text: "I clicked Submit…", acts: [], applyingTo: { company: "Toast", role: "Senior PM", url: TOAST, goal_id: "g1" }, t: 1 });
+  await t.store.patchState(U, { connectors: { mail: { on: true, writes: "ask" } } });
+  const msg = await t.turn({ text: "Please check if applioctaion is complete", tz: "America/Detroit" });
+  assert.match(msg.text, /^Not finished yet: Toast emailed a verification code on Dec 15, 1:21 PM \(“Please verify your login at Toast Careers”\) and is waiting for it: \*\*GKB35\*\*\./);
+  assert.match(msg.text, /Also in your Gmail: “Thanks for applying to Toast!” on Dec 14, 10:24 AM/);
+  assert.deepEqual([msg.applyingTo.step, msg.applyingTo.code], ["code", "GKB35"]);
+  assert.equal(t.llm.seen.length, 0, "answered from Gmail, not by the model");
+  // "enter the code" uses it.
+  const site = fakeSite(); site.answer({ name: "browser_click", input: { selector: "#form_submit_2_0" } });
+  const asked = [];
+  const answerAndLog = req => { asked.push([req.name, req.input]); return site.answer(req); };
+  await drive(t, t.turn({ text: "enter the code" }), { answer: answerAndLog });
+  assert.deepEqual(asked.find(a => a[0] === "browser_fill")[1].fields, [{ selector: "#verification_code", value: "GKB35" }]);
+});
+
+test("a reply claiming Gmail isn't connected, while it is, loses that line", async () => {
+  const t = setup({ repoSeed: { goals: [goal()] }, google: async () => ({ messages: [] }), script: [{ text: "Gmail isn't connected, so I can't check for confirmation emails. You can connect it on the Connectors page.\n\nAnything else?" }] });
+  await t.store.patchState(U, { connectors: { mail: { on: true, writes: "ask" } } });
+  const msg = await t.turn({ text: "thanks" });
+  assert.equal(msg.text, "Anything else?");
+});
