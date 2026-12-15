@@ -68,3 +68,10 @@ export function findCodeEmail(messages, job, since) {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
 }
 export const codeQuery = job => `newer_than:1d (${companyKeys(job).map(k => `"${k}"`).join(" OR ") || "application"}) code`;
+
+// Sentences claiming Gmail/email isn't connected or should be (re)connected, or
+// telling the user to look through their own email. When Gmail works they're
+// false; the model copies them from older messages (14:36: it searched Gmail,
+// got 8 messages, then wrote "Gmail is still not connected").
+const NOT_CONNECTED = /[^.!?\n]*(?:\b(?:gmail|e-?mail|inbox|google)\b[^.!?\n]*\b(?:(?:is|was|still|isn'?t|wasn'?t|not)\s+(?:still\s+)?(?:not\s+)?connected|disconnected|re-?connect\w*|connect(?:ing|ed)?\s+(?:it|gmail|google)?\s*(?:on|in|from)\s+the\s+connectors?)|\b(?:re-?connect\w*|connect\w*)\s+(?:gmail|google|your (?:e-?mail|inbox))|\bconnect(?:ing)? (?:it|them) (?:on|in|from) the connectors?\b|\blog (?:in|into) your (?:e-?mail|gmail|inbox)\b|\bmanual(?:ly)? check\b)[^.!?\n]*[.!?]?/gi;
+export const withoutNotConnected = text => String(text || "").replace(NOT_CONNECTED, "").replace(/^\s*(?:\d+\.|[-*])\s*(?:\*\*[^*]*\*\*:?)?\s*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();

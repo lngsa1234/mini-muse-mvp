@@ -120,3 +120,26 @@ test("a reply claiming Gmail isn't connected, while it is, loses that line", asy
   const msg = await t.turn({ text: "thanks" });
   assert.equal(msg.text, "Anything else?");
 });
+
+test("14:36 'Please check again' on the application in progress is answered from Gmail, not the model", async () => {
+  const t = setup({ repoSeed: { goals: [goal()] }, google: async () => ({ messages: toastMail }), script: [{ text: "Gmail is still not connected." }] });
+  await t.store.saveMessage(U, { id: "m1", role: "assistant", text: "Not confirmed yet.", acts: [], applyingTo: { company: "Toast", role: "Senior PM", url: TOAST, goal_id: "g1" }, t: 1 });
+  await t.store.patchState(U, { connectors: { mail: { on: true, writes: "ask" } } });
+  const msg = await t.turn({ text: "Please check again", tz: "America/Detroit" });
+  assert.match(msg.text, /^Not finished yet: Toast emailed a verification code on Dec 15, 1:21 PM/);
+  assert.equal(t.llm.seen.length, 0);
+});
+
+test("14:36's reply loses every false 'not connected' / 'check it yourself' line; history is cleaned before the model sees it", async () => {
+  const { withoutNotConnected } = await import("../server/agent/confirm.js");
+  const { buildMessages } = await import("../server/agent/prompt.js");
+  const reply = "It appears that I didn't find any confirmation from Toast regarding your application, and Gmail is still not connected, so I can't check further details.\n\n### Suggested Actions:\n1. **Manual Check**:\n   - Log into your email account to see if there is a confirmation from Toast.\n\n2. **Reconnect Gmail**: Consider connecting Gmail in the Connectors page.\n\nAnything else?";
+  const left = withoutNotConnected(reply);
+  assert.doesNotMatch(left, /not connected|log into|reconnect|connectors|manual check/i);
+  assert.match(left, /Anything else\?$/);
+  const chat = [{ role: "user", text: "check" }, { role: "assistant", text: "Gmail isn't connected, so I can't check. You can connect it on the Connectors page.\n\nThe form is filled." }, { role: "user", text: "again" }];
+  const on = JSON.stringify(buildMessages("sys", chat, { gmailOn: true }));
+  assert.doesNotMatch(on, /isn't connected|Connectors page/);
+  assert.match(on, /The form is filled\./);
+  assert.match(JSON.stringify(buildMessages("sys", chat)), /isn't connected/, "left alone when Gmail isn't on");
+});

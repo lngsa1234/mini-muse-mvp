@@ -1,3 +1,4 @@
+import { withoutNotConnected } from "./confirm.js";
 /*
  * The system prompt Muse reads every turn, and the chat history sent with it.
  * Built on the server from the user's saved data (ADR-0009), so every device
@@ -34,7 +35,8 @@ export function instructions(ctx, ideas, goals) {
   const mem = (ctx.data.memory || []).map(f => "- " + f.fact).join("\n") || "(empty)";
   const ideaLines = ideas.filter(i => ideaStatus(i) !== "dismissed").map(i => `- ${i.id}: ${ideaTitle(i)} [${ideaStatus(i)}]${i.goalId ? " (became goal " + i.goalId + ")" : ""}`).join("\n") || "(none)";
   const goalLines = goals.map(p => goalContext(p, ctx.now())).join("\n") || "(none)";
-  const conns = Object.entries(CONNECTORS).map(([k, c]) => `- ${c.name}: ${isOn(ctx, k) ? "CONNECTED" + (needsAsk(ctx, k) ? " (changes need the user's approval)" : " (changes allowed without asking)") : "not connected"}`).join("\n");
+  const conns = Object.entries(CONNECTORS).map(([k, c]) => `- ${c.name}: ${isOn(ctx, k) ? "CONNECTED" + (needsAsk(ctx, k) ? " (changes need the user's approval)" : " (changes allowed without asking)") : "not connected"}`).join("\n")
+    + "\n(This list is how things are right now. If an earlier message in the chat says otherwise, it's out of date. Never say a CONNECTED app isn't connected.)";
   const rules = [...guidanceRules(), ...GENERAL_RULES].map((r, i) => `${i + 1}. ${r}`).join("\n");
   return `You are Mini Muse, a personal AI agent (a classroom replica of Meta's Muse). You don't just answer questions; you get things done using your tools.
 
@@ -59,7 +61,10 @@ ${goalLines}`;
 }
 
 // Saved chat -> OpenAI messages. `chat` excludes the assistant message being written.
-export function buildMessages(system, chat) {
+// opts.gmailOn: Gmail works now, so earlier "Gmail isn't connected" lines are
+// stale; they're removed from history so the model can't copy them.
+export function buildMessages(system, chat, opts = {}) {
+  if (opts.gmailOn) chat = (chat || []).map(m => m.role === "assistant" && /connect/i.test(m.text || "") ? { ...m, text: withoutNotConnected(m.text) } : m);
   const out = [{ role: "system", content: system }];
   let n = 0;
   const push = (role, content) => {
