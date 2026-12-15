@@ -120,27 +120,67 @@ test("the full résumé for the job is used, and Submit waits for required field
 });
 
 
-test("no tab shows the job and there's no link: Muse finds the posting itself, never asks the user to switch tabs", async () => {
-  const goal = { id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "Toast", role: "Senior PM", status: "drafted" }] };
-  const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "Looking for the Toast posting." }] });
+// Answers the extension's requests in order; returns the tools it was asked for.
+async function answerTools(t, answers, max = 8) {
+  const asked = [];
+  for (let n = 1; n <= max; n++) {
+    const req = await waitForEvent(t.events, "client_tool", n).catch(() => null);
+    if (!req) break;
+    asked.push([req.name, req.input]);
+    const a = answers[req.name];
+    await answerWait(t.store, U, req.waitId, typeof a === "function" ? a(req.input) : a ?? { result: {} });
+  }
+  return asked;
+}
+const toastJob = { title: "Senior Principal Product Manager - Vision AI Experiences", company: "Toast", url: "https://job-boards.greenhouse.io/toast/jobs/7" };
+const toastPage = { title: "Job Application for Senior Principal Product Manager - Vision AI Experiences at Toast", url: toastJob.url, text: "Apply for this job", buttons: [] };
+const goalWith = app => ({ id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [app] });
+
+test("no tab shows the job and there's no link: Muse finds the posting on the company's board and opens it", async () => {
+  const boardsAsked = [];
+  const t = setup({ repoSeed: { goals: [goalWith({ company: "Toast", role: "Senior Principal Product Manager - Vision AI Experiences", status: "drafted" })] },
+    script: [{ text: "Filled what I could." }],
+    services: { google: async () => { throw new Error("no google"); },
+      jobsSearch: async q => { boardsAsked.push(q.boards); return { status: 200, json: { mode: "boards", total: 2, searched: 3, jobs: [{ ...toastJob, title: "Software Engineer II" }, toastJob], errors: [] } }; } } });
   const running = t.turn({ text: "please submit the Toast application" });
-  const first = await waitForEvent(t.events, "client_tool", 1);
-  assert.deepEqual([first.name, first.input], ["browser_focus", { url: "", company: "Toast" }]);
-  await answerWait(t.store, U, first.waitId, { error: "No open tab shows the Toast job, and there's no link for it." });
+  const asked = await answerTools(t, {
+    browser_focus: { error: "No open tab shows the Toast job, and there's no link for it." },
+    browser_open: { result: { opened: toastJob.url, tabId: 9 } },
+    browser_snapshot: { result: toastPage },
+    browser_fields: { result: { title: toastPage.title, url: toastJob.url, fields: [] } }
+  }, 4);
   await running;
-  const sent = JSON.stringify(t.llm.seen[0]);
-  assert.match(sent, /Don't ask the user to open or switch tabs: find the posting yourself \(jobs_search with boards \[\\"greenhouse:toast\\",\\"lever:toast\\",\\"ashby:toast\\"\]/);
-  assert.equal(t.events.filter(e => e[0] === "client_tool").length, 1, "no snapshot of whatever tab was last used");
+  assert.deepEqual(boardsAsked, [["greenhouse:toast", "lever:toast", "ashby:toast"]]);
+  assert.deepEqual(asked.map(a => a[0]), ["browser_focus", "browser_open", "browser_snapshot", "browser_fields"]);
+  assert.equal(asked[1][1].url, toastJob.url);
+  assert.equal(t.repo.data.goals[0].applications[0].url, toastJob.url, "the link is saved for next time");
 });
 
-test("the tab is another company's job (LinkedIn): Muse finds the right posting instead of filling it", async () => {
-  const goal = { id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "Toast", role: "Senior PM", status: "drafted", url: "https://www.linkedin.com/jobs/view/111" }] };
-  const t = setup({ repoSeed: { goals: [goal] }, script: [{ text: "Finding it." }] });
+test("the tab is another company's job (LinkedIn): Muse opens the tracked posting and reads that instead", async () => {
+  const toastLinkedIn = "https://www.linkedin.com/jobs/view/111";
+  const t = setup({ repoSeed: { goals: [goalWith({ company: "Toast", role: "Senior PM", status: "drafted", url: toastLinkedIn })] }, script: [{ text: "On the Toast posting now." }] });
   const running = t.turn({ text: "submit the Toast application" });
-  const answers = { browser_focus: { focused: "https://www.linkedin.com/jobs/view/222", opened: false },
-    browser_snapshot: { title: "Staff Engineer | Acme | LinkedIn", url: "https://www.linkedin.com/jobs/view/222", text: "About the job. Responsibilities. Qualifications. Apply" } };
-  for (let n = 1; n <= 2; n++) { const req = await waitForEvent(t.events, "client_tool", n); await answerWait(t.store, U, req.waitId, { result: answers[req.name] }); }
+  let snaps = 0;
+  const asked = await answerTools(t, {
+    browser_focus: { result: { focused: "https://www.linkedin.com/jobs/view/222", opened: false } },
+    browser_snapshot: () => ({ result: snaps++ === 0
+      ? { title: "Staff Engineer | Acme | LinkedIn", url: "https://www.linkedin.com/jobs/view/222", text: "About the job. Responsibilities. Qualifications. Apply" }
+      : { title: "Senior PM | Toast | LinkedIn", url: toastLinkedIn, text: "About the job. Apply" } }),
+    browser_open: { result: { opened: toastLinkedIn } },
+    browser_fields: { result: { title: "Senior PM | Toast", url: toastLinkedIn, fields: [] } }
+  }, 5);
+  await running;
+  assert.deepEqual(asked.map(a => a[0]), ["browser_focus", "browser_snapshot", "browser_open", "browser_snapshot", "browser_fields"]);
+  assert.equal(asked[2][1].url, toastLinkedIn);
+  assert.match(JSON.stringify(t.llm.seen[0]), /Senior PM \| Toast \| LinkedIn/);
+});
+
+test("the posting can't be found anywhere: Muse asks for its link, and only then", async () => {
+  const t = setup({ repoSeed: { goals: [goalWith({ company: "Toast", role: "Senior PM", status: "drafted" })] }, script: [{ text: "should not run" }],
+    services: { google: async () => { throw new Error("no google"); }, jobsSearch: async () => ({ status: 200, json: { mode: "boards", total: 0, searched: 0, jobs: [], errors: ["no such board"] } }), webSearch: async () => ({ status: 200, json: { results: [] } }) } });
+  const running = t.turn({ text: "submit the Toast application" });
+  await answerTools(t, { browser_focus: { error: "No open tab shows the Toast job, and there's no link for it." } }, 1);
   const msg = await running;
-  assert.equal(msg.text, "Finding it.");
-  assert.match(JSON.stringify(t.llm.seen[0]), /apply to the Toast Senior PM job, but no Chrome tab shows it/);
+  assert.equal(msg.text, "I couldn't find the Toast “Senior PM” posting on Toast's job board or on the web, and no Chrome tab shows it. Paste its link and I'll open it and carry on.");
+  assert.equal(t.llm.seen.length, 0);
 });
