@@ -115,12 +115,14 @@ test.describe("J1 Land interviews within a deadline", () => {
     // Muse fills it, checks what the Submit button does and reads the form again for the card;
     // nothing is clicked yet.
     // (browser_fill also reads the fields again to match each request to a real field.)
-    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "fields", "snapshot", "fields", "fill", "describe", "fields"]);
+    // (The empty résumé upload is attached in code right after the first read: snapshot, upload, fields.)
+    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "snapshot", "upload", "fields", "fields", "snapshot", "fields", "fill", "describe", "fields"]);
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit now" }).click();
     await expect(lastReply(page)).toHaveText("Submitted.");
-    expect((await extRequests(page)).at(-1)).toBe("click");
+    // The click, then Muse reads the page again to see whether it went through.
+    expect((await extRequests(page)).slice(-3)).toEqual(["click", "snapshot", "fields"]);
     await goTo(page, "library");
     await expect(page.locator("#libList")).toContainText("Résumé — Acme Senior PM");
     await goTo(page, "goals");

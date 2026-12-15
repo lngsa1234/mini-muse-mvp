@@ -13,6 +13,10 @@ const relay = async (ctx, name, input) => ctx.clientTool(name, input);
 // field (from the Submit button's own frame), the attached files, and any
 // required field that's still empty. Sensitive fields are never shown.
 const MAX_ROWS = 14;
+// What a site says after taking an application.
+const CONFIRMED = /\b(?:thank you for (?:applying|your (?:application|interest))|application (?:has been |was )?(?:submitted|received|sent)|we(?:'ve| have) received your application|successfully (?:submitted|applied)|you(?:'ve| have) applied)\b/i;
+// The form's send button from a snapshot: one that sends, preferring "Submit".
+const sendButton = page => { const sends = (page?.buttons || []).filter(b => b.submits); return sends.find(b => /submit/i.test(b.text)) || (sends.length === 1 ? sends[0] : null); };
 // The real field for a fill request: the same selector, the same one without
 // a frame prefix the model dropped, else the field whose label best matches the
 // request's label (or the words in a made-up selector like "#location").
@@ -110,7 +114,17 @@ export default {
         // application") sends nothing, so it needs no approval. The extension
         // checks the real button; the model's description doesn't decide it.
         // An older extension can't check, so the card is asked as before.
-        const el = await relay(ctx, "browser_describe", { selector: String(selector) }).catch(() => null);
+        let el = await relay(ctx, "browser_describe", { selector: String(selector) }).catch(e => ({ missing: e?.message || String(e) }));
+        // A Submit the model aimed at a button that isn't there ("button[type=submit]"):
+        // use the form's real Submit button, or stop before any card.
+        if (el?.missing && /No element matches/i.test(el.missing)) {
+          const wantsSend = /submit|apply|send/i.test(`${description} ${selector}`);
+          const real = wantsSend ? sendButton(await relay(ctx, "browser_snapshot", {}).catch(() => null)) : null;
+          if (!real) throw new Error(`Nothing matches ${selector} on the page${wantsSend ? ", and the page has no Submit button Muse can find" : ""}. Use a selector from browser_snapshot's buttons.`);
+          selector = real.selector;
+          el = await relay(ctx, "browser_describe", { selector }).catch(() => null);
+        }
+        if (el?.missing) el = null;
         if (el && el.opensApplication === true && el.submits === false) {
           const out = await relay(ctx, "browser_click", { selector: String(selector) });
           h.act(`opened the application form (clicked “${el.text}”)`);
@@ -129,7 +143,18 @@ export default {
           ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector)), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });
         if (ok !== true) return h.refusal(ok);
-        return relay(ctx, "browser_click", { selector: String(selector) });
+        const out = await relay(ctx, "browser_click", { selector: String(selector) });
+        if (!submits) return out;
+        // Did it go through? Read the page again: a confirmation, or the form
+        // still there (often with a required field it rejected).
+        await new Promise(r => setTimeout(r, ctx.timeouts?.pageLoad ?? 2500));
+        const after = await relay(ctx, "browser_snapshot", {}).catch(() => null);
+        const confirmed = CONFIRMED.test(`${after?.title || ""} ${String(after?.text || "").slice(0, 4000)}`);
+        if (confirmed) { h.act("the site confirmed the application was received"); return { ...out, submitted: true, page: pageName(after), note: "The site shows a confirmation: the application went through. Mark the job applied with track_application." }; }
+        const still = await relay(ctx, "browser_fields", {}).catch(() => null);
+        const missing = (still?.fields || []).filter(f => f.required && !f.sensitive && !(f.attached || f.checked || String(f.value || "").trim())).map(f => f.label || f.selector);
+        return { ...out, submitted: "unconfirmed", page: pageName(after), still_required: missing,
+          note: missing.length ? `The form is still there and these required fields are empty: ${missing.join(", ")}. Fill them (browser_fill), then submit again; tell the user it hasn't gone through yet.` : "No confirmation on the page yet. Tell the user to check the tab (or their email) for the site's confirmation; don't say it was submitted." };
       } }
   ]
 };

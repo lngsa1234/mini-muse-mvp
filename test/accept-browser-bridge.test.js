@@ -8,7 +8,7 @@ import browser from "../server/agent/tools/browser.js";
 
 const tool = name => browser.tools.find(t => t.name === name);
 // The click tools first ask the extension what the element is (browser_describe).
-const relayCtx = (el = { text: "Submit application", submits: true, opensApplication: false }) => { const sent = []; return { sent, clientTool: async (name, input) => { if (name === "browser_describe") return el; if (name === "browser_fields") return { title: "Apply – Acme", url: "https://boards.greenhouse.io/acme/jobs/1", fields: [{ selector: "#first", label: "First Name", type: "text", value: "Avery" }, { selector: "#email", label: "Email", type: "email", value: "avery@example.com" }] }; sent.push([name, input]); return { clicked: input.selector }; } }; };
+const relayCtx = (el = { text: "Submit application", submits: true, opensApplication: false }) => { const sent = []; return { sent, timeouts: { pageLoad: 0 }, clientTool: async (name, input) => { if (name === "browser_describe") return el; if (name === "browser_snapshot") return { title: "Apply – Acme", url: "https://boards.greenhouse.io/acme/jobs/1", text: "Apply", buttons: [] }; if (name === "browser_fields") return { title: "Apply – Acme", url: "https://boards.greenhouse.io/acme/jobs/1", fields: [{ selector: "#first", label: "First Name", type: "text", value: "Avery" }, { selector: "#email", label: "Email", type: "email", value: "avery@example.com" }] }; sent.push([name, input]); return { clicked: input.selector }; } }; };
 
 test("browser-bridge AC2: browser_fill refuses when there are no fields", async () => {
   const ctx = relayCtx();

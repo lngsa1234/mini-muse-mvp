@@ -84,7 +84,11 @@ export async function resumePdf({ text, title = "Résumé" }) {
 export function resumeFileName({ text, title = "" }) {
   const name = String(text || "").split("\n").map(l => l.replace(/^#+\s*/, "").trim()).find(Boolean) || "";
   const who = /^[\p{L}][\p{L} .'-]{1,40}$/u.test(name) && !isHeading(name) ? name : "";
-  const company = (String(title).match(/[—–-]\s*([^—–-]+?)\s*$/)?.[1] || "").replace(/\b(?:senior|staff|principal|lead)?\s*(?:technical\s+)?(?:product\s+manager|pm|tpm)\b.*$/i, "").trim();
+  // Tailored titles read "Résumé — Toast · Senior Principal PM - Vision AI": the
+  // company sits between the dash and the "·" (older ones end with the company).
+  const t = String(title);
+  const company = (t.includes("·") ? t.match(/[—–]\s*([^·—–]+?)\s*·/)?.[1] : t.match(/[—–-]\s*([^—–-]+?)\s*$/)?.[1] || "")
+    ?.replace(/\b(?:senior|staff|principal|lead)?\s*(?:technical\s+)?(?:product\s+manager|pm|tpm)\b.*$/i, "").trim() || "";
   const base = [who ? `${who} Resume` : "Resume", company].filter(Boolean).join(" - ");
   return base.replace(/[^\p{L}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 80) + ".pdf";
 }

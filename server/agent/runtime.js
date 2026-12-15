@@ -142,6 +142,10 @@ export const mentions = (page, company) => {
   if (name.length < 3) return true;
   return `${page?.title || ""} ${page?.url || ""} ${String(page?.text || "").slice(0, 3000)}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(name);
 };
+// The form's empty résumé/CV upload field, if it has one (not a cover letter).
+export function resumeUpload(form) {
+  return (form?.fields || []).find(f => f.type === "file" && !f.attached && /r[ée]sum[ée]|\bcv\b/i.test(`${f.label} ${f.selector}`) && !/cover/i.test(f.label || "")) || null;
+}
 // The résumé to fill an application from: the one tailored for this job, else
 // the newest other résumé in the Library.
 export function pickResume(docs, job) {
@@ -536,6 +540,17 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
             throw Object.assign(new Error("not a job page"), { code: "not_job_page" });
           }
           try { application.form = await tool("browser_fields").execute({}); } catch (e) { application.formError = e?.message || String(e); }
+          // The résumé upload is Muse's job, not the user's: attach the tailored
+          // résumé now (it sends nothing) instead of leaving it to the model,
+          // which asked the user to click "Upload Resume".
+          const upload = resumeUpload(application.form);
+          const cvForUpload = upload && tool("browser_attach_resume") ? pickResume(await ctx.docs(), job) : null;
+          if (cvForUpload) {
+            try {
+              await tool("browser_attach_resume").execute({ selector: upload.selector, doc_id: cvForUpload.id });
+              application.form = await tool("browser_fields").execute({}).catch(() => application.form);
+            } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
+          }
           // The whole résumé, header included (name, email, phone, city): search
           // snippets can leave the header out, and then Muse asked the user for them.
           try {
