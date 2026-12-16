@@ -151,3 +151,14 @@ test("a new application is filled from saved answers, with nothing to ask", asyn
   assert.equal(v("#first_name"), "Avery");
   assert.match(v("#country") || "", /United States/);
 });
+
+// Dec 16, golden run 1: with Gmail CONNECTED, gpt-4o-mini still followed the
+// "If Gmail isn't connected…" rule and searched nothing. The rule is now only
+// in the prompt when Gmail is off.
+import { instructions } from "../server/agent/prompt.js";
+test("the 'Gmail isn't connected' rule is only in the prompt when Gmail is off", () => {
+  const ctx = on => ({ data: { memory: [], connectors: {}, prefs: {} }, googleConnected: on, tz: "UTC", now: () => new Date("2026-12-16T12:00:00Z") });
+  assert.doesNotMatch(instructions(ctx(true), [], []), /If Gmail isn't connected/);
+  assert.match(instructions(ctx(true), [], []), /Gmail: CONNECTED/);
+  assert.match(instructions(ctx(false), [], []), /If Gmail isn't connected/);
+});

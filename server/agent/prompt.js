@@ -29,6 +29,16 @@ export function localNow(now, tz) {
   }
 }
 
+// The rules for this user right now. A rule about what to say when Gmail
+// isn't connected is left out while it is connected: with it in the prompt,
+// gpt-4o-mini replied "Gmail isn't connected, so I can't check" and searched
+// nothing, though the list above said CONNECTED (Dec 15 in the app; Dec 16 in
+// all three Gmail golden cases).
+export function rulesFor(ctx) {
+  const gmailOn = isOn(ctx, "mail");
+  return [...guidanceRules(), ...GENERAL_RULES].filter(r => !(gmailOn && /^If Gmail isn't connected\b/i.test(r)));
+}
+
 // ctx: { data (user_state), googleConnected, tz, now() } ; ideas, goals: lists from the repo.
 export function instructions(ctx, ideas, goals) {
   const now = localNow(ctx.now(), ctx.tz);
@@ -37,7 +47,7 @@ export function instructions(ctx, ideas, goals) {
   const goalLines = goals.map(p => goalContext(p, ctx.now())).join("\n") || "(none)";
   const conns = Object.entries(CONNECTORS).map(([k, c]) => `- ${c.name}: ${isOn(ctx, k) ? "CONNECTED" + (needsAsk(ctx, k) ? " (changes need the user's approval)" : " (changes allowed without asking)") : "not connected"}`).join("\n")
     + "\n(This list is how things are right now. If an earlier message in the chat says otherwise, it's out of date. Never say a CONNECTED app isn't connected.)";
-  const rules = [...guidanceRules(), ...GENERAL_RULES].map((r, i) => `${i + 1}. ${r}`).join("\n");
+  const rules = rulesFor(ctx).map((r, i) => `${i + 1}. ${r}`).join("\n");
   return `You are Mini Muse, a personal AI agent (a classroom replica of Meta's Muse). You don't just answer questions; you get things done using your tools.
 
 Current date and time: ${now.text} (${now.tz}). Today's ISO date: ${now.iso}.
