@@ -15,7 +15,7 @@
  */
 import { $, esc } from "../../core/dom.js";
 import { defineFeature, onClick } from "../../core/registry.js";
-import { evalScoreboard, evalRun, evalVerdict } from "../../core/api.js";
+import { evalScoreboard, evalRun, evalVerdict, evalGrade } from "../../core/api.js";
 
 let board = null;       // last scoreboard
 let run = null;         // open run { run, results, previousRunId }
@@ -58,7 +58,7 @@ function tiles(b) {
 
 /* ---------- trend: daily trajectory pass rate (one series, so no legend) ---------- */
 function trendChart(points) {
-  if (!points.length) return `<p class="empty">No graded turns yet. The trace evals run every morning; or run <code>npm run evals:traces</code>.</p>`;
+  if (!points.length) return `<p class="empty">No graded turns yet. Press <b>Grade new turns</b> above to have the judge grade this week's real turns.</p>`;
   const W = 640, H = 180, L = 36, R = 40, T = 10, B = 24;
   const x = i => L + (points.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
   const y = r => T + (1 - r) * (H - T - B);
@@ -132,7 +132,7 @@ function worstList(worst) {
 }
 
 function runRows(runs) {
-  if (!runs.length) return `<p class="empty">No eval runs saved yet. Runs are saved when DATABASE_URL is set: in CI (the DATABASE_URL secret) or locally.</p>`;
+  if (!runs.length) return `<p class="empty">No eval runs saved yet. Press <b>Grade new turns</b> above, or add the DATABASE_URL and OPENAI_API_KEY secrets to the GitHub repository so the daily Trace evals job saves its runs.</p>`;
   const shown = allRuns ? runs : runs.slice(0, 10);
   const more = runs.length > shown.length ? `<button class="btn small" data-ev-all-runs="1">Show all ${runs.length} runs</button>` : "";
   return `<table class="ev-table"><thead><tr><th>When</th><th>Tier</th><th>Where</th><th>Passed</th><th></th></tr></thead><tbody>
@@ -256,7 +256,37 @@ async function verdict(id, v) {
   } catch (e) { $("evNote").textContent = "Couldn't save your verdict: " + e.message; }
 }
 
+// "Grade new turns": the judge grades this week's ungraded real turns on the
+// server, a few per request, until none are left; the board updates as it goes.
+// (The daily GitHub Action does the same when its secrets are set.)
+let grading = false;
+async function gradeNow() {
+  if (grading) return;
+  grading = true;
+  const btn = $("evGrade"), note = $("evNote");
+  if (btn) btn.disabled = true;
+  let runId = null, graded = 0, passed = 0, first = true;
+  try {
+    for (let i = 0; i < 40; i++) {
+      note.textContent = first ? "Finding turns to grade…" : `Graded ${graded} turn${graded === 1 ? "" : "s"} (${passed} passed)…`;
+      const out = await evalGrade(runId, 7);
+      first = false;
+      runId = out.runId; graded += out.graded; passed += out.passed;
+      if (out.graded) { board = await evalScoreboard(30).catch(() => board); render(); }
+      if (out.stuck) { note.textContent = `Stopped: the judge failed (${(out.errors || [])[0] || "unknown error"}).`; return; }
+      if (!out.remaining) break;
+    }
+    note.textContent = graded ? `Done: graded ${graded} turn${graded === 1 ? "" : "s"} from the last 7 days, ${passed} passed.` : "Nothing new to grade: every turn from the last 7 days is on the board.";
+  } catch (e) {
+    note.textContent = "Couldn't grade: " + e.message;
+  } finally {
+    grading = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
 onClick("evRefresh", () => load());
+onClick("evGrade", () => gradeNow());
 onClick("evAllRuns", () => { allRuns = true; render(); });
 onClick("evRun", id => openRun(id));
 onClick("evOpen", v => { const [runId, id] = v.split("|"); openRun(runId, id); });

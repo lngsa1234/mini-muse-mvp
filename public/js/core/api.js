@@ -185,6 +185,10 @@ export async function evalRun(runId) {
   return jcall("/api/trace?view=evals&run=" + encodeURIComponent(runId));
 }
 // The author's own pass/fail on a result.
+// One batch of "Grade now": the server grades up to 6 real turns per call.
+export async function evalGrade(runId, days = 7) {
+  return jcall("/api/trace?view=evals&action=grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runId, days }) });
+}
 export async function evalVerdict(id, verdict, note = "") {
   return jcall("/api/trace?view=evals", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, verdict, note }) });
 }

@@ -30,7 +30,7 @@ jobs:
           DB: ${{ secrets.DATABASE_URL }}
           KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
-          if [ -n "$DB" ] && [ -n "$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "DATABASE_URL or OPENAI_API_KEY secret missing: trace evals skipped." >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -n "$DB" ] && [ -n "$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "::warning title=Trace evals skipped::DATABASE_URL or OPENAI_API_KEY repository secret is missing, so nothing was graded or saved to the Evals page. Add both under Settings → Secrets and variables → Actions (or use Grade new turns on the Evals page)."; echo "DATABASE_URL or OPENAI_API_KEY secret missing: trace evals skipped." >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/checkout@v4
         if: steps.keys.outputs.present == 'true'
       - uses: actions/setup-node@v4

@@ -108,6 +108,17 @@ export async function saveRun(run, results) {
               ${jsonb(r.issues || [])}::jsonb, ${jsonb(r.snapshot || {})}::jsonb)
       on conflict (id) do nothing`;
   }
+  // A run saved in batches (the app's "Grade now") counts every batch: the
+  // totals and averages come from all of its results, not just this call's.
+  const all = await s`select verdict, scores from eval_results where run_id = ${run.runId}`;
+  const done = all.filter(r => r.verdict === "pass" || r.verdict === "fail");
+  if (done.length) {
+    const keys = [...new Set(done.flatMap(r => Object.keys(r.scores || {})))];
+    const averages = Object.fromEntries(keys.map(k => { const v = done.map(r => Number(r.scores?.[k])).filter(Number.isFinite); return [k, v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : null]; }));
+    const allPassed = done.filter(r => r.verdict === "pass").length;
+    await s`update eval_runs set total = ${done.length}, passed = ${allPassed}, averages = ${jsonb(averages)}::jsonb where run_id = ${run.runId}`;
+    return { runId: run.runId, total: done.length, passed: allPassed };
+  }
   return { runId: run.runId, total: graded, passed };
 }
 

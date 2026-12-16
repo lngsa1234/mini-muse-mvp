@@ -32,9 +32,11 @@ export { obsConfig };
  *   GET  /api/trace?view=evals      -> eval scoreboard (server/eval-store.js)
  *   GET  /api/trace?view=evals&run=<runId>  -> one eval run's results
  *   POST /api/trace?view=evals      -> the author's verdict on a result { id, verdict, note }
+ *   POST /api/trace?view=evals&action=grade -> grade a batch of real turns { runId, days }
  * (Evals share this function rather than adding a Vercel function of their own.)
  */
 export async function dispatch({ method, userId, query = {}, body } = {}, env = {}) {
+  if (method === "POST" && query.view === "evals" && query.action === "grade") return handleEvalGrade(userId, body, env);
   if (method === "POST" && query.view === "evals") return handleEvalVerdict(body);
   if (method === "POST") return handleIngest(userId, body, env);
   if (method !== "GET") return { status: 405, json: { error: "method not allowed" } };
@@ -145,6 +147,16 @@ export async function handleEvalRun(runId) {
     return { status: 200, json: out };
   } catch (e) {
     return { status: 500, json: { error: e?.message || "failed to load the eval run" } };
+  }
+}
+
+// "Grade now": one batch of real turns graded by the judge (server/eval-grade.js).
+export async function handleEvalGrade(userId, body = {}, env = process.env) {
+  try {
+    const { gradeBatch } = await import("./eval-grade.js");
+    return { status: 200, json: await gradeBatch({ userId, env, runId: body?.runId, days: Math.min(30, clampInt(body?.days, 7)), max: 6 }) };
+  } catch (e) {
+    return { status: e?.status || 500, json: { error: e?.message || "grading failed" } };
   }
 }
 
