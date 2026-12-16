@@ -190,6 +190,10 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals, m
     existing_goals: (goals || []).map(g => `${g.goal} (${g.steps.filter(s => s.status === "done").length}/${g.steps.length} done)`),
     ...sameGoalNote(goal, goals),
     ...directionNote({ job, memory, userText, lastAssistantText, hasResume: resumes.length > 0 }),
+    // No résumé for a job search: the plan's step 1 is given, so the first
+    // create_goal is right (Dec 16: a made-up target, refused, then fixed).
+    ...(job && !resumes.length ? { first_step: { text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" },
+      first_step_note: "There's no résumé in the Library: use first_step as step 1, word for word. Don't set a target or themes, and don't search for jobs: they come from the résumé. Later steps can name find_jobs and the rest for after it's added." } : {}),
     playbook: job ? JOB_PLAYBOOK : GENERAL_PLAYBOOK,
     step_format: STEP_FORMAT,
     example: job ? JOB_EXAMPLE : GENERAL_EXAMPLE,

@@ -72,3 +72,13 @@ test("a job goal with no résumé in the Library must start with the user adding
   assert.equal(t.repo.data.goals.length, 1);
   assert.equal(t.repo.data.goals[0].steps[0].owner, "user");
 });
+
+test("plan_context gives the exact step 1 when a job search has no résumé", async () => {
+  const { planContext } = await import("../server/agent/plan.js");
+  const base = { goal: "Get one interview within a month", tools: [], all: [], connectors: {}, isOn: () => true, goals: [], memory: [{ fact: "Moving toward applied AI PM roles" }] };
+  const none = planContext({ ...base, docs: [] });
+  assert.deepEqual(none.first_step, { text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" });
+  assert.match(none.first_step_note, /word for word/);
+  assert.equal(planContext({ ...base, docs: [{ id: "d1", title: "My resume", text: "Product manager" }] }).first_step, undefined);
+  assert.equal(planContext({ ...base, goal: "Plan a trip to Lisbon", docs: [] }).first_step, undefined);
+});
