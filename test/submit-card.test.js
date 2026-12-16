@@ -111,8 +111,9 @@ test("the full résumé for the job is used, and Submit waits for required field
     { id: "n", title: "Trip notes", text: "…", t: 9 }
   ];
   assert.equal(pickResume(docs, { company: "Vision AI Experiences" }).id, "c");
-  assert.equal(pickResume(docs, { company: "Toast" }).id, "b");
-  assert.equal(pickResume(docs, null).id, "b");
+  // Another job's tailored résumé is never used (Conviva got Toast's): the original.
+  assert.equal(pickResume(docs, { company: "Toast" }).id, "a");
+  assert.equal(pickResume(docs, null).id, "a");
   assert.equal(pickResume([{ id: "n", title: "Trip notes" }], null), null);
   assert.deepEqual(requiredEmpty({ fields: [
     { label: "Email", required: true, value: "a@b.c" }, { label: "Phone", required: true, value: "" },

@@ -91,7 +91,7 @@ export function answerFor(field, facts) {
 }
 
 // Is a form field still unanswered (empty, or holding a placeholder)?
-export const unanswered = f => !(f.attached || f.checked || (String(f.value || "").trim() && !isPlaceholder(f.value)));
+export const unanswered = f => !(f.attached || f.checked || f.chosen || (String(f.value || "").trim() && !isPlaceholder(f.value)));
 
 // Same question in other words: most of the question's words are in the label.
 const words = t => String(t || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 3);
@@ -117,13 +117,24 @@ export const answersNumbered = (message, assistantText) => expandAnswers(message
 // required and drop its hidden twin.
 export function tidyFields(form) {
   if (!form || !Array.isArray(form.fields)) return form;
+  const twin = (g, prev) => !String(g.label || "").trim() && g.required && g.type === "input" && !g.value && prev && prev.label && prev.type !== "file";
+  const fields = form.fields;
+  const hasTwins = fields.some((f, i) => twin(f, fields[i - 1]));
   const out = [];
   for (const f of form.fields) {
     const label = String(f.label || "");
     const g = /\*\s*$/.test(label) ? { ...f, label: label.replace(/\s*\*\s*$/, ""), required: true } : f;
     const prev = out[out.length - 1];
-    if (!label.trim() && g.required && g.type === "input" && !g.value && prev && prev.label && prev.type !== "file") { out[out.length - 1] = { ...prev, required: true }; continue; }
+    if (twin(g, prev)) { out[out.length - 1] = { ...prev, required: true, chosen: false }; continue; }
     out.push(g);
+  }
+  // react-select renders the hidden twin only while nothing is picked: a
+  // required dropdown without one has a choice even when the extension (before
+  // 0.9.1) reads its input as empty.
+  if (hasTwins) for (let i = 0; i < out.length; i++) {
+    const f = out[i];
+    if (f.autocomplete && f.required && !f.value && f.chosen !== false) out[i] = { ...f, chosen: true };
+    if (out[i].chosen === false) { const { chosen, ...rest } = out[i]; out[i] = rest; }
   }
   return { ...form, fields: out };
 }

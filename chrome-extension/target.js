@@ -103,7 +103,17 @@
       }
       else if (type === "checkbox" || type === "radio") field.checked = el.checked;
       else if (type === "file") { field.note = "file upload: attach the résumé with browser_attach_resume"; field.accept = el.getAttribute("accept") || ""; field.attached = el.files?.length ? el.files[0].name : ""; }
-      else field.value = typeof el.value === "string" ? el.value.slice(0, 120) : "";
+      else {
+        field.value = typeof el.value === "string" ? el.value.slice(0, 120) : "";
+        // A react-select dropdown (Greenhouse's newer forms) empties its input
+        // once an option is picked and shows the choice beside it: read that,
+        // or every pick looked "not kept" (Dec 15, Conviva).
+        if (!field.value) {
+          const box = typeof el.closest === "function" && el.closest('[class*="select__control"], [class*="-control"], [class*="__control"]');
+          const shown = box && [...box.querySelectorAll('[class*="single-value"], [class*="singleValue"], [class*="multi-value__label"], [class*="multiValueLabel"]')].map(x => x.textContent.trim()).filter(Boolean).join(", ");
+          if (shown) { field.value = shown.slice(0, 120); field.selected = shown.slice(0, 120); }
+        }
+      }
       out.push(field);
     }
     return { title: document.title, url: location.href, fields: out.slice(0, 80), page: pageSignals() };

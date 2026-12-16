@@ -96,3 +96,79 @@ test("replay: '7. yes 8. yes' focuses Conviva's tab (not GitHub) and code fills 
   assert.equal(v("#first_name"), "Avery");
   assert.equal(v("#country"), "United States");
 });
+
+// ---- 22:54 and 22:57 ----
+import { pickResume } from "../server/agent/runtime.js";
+import { withoutNotConnected } from "../server/agent/confirm.js";
+import { unanswered } from "../server/agent/applicant.js";
+
+test("a job with no tailored résumé gets the original, never another company's (Conviva got Toast's)", () => {
+  const docs = [
+    { id: "base", title: "Ling resume", t: 1 },
+    { id: "toast", title: "Résumé — Toast · Senior Principal Product Manager - Vision AI Experiences", t: 3 },
+    { id: "pp", title: "Résumé — ParallelPartners · Senior Technical Product Manager", t: 2 }];
+  assert.equal(pickResume(docs, { company: "conviva" }).id, "base");
+  assert.equal(pickResume(docs, null).id, "base");
+  assert.equal(pickResume(docs, { company: "Toast" }).id, "toast");
+});
+
+test("a picked react-select dropdown counts as answered even when an old extension reads its input as empty", () => {
+  // After the fill: Country and the two questions were picked (their hidden twins are gone); Location wasn't.
+  const after = tidyFields({ fields: [
+    { label: "First Name*", selector: "#first_name", type: "text", value: "Ling" },
+    { autocomplete: ac, label: "Country*", selector: "#country", type: "text", value: "" },
+    { autocomplete: ac, label: "Location (City)*", selector: "#candidate-location", type: "text", value: "" }, hidden(2),
+    { autocomplete: ac, label: "Are you legally authorized to work in the country this job is located in?*", selector: "#q1", type: "text", value: "" },
+    { autocomplete: ac, label: "Gender", selector: "#gender", type: "text", value: "" }] }).fields;
+  const open = after.filter(f => f.required && unanswered(f)).map(f => f.selector);
+  assert.deepEqual(open, ["#candidate-location"]);
+  assert.ok(!after.find(f => f.selector === "#gender").chosen, "optional fields aren't guessed");
+});
+
+test("'I can't check your email right now' goes when Gmail worked", () => {
+  assert.equal(withoutNotConnected("It looks like I can't check your email right now, but since you've mentioned that you've successfully submitted the application to Conviva, you're all set! \n\nIf you receive a confirmation email, let me know."), "If you receive a confirmation email, let me know.");
+});
+
+test("replay 22:57: 'I have submitted successfully please check' marks Conviva applied and checks Gmail with the company's query", async () => {
+  const queries = [];
+  const thanks = { from: "Conviva <no-reply@conviva.com>", subject: "Thank you for applying to Conviva", preview: "Hello Ling, Thank you for applying to the Senior AI Product Manager, Agent Experience Insights position with Conviva!", date: "2026-12-16T03:57:04Z" };
+  let inbox = [];
+  const google = async (path, body) => { if (path === "mail/search") { const q = body?.query || body?.q || JSON.stringify(body); queries.push(q); return { messages: /confirmation/i.test(q) ? [] : inbox }; } return {}; };
+  const t = setup({ repoSeed: { goals: [goal()] }, google, script: [{ text: "MODEL: It looks like I can't check your email right now" }] });
+  await t.store.patchState(U, { connectors: { mail: { on: true } } });
+  // 22:54's message knew only the page's link, not the company.
+  await t.store.saveMessage(U, { id: "m1", role: "assistant", text: "Not ready to submit: Country; Location (City).", acts: [], applyingTo: { company: "", role: "", url: URL + "?jr_id=6b0488d64c822a415e671cc5" }, t: 1 });
+  const msg = await t.turn({ text: "I have submitted successfully please check" });
+  assert.doesNotMatch(msg.text, /MODEL|can't check/);
+  assert.match(msg.text, /^Got it: your conviva .* application is marked applied\. No confirmation email yet/);
+  assert.equal(t.repo.data.goals[0].applications[0].status, "applied");
+  assert.ok(queries.some(q => /conviva/i.test(q)), JSON.stringify(queries));
+  // The real 22:57 inbox: Conviva's "Thank you for applying" was there; the
+  // model's query ("Conviva application confirmation") couldn't find it.
+  inbox = [thanks];
+  await t.store.saveMessage(U, { id: "m2", role: "assistant", text: "ok", acts: [], applyingTo: { company: "", role: "", url: URL }, t: 3 });
+  const again = await t.turn({ text: "I have submitted successfully please check" });
+  assert.match(again.text, /^Yes: conviva confirmed it — “Thank you for applying to Conviva”/);
+  assert.match(t.repo.data.goals[0].applications[0].confirmation || "", /Thank you for applying to Conviva/);
+});
+
+test("replay 22:54: Conviva's link from Muse's last message still uses the tracked job (tailored résumé, not Toast's)", async () => {
+  const cv = "Avery Quinn\navery@quinnmail.net · (512) 555-0147 · Round Rock, TX 78664\n\nExperience\nSenior Product Manager — Acme Robotics, 2019 - 2025\n- Led AI agent products.\n\nEducation\nMS Computer Science";
+  const t = setup({ repoSeed: { goals: [goal()], docs: [{ id: "d1", title: "Avery resume", text: cv, t: 1 }, { id: "dt", title: "Résumé — Toast · Senior Principal PM", text: cv, t: 2 }] },
+    services: { webOpen: async () => ({ status: 200, json: { text: "posting ".repeat(60) } }) }, script: [{ text: "ok" }, { text: "ok" }] });
+  t.llm.json = async () => ({ resume: cv.replace("Led", "Led agent-insights"), changes: ["x"], gaps: [] });
+  await t.store.saveMessage(U, { id: "m1", role: "assistant", text: `To proceed, check the application page yourself: [Conviva Job Posting](${URL}).`, acts: [], t: 1 });
+  let attached = null;
+  await drive(t, t.turn({ text: "submit application to Conviva" }), req => {
+    if (req.name === "browser_open") return { opened: URL };
+    if (req.name === "browser_focus") return { focused: URL, opened: false };
+    if (req.name === "browser_snapshot") return { title: "Job Application for Senior AI Product Manager at Conviva", url: URL, text: "Apply for this job at Conviva", buttons: [] };
+    if (req.name === "browser_fields") return { url: URL, fields: [{ accept: ".pdf", attached: attached || "", label: "Attach", selector: "#resume", type: "file" }], page: {} };
+    if (req.name === "browser_upload") { attached = req.input.name; return { attached: req.input.name }; }
+    return {};
+  });
+  const doc = t.repo.data.docs.find(d => /^Résumé — conviva/.test(d.title));
+  assert.ok(doc, "tailored for Conviva: " + t.repo.data.docs.map(d => d.title).join(" | "));
+  assert.ok(attached, "a résumé was attached");
+  assert.doesNotMatch(String(attached), /toast/i);
+});

@@ -22,6 +22,7 @@
  * Events: user, msg (whole assistant message), text (partial text), phase,
  * client_tool, audit, data (fresh memory/contacts/docs/ideas/plans), error, done.
  */
+import { saysApplied } from "./tools/goals.js";
 import { ANOTHER_JOB, nextJobs, proposeNext, pickedFromList, proposedIn } from "./shortlist.js";
 import { randomBytes } from "node:crypto";
 import { runLoop } from "./loop.js";
@@ -166,7 +167,10 @@ export function pickResume(docs, job) {
   const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const forJob = job && norm(job.company).length >= 3 ? cvs.filter(d => norm(d.title).includes(norm(job.company))) : [];
   const newest = list => [...list].sort((a, b) => (b.t || b.created_at || 0) > (a.t || a.created_at || 0) ? 1 : -1)[0];
-  return newest(forJob) || newest(cvs) || null;
+  // Never another job's tailored résumé (Dec 15: Conviva got "Ling Wang
+  // Resume - Toast.pdf"): with none for this job, the original résumé.
+  const tailored = d => /^R[ée]sum[ée]\s*[—–]/.test(String(d.title || ""));
+  return newest(forJob) || newest(cvs.filter(d => !tailored(d))) || null;
 }
 // The form's Submit button from a snapshot: one that sends, preferring "Submit".
 export function submitButton(page) {
@@ -213,6 +217,9 @@ export function saidWithAnswers(chatBefore, text) {
   });
   return out.slice(-40);
 }
+
+// Same posting: the link without its query (?jr_id=…, ?gh_jid=…) and trailing slash.
+export const sameUrl = (a, b) => { const k = u => String(u || "").toLowerCase().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(?:www\.)?/, ""); return !!k(a) && k(a) === k(b); };
 
 // "Please submit application to Conviva", "apply to Via": a request to apply
 // when it names a job on the tracker (Dec 15: Conviva's went to the model).
@@ -291,7 +298,7 @@ export function makeIntents(chatBefore, goals = []) {
     // message when it went to that job), at any status: "try again" means it.
     const recent = [...chatBefore].reverse().slice(0, 12).find(m => m.role === "assistant" && m.applyingTo)?.applyingTo;
     if (recent) {
-      const same = recent.company && (all.find(a => norm(a.company) === norm(recent.company) && (!recent.role || norm(a.role) === norm(recent.role))) || all.find(a => norm(a.company) === norm(recent.company)));
+      const same = (recent.company && (all.find(a => norm(a.company) === norm(recent.company) && (!recent.role || norm(a.role) === norm(recent.role))) || all.find(a => norm(a.company) === norm(recent.company)))) || (recent.url && all.find(a => sameUrl(a.url, recent.url)));
       if (same) return { ...same, url: same.url || recent.url || "", viaConversation: true };
       // Not a tracked job (Toast never was): the conversation still knows its link.
       if (recent.url) return { company: recent.company || "", role: recent.role || "", url: recent.url, status: "drafted", goal_id: recent.goal_id, viaConversation: true, untracked: true };
@@ -539,7 +546,9 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           + (conf ? `\n\nAlso in your Gmail: “${conf.subject}” on ${when(conf.date)}, so ${job.company} has received an application from you before. Check it isn't for this same role.` : "");
       }
       if (conf) {
-        if (found && found.app.status !== "applied") await saveApp(found, { status: "applied", confirmation: `email: ${conf.subject}` });
+        // Record the email even when it's already marked applied (on the user's word).
+        const later = found && ["interview", "offer", "rejected"].includes(found.app.status);
+        if (found && (found.app.status !== "applied" || !found.app.confirmation)) await saveApp(found, { ...(later ? {} : { status: "applied" }), confirmation: `email: ${conf.subject}` });
         return `Yes: ${job.company} confirmed it — “${conf.subject}” on ${when(conf.date)}.${found ? " It's marked applied." : ""}`;
       }
       return `Not confirmed: there's nothing from ${job.company} in your Gmail from the last two days. If you submitted, the confirmation may still be on its way; I'll keep checking.`;
@@ -710,6 +719,23 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       // "Is my application complete?": answered from Gmail, in code. The model
       // answered without looking ("Gmail isn't connected") while it was.
       const checkAgain = /^\s*(?:please\s+|can you\s+|ok(?:ay)?,?\s+)?(?:check|look|try)(?: it| that)? (?:again|once more)\b|^\s*(?:re-?check|any (?:update|news|word)s?)\b/i.test(text) && !!ctx.applyingTo?.company;
+      // "I have submitted successfully, please check": their word marks it
+      // applied (in code, not left to the model), then Gmail is checked for
+      // the confirmation with the company's own query.
+      if (reply == null && !resume && saysApplied(text)) {
+        const done = intents.trackedJob(text, goals) || (ctx.applyingTo?.company ? { ...ctx.applyingTo } : null);
+        if (done?.company) {
+          const found = await appFor(done);
+          const status = await applicationStatus(done);
+          if (/^Not finished yet/.test(status)) reply = status;
+          else {
+            const after = await appFor(done);
+            if (after && after.app.status !== "applied" && !["interview", "offer", "rejected"].includes(after.app.status)) await saveApp(after, { status: "applied", note: "You said you submitted it." });
+            const name = `${done.company}${done.role ? ` “${done.role}”` : ""}`;
+            reply = /^Yes:/.test(status) ? status : `Got it: your ${name} application is marked applied${found ? "" : " (it wasn't on your tracker)"}. ${status.replace(/^Not confirmed: /, "No confirmation email yet: ")}`;
+          }
+        }
+      }
       if (reply == null && !resume && (asksApplicationStatus(text) || checkAgain)) {
         const asked = intents.trackedJob(text, goals) || (ctx.applyingTo?.company ? { ...ctx.applyingTo } : null);
         if (asked?.company) reply = await applicationStatus(asked);
@@ -738,7 +764,12 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         reply = proposeNext(list);
       }
       if (intents.wantsToApply(text)) intents.setTailoredJobs(await ctx.docs());
-      const job = !another && !url && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
+      // A link Muse opened (from its last message) is still a tracked job: its
+      // tailored résumé, its tracker entry (Dec 15: Conviva's link went
+      // straight to the page and got Toast's résumé).
+      const tracked = !another && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
+      const byUrl = url ? goals.flatMap(g => (g.applications || []).map(a => ({ ...a, goal_id: g.id }))).find(a => sameUrl(a.url, url)) : null;
+      const job = url ? (byUrl || (tracked && (sameUrl(tracked.url, url) || !tracked.url) ? tracked : null)) : tracked;
       // lost: the job Muse must find itself (no tab shows it, or the tab is another job)
       // Already sent (applied, interview, offer, rejected): say so rather than
       // working in some tab to send it again.
