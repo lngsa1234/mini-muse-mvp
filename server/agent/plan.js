@@ -193,7 +193,7 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals, m
     // No résumé for a job search: the plan's step 1 is given, so the first
     // create_goal is right (Dec 16: a made-up target, refused, then fixed).
     ...(job && !resumes.length ? { first_step: { text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" },
-      first_step_note: "There's no résumé in the Library: use first_step as step 1, word for word. Don't set a target or themes, and don't search for jobs: they come from the résumé. Later steps can name find_jobs and the rest for after it's added." } : {}),
+      first_step_note: "There's no résumé in the Library: use first_step as step 1, word for word, then the rest of the plan as usual (3-6 steps in all), e.g. Muse sets the target and themes from the résumé once it's added (docs_search, docs_read), Muse finds and ranks openings (find_jobs, track_application), the user picks which to apply to. Don't set a target or search for jobs now: they come from the résumé." } : {}),
     playbook: job ? JOB_PLAYBOOK : GENERAL_PLAYBOOK,
     step_format: STEP_FORMAT,
     example: job ? JOB_EXAMPLE : GENERAL_EXAMPLE,
