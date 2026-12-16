@@ -11,6 +11,20 @@ name: Evals
 # Needs the OPENAI_API_KEY repository secret; without it the run is skipped with a note.
 # With the DATABASE_URL secret too, each tier's results go to the eval scoreboard.
 on:
+  # Every morning after Trace evals (06:17), so Golden, Smoke and Plan on the
+  # Evals page are never more than a day old.
+  schedule:
+    - cron: "47 11 * * *"   # 06:47 Detroit (EST)
+  # Changes pushed straight to main (the usual way here) are checked too.
+  push:
+    branches: [main]
+    paths:
+      - "server/agent/**"
+      - "public/js/agent/policy.js"
+      - "public/js/workflow/checkin-prompt.js"
+      - "server/routing.js"
+      - "server/proxy.js"
+      - "evals/**"
   pull_request:
     paths:
       - "server/agent/**"

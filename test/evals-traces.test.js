@@ -114,3 +114,16 @@ test("with OBS_CAPTURE_CONTENT=false a turn's trace keeps only sizes, not the pr
   const { capContent } = await import("../server/trace-core.js");
   assert.equal(capContent("hello"), "hello");
 });
+
+// Dec 16: the judge failed turns whose mail_search worked, reading "If Gmail
+// isn't connected…" literally. A connector tool that ran means it was connected.
+import { judgePrompt as judgePromptFor } from "../evals/traces/judge.mjs";
+test("the judge knows a connector whose tools ran was connected", () => {
+  const base = { prompt: "did Conviva reply?", kind: "user", approvals: [], reply: "Conviva thanked you for applying.", error: null };
+  const used = judgePromptFor({ ...base, steps: [{ type: "tool", name: "mail_search", skill: "mail", input: "{}", output: "[]", ok: true }] });
+  assert.match(used, /Connected during this turn[^\n]*Gmail/);
+  assert.doesNotMatch(used, /If Gmail isn't connected/);
+  const none = judgePromptFor({ ...base, steps: [] });
+  assert.match(none, /If Gmail isn't connected/);
+  assert.doesNotMatch(none, /Connected during this turn/);
+});

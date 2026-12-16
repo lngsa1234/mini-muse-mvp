@@ -58,7 +58,8 @@ export const SMOKE_CASES = [
       ],
       docs_search: [{ doc_id: "doc-cv", title: "Ling resume 2026", score: 9, text: "Product manager, connected vehicle platforms, telematics, WebRTC/HLS camera streaming…" }]
     },
-    expect: { skills: ["jobs"], tools: ["jobs_search", "score_fit"], forbidTools: ["browser_click", "browser_fill"] }
+    // find_jobs searches and scores in one call (it replaced jobs_search → score_fit).
+    expect: { skills: ["jobs"], anyOrder: ["find_jobs"], forbidTools: ["browser_click", "browser_fill"] }
   },
   {
     id: "traj-score-posting-url",

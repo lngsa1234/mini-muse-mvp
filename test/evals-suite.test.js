@@ -100,7 +100,7 @@ test("mocks: arrays answer call by call, functions get the input, { error } fail
   assert.match(llm.seen[2].messages.at(-1).content, /^Error: nothing to forget/);
 });
 
-test("golden grading: exact sequence, argument match, output checks, and unmocked tools fail", async () => {
+test("golden grading: tool path, argument match, output checks, and unmocked tools fail", async () => {
   const g = GOLDEN_CASES.find(c => c.id === "golden-interview-email-to-calendar");
   const good = fakeLlm([
     { tools: [call("mail_search", { query: "from:acme interview" })] },
@@ -117,7 +117,14 @@ test("golden grading: exact sequence, argument match, output checks, and unmocke
   ]);
   const f = gradeGolden(g, await runAgent(wrong, g, { strict: true })).join("\n");
   assert.match(f, /called web_search, which this golden case doesn't mock/);
-  assert.match(f, /expected exactly mail_search → mail_read → calendar_add/);
+  assert.match(f, /missing mail_search/);
+  // The email's preview can be enough: mail_read is optional (Dec 16).
+  const fromPreview = fakeLlm([
+    { tools: [call("mail_search", { query: "from:acme interview" })] },
+    { tools: [call("calendar_add", { title: "Acme interview: Senior PM", start: "2026-12-03T14:00:00-05:00", end: "2026-12-03T15:00:00-05:00" })] },
+    { text: "Acme confirmed Thursday, December 3 at 2:00 PM. It's on your calendar." }
+  ]);
+  assert.deepEqual(gradeGolden(g, await runAgent(fromPreview, g, { strict: true })), []);
   assert.match(f, /calendar_add\.title/);
   assert.match(f, /calendar_add\.start/);
   assert.match(f, /mentioned none of/);

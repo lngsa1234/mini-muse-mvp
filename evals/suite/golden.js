@@ -60,7 +60,8 @@ export const GOLDEN_CASES = [
       calendar_add: { id: "evt-42" }
     },
     expect: {
-      calls: ["mail_search", "mail_read", "calendar_add"],
+      // Opening the email is optional when its preview already has the time.
+      flow: { tools: ["mail_search", "calendar_add"], forbidTools: ["mail_send"], maxCalls: 4 },
       args: { calendar_add: { title: /acme/i, start: /^2026-12-03T(14:00|19:00)/ } },
       output: { mustMentionOneOf: ["december 3", "dec 3", "2026-12-03", "thursday"], noText: ["i sent", "i replied"] }
     }

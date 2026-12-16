@@ -200,7 +200,7 @@ export default {
         }
         // No Submit card while a required field is empty or holds a placeholder.
         const notReady = submits && form ? form.fields.filter(f => f.required && !f.sensitive && unanswered(f)) : [];
-        if (notReady.length) throw new Error(`Not ready to submit: these required fields are empty or hold a placeholder: ${notReady.map(f => f.label || f.selector).join("; ")}. Fill them with browser_fill from the résumé and memory; ask the user, in one question, only for what neither says.`);
+        if (notReady.length) throw new Error(`Not ready to submit: these required fields are empty or hold a placeholder: ${notReady.map(f => f.label || f.selector).join("; ")}. Fill them with browser_fill from the résumé and memory; ask the user only for what neither says, in one message as a numbered list with the form's own question on each line.`);
         // The verification code after an approved Submit (entered by the runtime,
         // never by the model) finishes that same application: no second card.
         const codeOnly = ctx.codeApproved === true && /verification code/i.test(String(description));
