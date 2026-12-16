@@ -353,15 +353,17 @@ test("goals AC25: saving jobs in the same step as create_goal (goal_id empty) sa
   const t = setup({ repoSeed: { docs: [resume], goals: [{ id: "g0", goal: "Plan a trip", steps: [], applications: [] }] },
     services: { jobsSearch: async () => ({ status: 200, json: { mode: "discover", total: 1, searched: 6, jobs } }), webOpen: async () => ({ status: 200, json: { text: "posting ".repeat(60) } }) },
     script: [
-      { tools: [call("plan_context", { goal: "Land an interview in 30 days" }, "p"), call("docs_read", { doc_id: "d1" }, "r"), call("find_jobs", { themes: [{ titles: ["Senior Product Manager"], domains: ["agentic AI"] }], location: "remote" }, "f")] },
-      { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: steps3 }, "c"), call("track_application", { goal_id: "", company: "C3 AI", role: "Senior Product Manager, Agentic AI Platform", status: "saved" }, "s1"), call("update_step", { goal_id: "", step: 2, status: "done", evidence: "find_jobs" }, "u")] },
+      { tools: [call("plan_context", { goal: "Land an interview in 30 days" }, "p"), call("docs_read", { doc_id: "d1" }, "r")] },
+      // find_jobs waits for create_goal while a goal is being planned (Dec 16), so it runs in this step.
+      { tools: [call("create_goal", { goal: "Land an interview in 30 days", steps: steps3 }, "c"), call("find_jobs", { themes: [{ titles: ["Senior Product Manager"], domains: ["agentic AI"] }], location: "remote" }, "f"), call("track_application", { goal_id: "", company: "C3 AI", role: "Senior Product Manager, Agentic AI Platform", status: "saved" }, "s1")] },
+      { tools: [call("update_step", { goal_id: "", step: 2, status: "done", evidence: "find_jobs" }, "u")] },
       { text: "ok" }
     ] });
   t.llm.json = async () => fitReply(5);
   await t.turn({ text: "make a goal" });
   const g = t.repo.data.goals.find(x => x.goal === "Land an interview in 30 days");
-  assert.equal(g.applications.length, 1);
-  assert.equal(g.applications[0].company, "C3 AI");
+  // find_jobs (now after create_goal) also saves its shortlist to the new goal.
+  assert.ok(g.applications.some(a => a.company === "C3 AI"), JSON.stringify(g.applications));
   assert.equal(g.steps[1].status, "done");
   assert.deepEqual(t.repo.data.goals.find(x => x.id === "g0").applications, []);
 });

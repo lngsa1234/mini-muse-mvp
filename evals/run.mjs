@@ -65,7 +65,8 @@ const trail = calls => calls.map(c => c.name).join(" → ") || "no tools";
 // A case's mocks may be a factory (fresh state per run, e.g. the job market).
 const ownMocks = c => (typeof c.mocks === "function" ? c.mocks() : c.mocks || {});
 // Planning runs the real code, with the case's Library and connections.
-const withPlanning = c => ({ ...c, mocks: { ...planMocks(c), ...ownMocks(c) } });
+// find_jobs keeps planMocks' version, which wraps the case's own mock with the real guard.
+const withPlanning = c => { const plan = planMocks(c); return { ...c, mocks: { ...plan, ...ownMocks(c), find_jobs: plan.find_jobs } }; };
 
 const summary = [];
 let hardFailures = 0;

@@ -3,7 +3,7 @@
 // The evidence rules (a step is only doing/done when a tool really did its work
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
-import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal } from "../plan.js";
+import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText } from "../plan.js";
 import { looksLikeResume } from "../../../public/js/features/library/rank.js";
 import { CONNECTORS, isOn } from "./connectors.js";
 import { scoredThisTurn } from "./jobs.js";
@@ -120,6 +120,8 @@ export default {
           throw new Error(`The plan needs changes before it can be saved:\n- ${problems.join("\n- ")}\nFix all of these and call create_goal once more.${Object.keys(handBack).length ? "\n" + JSON.stringify(handBack) : ""}`);
         }
         const list = steps.map(s => normPlanStep(s));
+        // The target from the goal's words when the model left it out.
+        if (!target_metric && !target_count && !days) ({ target_metric, target_count, days } = targetFromText(goal) || {});
         const extra = {};
         if (target_metric || target_count) extra.target = normTarget({ metric: target_metric, count: target_count });
         if (days) extra.deadline = deadlineIn(days, ctx.now());

@@ -1,5 +1,6 @@
 // Jobs: jobs_search (public Greenhouse / Lever / Ashby boards, server/jobs.js)
 // and score_fit (rubric score + résumé keyword check, public/js/features/jobs/fit.js).
+import { GOAL_FIRST, holdUntilGoal } from "../plan.js";
 import { S } from "./schema.js";
 import { rankDocs } from "../../../public/js/features/library/rank.js";
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
@@ -48,6 +49,7 @@ export default {
         themes: { type: "array", items: { type: "object", properties: { titles: { type: "array", items: S }, domains: { type: "array", items: S } }, required: ["titles", "domains"] } },
         location: S, days: { type: "integer" } }, required: ["themes", "location"] },
       run: async ({ themes, location, days }, ctx, h) => {
+        if (holdUntilGoal(h.turnActions?.() || [], ctx.heldFindJobs)) { ctx.heldFindJobs = true; throw new Error(GOAL_FIRST); }
         const out = await findJobs({ themes, location, days: days || 30 }, {
           search: async q => call(ctx.services.jobsSearch({ boards: [], keywords: q.keywords, location: q.location, days: q.days, region: "US" })),
           score: async p => (await scoreJob(ctx, { company: p.company, role: p.role, url: p.url })).fit,

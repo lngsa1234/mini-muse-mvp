@@ -1,0 +1,59 @@
+// Dec 16 evals: asked to "create a goal: land an interview in 30 days", the
+// model read the résumé, ran find_jobs and ended the turn with no goal. While a
+// goal is being planned, find_jobs now waits (once) for create_goal; and a goal
+// saved without its target gets it from its own words.
+import { test, mock } from "node:test";
+import assert from "node:assert/strict";
+import { fakeDb } from "../testkit/fake-db.js";
+
+const goalsDb = [];
+mock.module("../server/db.js", { namedExports: { ...fakeDb, createGoal: async (userId, g) => { const goal = { id: "g" + (goalsDb.length + 1), ...g }; goalsDb.push(goal); return goal; } } });
+const { setup, call } = await import("../testkit/agent.js");
+const { targetFromText, holdUntilGoal, GOAL_FIRST } = await import("../server/agent/plan.js");
+
+const museStep = (text, tools = ["docs_search"]) => ({ text, owner: "muse", tools, done_when: "it's done" });
+const replies = t => (t.llm.seen.at(-1)?.messages || []).filter(m => m.role === "tool").map(m => String(m.content));
+
+test("the target comes from the goal's words when the model leaves it out", () => {
+  assert.deepEqual(targetFromText("Land at least one interview within 30 days"), { target_metric: "interviews", target_count: 1, days: 30 });
+  assert.deepEqual(targetFromText("Send 10 applications in 2 weeks"), { target_metric: "applications", target_count: 10, days: 14 });
+  assert.equal(targetFromText("Learn Rust"), null);
+});
+
+test("find_jobs is held once while a goal is planned and not yet created", () => {
+  const planning = [{ tool: "plan_context" }];
+  assert.equal(holdUntilGoal(planning, false), true);
+  assert.equal(holdUntilGoal(planning, true), false, "only once a turn");
+  assert.equal(holdUntilGoal([...planning, { tool: "create_goal", goal_id: "g1" }], false), false, "after create_goal");
+  assert.equal(holdUntilGoal([], false), false, "a plain job search isn't held");
+});
+
+test("a turn that plans a goal: find_jobs before create_goal is held, the goal is saved with its target, then the search runs", async () => {
+  const goal = "Get fit for a 10k race";
+  const t = setup({ script: [
+    { tools: [call("plan_context", { goal })] },
+    { tools: [call("find_jobs", { themes: [{ titles: ["Coach"], domains: ["running"] }], location: "Detroit, MI" })] },
+    { tools: [call("create_goal", { goal, steps: [museStep("Find a plan"), museStep("Find a race"), museStep("Book it")] })] },
+    { tools: [call("find_jobs", { themes: [{ titles: ["Coach"], domains: ["running"] }], location: "Detroit, MI" })] },
+    { text: "Goal created." }
+  ] });
+  await t.turn({ text: `please create a goal: ${goal}` });
+  const out = replies(t);
+  assert.ok(out.some(r => r.includes(GOAL_FIRST)), "the first find_jobs was held");
+  assert.equal(t.repo.data.goals.length, 1, "the goal was saved");
+  assert.equal(out.filter(r => r.includes(GOAL_FIRST)).length, 1, "held only once");
+});
+
+test("create_goal without target fields saves the target from the goal's words", async () => {
+  const goal = "Land at least one interview within 30 days";
+  const t = setup({ script: [
+    { tools: [call("plan_context", { goal })] },
+    { tools: [call("create_goal", { goal, steps: [museStep("Set the target and themes from the résumé", ["docs_search", "docs_read"]), museStep("Find, score and rank openings", ["find_jobs", "track_application"]), { text: "Pick the jobs to apply to", owner: "user", why: "only_you", done_when: "picked" }] })] },
+    { text: "ok" }
+  ] });
+  await t.turn({ text: `please create a goal: ${goal}` });
+  const saved = t.repo.data.goals[0];
+  assert.ok(saved, "saved: " + replies(t).join("\n").slice(0, 600));
+  assert.deepEqual(saved.target, { metric: "interviews", count: 1 });
+  assert.ok(saved.deadline, "a deadline 30 days out");
+});

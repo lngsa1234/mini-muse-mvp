@@ -125,6 +125,36 @@ const firstSentence = s => String(s || "").split(/(?<=\.)\s/)[0].slice(0, 160);
 const DIRECTION = /\b(?:moving|transition\w*|pivot\w*|toward|towards|targeting|target|looking for|interested in|aiming|open to|focus(?:ing)? on|want(?:s|ing)? (?:to|a|an)|prefer\w*)\b[^.]*\b(?:roles?|jobs?|positions?|work|field|industry|ai|product|career|companies|startups?)\b/i;
 export const knowsDirection = memory => (memory || []).some(f => DIRECTION.test(typeof f === "string" ? f : f?.fact || ""));
 
+// While a goal is being planned (plan_context ran this turn) the plan's tools
+// wait until create_goal has saved it. With the playbook in front of it,
+// gpt-4o-mini ran find_jobs right after reading the résumé and ended the turn
+// without creating the goal (Dec 16 evals: plan-job-reads-resume,
+// plan-job-no-resume-asks-for-it, traj-interview-goal-has-target). Held once
+// per turn: a second call goes through (a goal that already exists, say).
+export const GOAL_FIRST = "Not yet: you're planning a goal, so create it first. Call create_goal now with the plan (step 1 names the themes from the résumé), then call find_jobs for the search step. If plan_context said this goal already exists or to ask the user first, do that instead and don't search.";
+// The target in a goal's own words, for when the model leaves target_metric /
+// target_count / days out (Dec 16 eval: "Land at least one interview within
+// 30 days" saved with no target, so the Goals page showed no progress or
+// days left). null when the words don't say.
+const WORD_NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+export function targetFromText(goal) {
+  const g = String(goal || "").toLowerCase();
+  const m = g.match(/\b(?:at least\s+)?(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:job\s+)?(interviews?|applications?)\b/);
+  if (!m) return null;
+  const count = /^\d+$/.test(m[1]) ? Number(m[1]) : WORD_NUM[m[1]];
+  const metric = m[2].startsWith("interview") ? "interviews" : "applications";
+  const d = g.match(/\b(?:within|in|over|next)\s+(?:the\s+next\s+)?(\d+|a|one|two|three|four|six)\s+(days?|weeks?|months?)\b/);
+  const n = d ? (/^\d+$/.test(d[1]) ? Number(d[1]) : WORD_NUM[d[1]]) : null;
+  const days = n ? n * (d[2].startsWith("week") ? 7 : d[2].startsWith("month") ? 30 : 1) : null;
+  return count ? { target_metric: metric, target_count: count, ...(days ? { days } : {}) } : null;
+}
+
+export function holdUntilGoal(acts, held) {
+  const planning = acts.some(a => a.tool === "plan_context" || (a.gathered || []).includes("plan_context"));
+  const created = acts.some(a => a.tool === "create_goal" && a.goal_id);
+  return planning && !created && !held;
+}
+
 export function planContext({ goal, tools, all, connectors, isOn, docs, goals, memory = [], userText = "", lastAssistantText = "" }) {
   const job = isJobGoal(goal);
   const byFeature = new Map();
@@ -209,7 +239,8 @@ const JOB_PLAYBOOK = `Job-search goal. Before create_goal:
 1. If resume_in_library lists a résumé, docs_read it now: the level of the most recent role, the location in its header, and the strongest domains.
 2. Pick 2-3 search themes from the résumé AND about_user (what the user is working on, learning or moving toward — often not in the résumé's past titles). Each theme is 1-2 titles at their level plus domain words, e.g. "Senior PM, applied AI / agent platform" and "Senior PM, connected vehicle / automotive AI". Unless the user already named roles and location, these themes and the résumé's location (plus "remote") are the target; don't ask them to confirm it.
 3. If there's no résumé, step 1 is a user step (why missing_info): add a résumé to the Library. Never invent a target.
-Then plan in this shape, keeping only steps whose tools are in can_do_now:
+4. Then call create_goal right away. Don't call find_jobs or any other step's tools before it: they run after the goal is saved.
+Plan in this shape, keeping only steps whose tools are in can_do_now:
 - Set the target and themes from the résumé and what you know (muse; docs_search, docs_read) — mark it done right after create_goal, since docs_read already ran, and state the themes in one line inviting changes.
 - Find, score and rank openings for the themes (muse; find_jobs, track_application) — one find_jobs call with the 2-3 themes and the location: it searches every theme, scores in parallel, ranks (open only, fits first, deadlines within two weeks first, then score, then pay) and broadens once by itself. Save only the good fits it ranks, at most 5. Muse can't search general job boards like Indeed or LinkedIn.
 - The user picks which jobs to apply to (user, why only_you) — don't tailor before they pick (a strong fit closing within 7 days: offer to start it now).
