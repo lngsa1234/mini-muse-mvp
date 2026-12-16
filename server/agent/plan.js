@@ -99,6 +99,33 @@ export function resumeFirstProblem(goal, steps, facts) {
   return "There's no résumé in the Library, so step 1 must be the user adding one: { text: \"Add your résumé to the Library\", owner: \"user\", why: \"missing_info\", done_when: \"a résumé is in the Library\" }. Don't set a target or search before it: the target comes from the résumé.";
 }
 
+// A Muse step whose wording names its tools beyond doubt gets them filled in,
+// instead of the whole plan being refused for "a Muse step must name the tools
+// that do it" (Dec 16 evals: “Set target: Senior Product Manager roles in
+// Detroit, MI or remote” with no tools, refused, then fixed on the retry).
+// Only the job-search steps the playbook spells out, and only tools that are
+// available now; any other step without tools is still refused.
+const OBVIOUS_TOOLS = [
+  [/^(?:set|pick|choose|define|confirm)\b.*\b(?:target|themes?)\b|\b(?:target|themes?)\b.*\bfrom (?:the|your|their) r[ée]sum[ée]/i, ["docs_search", "docs_read"]],
+  [/^(?:find|search|look for|discover)\b.*\b(?:openings?|jobs?|roles?|positions?|postings?)\b/i, ["find_jobs", "track_application"]],
+  // (no \b after "é": it isn't a word character to a JavaScript regex)
+  [/^(?:tailor|write|draft|customi[sz]e|adapt)\b.*\br[ée]sum[ée]s?(?![a-z])/i, ["tailor_resume"]]
+];
+export function fillObviousTools(steps, facts) {
+  if (!Array.isArray(steps)) return { steps, filled: [] };
+  const filled = [];
+  const out = steps.map((raw, i) => {
+    if (!raw || typeof raw !== "object" || raw.owner !== "muse" || (Array.isArray(raw.tools) && raw.tools.length)) return raw;
+    const text = String(raw.text || "").trim();
+    const hit = OBVIOUS_TOOLS.find(([re]) => re.test(text));
+    const tools = hit ? hit[1].filter(t => facts.available.has(t)) : [];
+    if (!tools.length) return raw;
+    filled.push(`step ${i + 1}: ${tools.join(", ")}`);
+    return { ...raw, tools };
+  });
+  return { steps: out, filled };
+}
+
 export function planFacts({ tools, all, connectors, docs }) {
   const connectorOf = new Map(all.filter(t => t.connector).map(t => [t.name, connectors[t.connector]?.name || t.connector]));
   return {

@@ -3,7 +3,7 @@
 // The evidence rules (a step is only doing/done when a tool really did its work
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
-import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem } from "../plan.js";
+import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem, fillObviousTools } from "../plan.js";
 import { looksLikeResume } from "../../../public/js/features/library/rank.js";
 import { CONNECTORS, isOn } from "./connectors.js";
 import { scoredThisTurn } from "./jobs.js";
@@ -95,6 +95,8 @@ export default {
         const same = separate_from_existing ? [] : sameGoals(goal, await ctx.goals());
         if (same.length) throw new Error(`A goal like this already exists: “${same[0].goal}” (${same[0].id}). Don't create a duplicate, and don't tell the user you created one. Tell them it exists${oldPlan(same[0]) ? " and offer to replan it with revise_plan (its plan is in the old format)" : " and continue it"}. Only if the user asked for a separate goal, call create_goal again with separate_from_existing: true.`);
         const facts = await factsFor(ctx);
+        // A Muse step whose wording names its tools (“Set target…”) gets them.
+        ({ steps } = fillObviousTools(steps, facts));
         // Plan from facts: plan_context, and for a job goal the résumé. If either
         // is missing, gather it here and hand it back with every problem at once,
         // so a small model needs one retry, not three (Dec 13 1:01 PM: refused for

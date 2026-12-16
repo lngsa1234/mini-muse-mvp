@@ -82,3 +82,38 @@ test("plan_context gives the exact step 1 when a job search has no résumé", as
   assert.equal(planContext({ ...base, docs: [{ id: "d1", title: "My resume", text: "Product manager" }] }).first_step, undefined);
   assert.equal(planContext({ ...base, goal: "Plan a trip to Lisbon", docs: [] }).first_step, undefined);
 });
+
+test("a Muse step whose wording names its tools gets them; any other step without tools is still refused", async () => {
+  const { fillObviousTools, planFacts } = await import("../server/agent/plan.js");
+  const facts = { available: new Set(["docs_search", "docs_read", "find_jobs", "track_application", "tailor_resume", "web_search"]) };
+  const m = text => ({ text, owner: "muse", done_when: "done" });
+  const { steps, filled } = fillObviousTools([
+    m("Set target: Senior Product Manager roles in Detroit, MI or remote"),
+    m("Find, score and rank openings for each theme"),
+    m("Tailor a résumé for each job the user picks"),
+    m("Share the itinerary with the user"),
+    { text: "Pick jobs", owner: "user", why: "only_you", done_when: "picked" },
+    { ...m("Pick themes"), tools: ["web_search"] }
+  ], facts);
+  assert.deepEqual(steps.map(s => s.tools || null), [["docs_search", "docs_read"], ["find_jobs", "track_application"], ["tailor_resume"], null, null, ["web_search"]]);
+  assert.equal(filled.length, 3);
+  // Only tools available now.
+  assert.equal(fillObviousTools([m("Tailor my résumé")], { available: new Set() }).steps[0].tools, undefined);
+});
+
+test("create_goal saves a plan whose 'Set target' step named no tools, with the tools filled in", async () => {
+  const resume = { id: "d1", title: "My resume", text: "Ling Wang\nProduct manager. Experience 2018 - 2024." };
+  const goal = "Land at least one interview within 30 days";
+  const t = setup({ repoSeed: { docs: [resume] }, script: [
+    { tools: [call("plan_context", { goal }), call("docs_read", { doc_id: "d1" })] },
+    { tools: [call("create_goal", { goal, steps: [
+      { text: "Set target: Senior Product Manager roles in Detroit, MI or remote", owner: "muse", done_when: "target stated" },
+      { text: "Find, score and rank openings", owner: "muse", tools: ["find_jobs", "track_application"], done_when: "a ranked shortlist" },
+      { text: "Pick which jobs to apply to", owner: "user", why: "only_you", done_when: "picked" }] })] },
+    { text: "ok" }
+  ] });
+  await t.turn({ text: `please create a goal: ${goal}` });
+  const saved = t.repo.data.goals[0];
+  assert.ok(saved, replies(t).join("\n").slice(0, 600));
+  assert.deepEqual(saved.steps[0].tools, ["docs_search", "docs_read"]);
+});
