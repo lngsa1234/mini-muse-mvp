@@ -87,6 +87,18 @@ export function checkPlan(steps, facts) {
 
 // The facts checkPlan needs, from the turn's context.
 // tools: activeTools(ctx); all: allTools(); connectors: CONNECTORS.
+// A job-search goal with no résumé in the Library: step 1 is the user adding
+// one (owner user, why missing_info). Without it, the model turned what memory
+// said about the user into a target and planned the search on that (Dec 16
+// eval plan-job-no-resume-asks-for-it): the JOB_PLAYBOOK says not to, and now
+// create_goal checks it.
+export function resumeFirstProblem(goal, steps, facts) {
+  if (!isJobGoal(goal) || facts.hasResume) return null;
+  const first = normPlanStep((Array.isArray(steps) && steps[0]) || {});
+  if (first.owner === "user" && first.why === "missing_info" && /r[ée]sum[ée]|\bcv\b/i.test(first.text || "")) return null;
+  return "There's no résumé in the Library, so step 1 must be the user adding one: { text: \"Add your résumé to the Library\", owner: \"user\", why: \"missing_info\", done_when: \"a résumé is in the Library\" }. Don't set a target or search before it: the target comes from the résumé.";
+}
+
 export function planFacts({ tools, all, connectors, docs }) {
   const connectorOf = new Map(all.filter(t => t.connector).map(t => [t.name, connectors[t.connector]?.name || t.connector]));
   return {

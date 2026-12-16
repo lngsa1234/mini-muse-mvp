@@ -281,7 +281,8 @@ test("goals AC19: find_jobs searches every theme, scores in parallel, ranks, and
 
 test("goals AC20: asking for a goal that already exists doesn't create a duplicate", async () => {
   const existing = { id: "g7", goal: "Land 1 interview in 30 days", steps: steps(3).map(text => ({ text, status: "todo" })), applications: [] };
-  const plan3 = plan(3);
+  // No résumé in the Library, so a job goal's step 1 is adding one (Dec 16).
+  const plan3 = [{ text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" }, ...plan(2)];
   const t = setup({ repoSeed: { goals: [existing] }, script: [planFirst("Land at least one interview within 30 days"), { tools: [call("create_goal", { goal: "Land at least one interview within 30 days", steps: plan3 })] }, { text: "ok" }] });
   await t.turn({ text: "please create a goal: Land at least one interview within 30 days" });
   const ctx = JSON.parse(toolReply(t.llm, 1));

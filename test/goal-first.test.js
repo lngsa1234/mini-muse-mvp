@@ -48,7 +48,7 @@ test("create_goal without target fields saves the target from the goal's words",
   const goal = "Land at least one interview within 30 days";
   const t = setup({ script: [
     { tools: [call("plan_context", { goal })] },
-    { tools: [call("create_goal", { goal, steps: [museStep("Set the target and themes from the résumé", ["docs_search", "docs_read"]), museStep("Find, score and rank openings", ["find_jobs", "track_application"]), { text: "Pick the jobs to apply to", owner: "user", why: "only_you", done_when: "picked" }] })] },
+    { tools: [call("create_goal", { goal, steps: [{ text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" }, museStep("Find, score and rank openings", ["find_jobs", "track_application"]), { text: "Pick the jobs to apply to", owner: "user", why: "only_you", done_when: "picked" }] })] },
     { text: "ok" }
   ] });
   await t.turn({ text: `please create a goal: ${goal}` });
@@ -56,4 +56,19 @@ test("create_goal without target fields saves the target from the goal's words",
   assert.ok(saved, "saved: " + replies(t).join("\n").slice(0, 600));
   assert.deepEqual(saved.target, { metric: "interviews", count: 1 });
   assert.ok(saved.deadline, "a deadline 30 days out");
+});
+
+test("a job goal with no résumé in the Library must start with the user adding one", async () => {
+  const goal = "Get one interview within a month";
+  const t = setup({ script: [
+    { tools: [call("plan_context", { goal })] },
+    // The model's plan from the Dec 16 eval: a target made up from memory.
+    { tools: [call("create_goal", { goal, steps: [museStep("Set the target: AI Engineer roles in applied AI, Detroit or remote", ["docs_read"]), museStep("Find openings", ["find_jobs"]), { text: "Pick jobs", owner: "user", why: "only_you", done_when: "picked" }] })] },
+    { tools: [call("create_goal", { goal, steps: [{ text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" }, museStep("Find openings", ["find_jobs"]), { text: "Pick jobs", owner: "user", why: "only_you", done_when: "picked" }] })] },
+    { text: "ok" }
+  ] });
+  await t.turn({ text: `please create a goal: ${goal}` });
+  assert.ok(replies(t).some(r => /There's no résumé in the Library, so step 1 must be the user adding one/.test(r)), "the invented target was refused");
+  assert.equal(t.repo.data.goals.length, 1);
+  assert.equal(t.repo.data.goals[0].steps[0].owner, "user");
 });

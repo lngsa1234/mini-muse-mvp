@@ -3,7 +3,7 @@
 // The evidence rules (a step is only doing/done when a tool really did its work
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
-import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText } from "../plan.js";
+import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem } from "../plan.js";
 import { looksLikeResume } from "../../../public/js/features/library/rank.js";
 import { CONNECTORS, isOn } from "./connectors.js";
 import { scoredThisTurn } from "./jobs.js";
@@ -115,6 +115,7 @@ export default {
           handBack.resume = { doc_id: cv.id, title: cv.title, text: String(cv.text || "").slice(0, 3000) };
         }
         problems.push(...checkPlan(steps, facts));
+        { const noResume = resumeFirstProblem(goal, steps, facts); if (noResume) problems.push(noResume); }
         if (problems.length) {
           if (Object.keys(handBack).length) h.act(`Gathered ${Object.keys(handBack).join(" and ").replace("plan_context", "the planning facts")} for the plan`, { gathered: [...(handBack.plan_context ? ["plan_context"] : []), ...(handBack.resume ? ["docs_read"] : [])] });
           throw new Error(`The plan needs changes before it can be saved:\n- ${problems.join("\n- ")}\nFix all of these and call create_goal once more.${Object.keys(handBack).length ? "\n" + JSON.stringify(handBack) : ""}`);

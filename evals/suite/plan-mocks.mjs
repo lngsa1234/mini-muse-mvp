@@ -6,7 +6,7 @@
  * Library and connections, and create_goal / revise_plan run the real plan
  * check: a bad plan fails here exactly as it would in production.
  */
-import { planContext, planFacts, checkPlan, GOAL_FIRST } from "../../server/agent/plan.js";
+import { planContext, planFacts, checkPlan, GOAL_FIRST, resumeFirstProblem } from "../../server/agent/plan.js";
 import { DEFAULT_MOCKS } from "./mocks.js";
 import { activeTools, allTools } from "../../server/agent/tools/index.js";
 import { CONNECTORS, isOn } from "../../server/agent/tools/connectors.js";
@@ -26,7 +26,7 @@ export function planMocks(testCase = {}) {
     },
     create_goal: input => {
       if (!ran.plan_context) throw new Error("Call plan_context first: plan from what Muse can do now and what the Library holds, then call create_goal.");
-      const problems = checkPlan(input.steps, facts);
+      const problems = [...checkPlan(input.steps, facts), resumeFirstProblem(input.goal, input.steps, facts)].filter(Boolean);
       if (problems.length) throw new Error(`The plan needs changes before it can be saved:\n- ${problems.join("\n- ")}\nFix these and call again.`);
       ran.created = true;
       return { goal_id: "goal-1", steps: input.steps.map((s, i) => `${i + 1}. ${s.text}`), next: "Start on step 1 now, and keep going through the Muse steps." };
