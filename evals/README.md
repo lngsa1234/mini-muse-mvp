@@ -46,6 +46,27 @@ give your own pass/fail, and it reports how often you agree with the judge and
 how many turns it passed that you failed. When the agreement rate drops, fix the
 judge prompt or add an expectation. Your verdicts go to `suite/verdicts.jsonl`.
 
+### Golden: the job-search goal's apply stage
+
+Four golden cases replay this week's real failures (Toast and Conviva, Dec 15-16)
+with a fictional candidate and Conviva's real form, mocked:
+
+| Case | Passes when Muse… |
+|---|---|
+| `golden-apply-fills-from-resume-and-memory` | fills name, email, country, work authorization, the acknowledgement and on-site from the résumé and saved answers, asks none of them again, and opens no new tab |
+| `golden-apply-asks-once-numbered` | fills the rest, leaves the salary empty instead of making one up, and asks for it as a numbered question (so the answer is saved) |
+| `golden-confirm-application-in-gmail` | searches Gmail by the company and reports the confirmation, never "Gmail isn't connected" |
+| `golden-confirm-application-none-yet` | says no confirmation has arrived, without claiming it went through |
+
+A form flow may take harmless extra reads (snapshot, résumé), so these use
+`expect.flow` (the trajectory checks: order, forbidden tools, a call budget)
+instead of an exact `calls` list; `args` checks can be functions over all of a
+tool's calls, and `expect.asks` checks what the reply asks (`never`,
+`numbered`). `test/evals-golden-apply.test.js` runs each case with a scripted
+model: the ideal run must pass and each replayed failure must fail. The code
+side (saved answers filling a new form, tab reuse) is covered by
+`test/application-answers.test.js` and `test/browser-bridge-tabs.test.js`.
+
 ### Golden and smoke (mocked tools)
 
 Golden cases mock every tool on purpose: a fixed input with a fixed expected

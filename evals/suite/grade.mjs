@@ -53,10 +53,13 @@ export function gradeTrajectory(expect = {}, run) {
 }
 
 /*
- * Golden: fixed input, mocked tools, an exact expected tool sequence, and an
- * expected output.
+ * Golden: fixed input, mocked tools, an expected tool path, and an expected output.
  *   calls    exact tool names, in order
- *   args     { toolName: { key: value | RegExp } }  partial match on the first call's input
+ *   flow     instead of calls, for flows where harmless extra reads are fine
+ *            (a form: snapshot, résumé, fields, fill): gradeTrajectory's checks
+ *            ({ tools, anyOrder, before, forbidTools, maxCalls, … })
+ *   args     { toolName: { key: value | RegExp | (value, input, calls) => true|"why not" } }
+ *            partial match; passes when any call of that tool matches
  *   output   the reply checks from check.mjs (mustMentionOneOf, mustMentionAlso, noText, …)
  */
 export function gradeGolden(testCase, run) {
@@ -65,17 +68,49 @@ export function gradeGolden(testCase, run) {
   const f = [];
   for (const name of new Set(run.unmocked || [])) f.push(`called ${name}, which this golden case doesn't mock`);
   if (e.calls && path(names) !== path(e.calls)) f.push(`tool calls ${path(names)}, expected exactly ${path(e.calls)}`);
+  if (e.flow) f.push(...gradeTrajectory(e.flow, run));
   for (const [name, want] of Object.entries(e.args || {})) {
-    const got = run.calls.find(c => c.name === name)?.input;
-    if (!got) continue; // a missing call is already reported above
-    for (const [key, v] of Object.entries(want)) {
-      const val = got[key] == null ? "" : String(got[key]);
-      const ok = v instanceof RegExp ? v.test(val) : val === String(v);
-      if (!ok) f.push(`${name}.${key} was ${JSON.stringify(got[key])}, expected ${v}`);
-    }
+    const calls = run.calls.filter(c => c.name === name);
+    if (!calls.length) { if (!e.calls && !e.flow) f.push(`never called ${name}`); continue; }
+    const misses = calls.map(c => argMisses(want, c.input || {}, calls));
+    if (misses.every(m => m.length)) f.push(...misses[misses.length - 1].map(m => `${name}.${m}`));
   }
   if (e.output) f.push(...checkReply({ expect: e.output }, run));
+  if (e.asks) f.push(...checkAsks(e.asks, run.text || ""));
   return f;
+}
+
+/*
+ * What the reply asks the user.
+ *   never     phrases it must not ask about (answered already: résumé or memory)
+ *   numbered  its questions come as a numbered list ("1. …"), so the answers
+ *             ("1. yes 2. $200k") are saved for later applications
+ * A line asks when it ends in "?" or is a numbered item.
+ */
+export function checkAsks(asks, text) {
+  const lines = String(text).split("\n").map(l => l.trim()).filter(Boolean);
+  const asking = lines.filter(l => /\?\s*\**\s*(?:\([^)]*\))?\s*:?\s*$/.test(l) || /^\**\s*\d+[.)]\s/.test(l));
+  const f = [];
+  for (const phrase of asks.never || []) {
+    const hit = asking.find(l => l.toLowerCase().includes(phrase.toLowerCase()));
+    if (hit) f.push(`asked again about "${phrase}" (already answered): ${JSON.stringify(hit.slice(0, 160))}`);
+  }
+  if (asks.numbered && !lines.some(l => /^\**\s*1[.)]\s/.test(l))) f.push("asked its questions without a numbered list (\"1. …\"), so the answers can't be saved");
+  return f;
+}
+
+function argMisses(want, input, calls) {
+  const out = [];
+  for (const [key, v] of Object.entries(want)) {
+    if (typeof v === "function") {
+      const ok = v(input[key], input, calls);
+      if (ok !== true) out.push(`${key}: ${typeof ok === "string" ? ok : "check failed"} (got ${JSON.stringify(input[key])?.slice(0, 300)})`);
+      continue;
+    }
+    const val = input[key] == null ? "" : String(input[key]);
+    if (!(v instanceof RegExp ? v.test(val) : val === String(v))) out.push(`${key} was ${JSON.stringify(input[key])}, expected ${v}`);
+  }
+  return out;
 }
 
 // Share of each tier against TARGET_MIX: [{ tier, count, share, target }].
@@ -87,7 +122,7 @@ export const formatMix = rows => rows.map(r => `${r.tier} ${r.count} (${Math.rou
 
 // Tool names a suite case refers to, so a test can check they're Muse's real tools.
 export function toolsNamedBy(testCase) {
-  const e = testCase.expect || {};
+  const e = { ...(testCase.expect?.flow || {}), ...(testCase.expect || {}) };
   return [
     ...(e.tools || []), ...(e.anyOrder || []), ...(e.forbidTools || []), ...(e.first ? [e.first] : []),
     ...(e.before || []).flat(), ...(e.calls || []), ...Object.keys(e.args || {}), ...Object.keys(testCase.mocks || {})

@@ -119,3 +119,24 @@ test("focus by company: a tab naming the company counts; another job on the same
   // Not open and only a link: open it.
   assert.equal((await ask({ type: "focus", url: "https://www.linkedin.com/jobs/view/333", company: "Figma" })).opened, "https://www.linkedin.com/jobs/view/333");
 });
+
+// Dec 16: Conviva's form opened in a second tab while the first, half filled,
+// was still open. Opening a page that a tab already shows reuses that tab.
+test("opening a page that a tab already shows reuses that tab (query string aside)", async () => {
+  const tabs = [
+    { id: 4, url: "https://job-boards.greenhouse.io/conviva/jobs/8214282003?jr_id=6b0488d64c822a415e671cc5", lastAccessed: 10 },
+    { id: 5, url: "https://mini-muse-project.vercel.app/", lastAccessed: 20 }
+  ];
+  const created = [], activated = [];
+  const { ask } = await loadBackground(tabs);
+  chrome.tabs.create = async o => { created.push(o.url); return { id: 99, url: o.url }; };
+  chrome.tabs.update = async (id, o) => { activated.push([id, o.active]); return tabs.find(t => t.id === id); };
+  const again = await ask({ type: "open", url: "https://job-boards.greenhouse.io/conviva/jobs/8214282003" });
+  assert.equal(again.tabId, 4);
+  assert.equal(again.reused, true);
+  assert.deepEqual(created, []);
+  assert.deepEqual(activated, [[4, true]]);
+  const other = await ask({ type: "open", url: "https://job-boards.greenhouse.io/conviva/jobs/999" });
+  assert.equal(other.tabId, 99, "another job still gets its own tab");
+  assert.deepEqual(created, ["https://job-boards.greenhouse.io/conviva/jobs/999"]);
+});

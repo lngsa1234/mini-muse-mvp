@@ -23,7 +23,8 @@ test("mix report compares tier counts to 5 / 80 / 15", () => {
 test("suite case ids are unique and every case says what it expects", () => {
   const ids = SUITE.map(c => c.id);
   assert.equal(new Set(ids).size, ids.length);
-  for (const c of GOLDEN_CASES) assert.ok(c.expect?.calls?.length && c.expect.output, c.id);
+  // An exact tool sequence, or a flow that names the tools it needs.
+  for (const c of GOLDEN_CASES) assert.ok((c.expect?.calls?.length || c.expect?.flow?.tools?.length || c.expect?.flow?.anyOrder?.length) && c.expect.output, c.id);
   for (const c of SMOKE_CASES) {
     assert.ok(c.expect && Object.keys(c.expect).length, c.id);
     assert.match(c.source, /^(seed|chat:.+)$/, c.id);

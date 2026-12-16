@@ -98,3 +98,56 @@ test("Gmail calls share one token refresh, and a transient error is retried", as
     assert.equal(refreshes, 1, "one refresh for both calls");
   } finally { globalThis.fetch = real; google._resetTokenCache(); }
 });
+
+// Replay: a new application, a fresh chat. Work authorization, sponsorship and
+// on-site come from answers saved on earlier applications; the acknowledgement
+// and self-ID dropdowns from their options. Muse's code fills them all before
+// the model runs, with nothing left to ask.
+import { answerWait } from "../server/agent/runtime.js";
+test("a new application is filled from saved answers, with nothing to ask", async () => {
+  const URL = "https://job-boards.greenhouse.io/conviva/jobs/8214282003";
+  const yn = [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }];
+  const dd = "dropdown: pass one option's label";
+  const FIELDS = [
+    { label: "First Name", required: true, selector: "#first_name", type: "text", value: "" },
+    { label: "Email", required: true, selector: "#email", type: "text", value: "" },
+    { label: "Country", required: true, selector: "#country", type: "text", value: "", autocomplete: dd, options: [{ value: "Canada +1", label: "Canada +1" }, { value: "United States +1", label: "United States +1" }] },
+    { label: "Are you legally authorized to work in the country this job is located in?", required: true, selector: "#q_auth", type: "text", value: "", autocomplete: dd, options: yn },
+    { label: "Will you now or in the future require sponsorship?", required: true, selector: "#q_sponsor", type: "text", value: "", autocomplete: dd, options: yn },
+    { label: "Please review the following:", required: true, selector: "#q_review", type: "text", value: "", autocomplete: dd, options: [{ value: "I have read and acknowledge the Candidate Privacy Notice", label: "I have read and acknowledge the Candidate Privacy Notice" }] },
+    { label: ONSITE, required: true, selector: "#q_onsite", type: "text", value: "", autocomplete: dd, options: yn },
+    { label: "Gender", required: false, selector: "#gender", type: "text", value: "", autocomplete: dd, options: [{ value: "Male", label: "Male" }, { value: "Decline To Self Identify", label: "Decline To Self Identify" }] }
+  ];
+  const goal = { id: "g1", goal: "Land at least one interview within 30 days", t: 1, steps: [], applications: [{ company: "conviva", role: "Senior AI Product Manager", status: "saved", url: URL }] };
+  const t = setup({ repoSeed: { goals: [goal], docs: [{ id: "d1", title: "Avery resume", text: "Avery Quinn\navery@quinnmail.net · (512) 555-0147 · Round Rock, TX 78664\n\nExperience\nSenior Product Manager — Acme" }] },
+    script: [{ text: "ok" }, { text: "ok" }, { text: "ok" }] });
+  await t.store.patchState(U, { memory: [
+    { id: "m1", fact: "User has a green card.", t: 1 },
+    { id: "m2", fact: answerFact("Can you work on-site regularly in Foster City?", "Yes"), t: 2 },
+    { id: "m3", fact: answerFact("Do you now, or will you ever, require employment sponsorship?", "No"), t: 3 }] });
+  const fills = [];
+  let seen = 0, done = false;
+  const running = t.turn({ text: "apply to Conviva" });
+  running.then(() => { done = true; }, () => { done = true; });
+  while (!done) {
+    const reqs = t.events.filter(e => e[0] === "client_tool").map(e => e[1]);
+    for (; seen < reqs.length; seen++) {
+      const r = reqs[seen];
+      const result = r.name === "browser_focus" ? { focused: URL, opened: false }
+        : r.name === "browser_snapshot" ? { title: "Job Application for Senior AI Product Manager at Conviva", url: URL, text: "Apply for this job. Submit application", buttons: [{ text: "Submit application", selector: "#submit", submits: true }] }
+        : r.name === "browser_fields" ? { title: "Job Application", url: URL, fields: FIELDS.map(f => { const v = fills.find(x => x.selector === f.selector)?.value; return v ? { ...f, value: v } : f; }), page: {} }
+        : r.name === "browser_fill" ? (fills.push(...r.input.fields), { filled: r.input.fields.map(f => f.selector), skipped: [], failed: [] })
+        : {};
+      await answerWait(t.store, U, r.waitId, { result });
+    }
+    await new Promise(r => setTimeout(r, 5));
+  }
+  const v = sel => fills.find(f => f.selector === sel)?.value;
+  assert.equal(v("#q_auth"), "Yes");
+  assert.equal(v("#q_sponsor"), "No");
+  assert.equal(v("#q_onsite"), "Yes");
+  assert.match(v("#q_review") || "", /acknowledge/);
+  assert.match(v("#gender") || "", /decline/i);
+  assert.equal(v("#first_name"), "Avery");
+  assert.match(v("#country") || "", /United States/);
+});
