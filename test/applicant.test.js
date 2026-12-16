@@ -13,7 +13,7 @@ const MEMORY = ["Located in Round Rock, TX 78664", "Has a green card"];
 const facts = applicantFacts({ resumes: [RESUME], memory: MEMORY });
 
 test("facts come from the résumé header and what the user told Muse", () => {
-  assert.deepEqual(facts, { full: "Avery Quinn", first: "Avery", last: "Quinn", email: "avery@quinnmail.net", phone: "(512) 555-0147",
+  assert.deepEqual(facts, { answers: [], country: "United States", full: "Avery Quinn", first: "Avery", last: "Quinn", email: "avery@quinnmail.net", phone: "(512) 555-0147",
     city: "Round Rock, TX", postal: "78664", linkedin: "linkedin.com/in/averyquinn", github: "", authorized: true, sponsorship: false });
   assert.deepEqual([applicantFacts({ resumes: [RESUME] }).authorized, applicantFacts({ resumes: [RESUME] }).city], [null, "Austin, TX"], "no fact, no answer");
 });

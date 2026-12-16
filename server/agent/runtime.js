@@ -35,7 +35,7 @@ import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
-import { applicantFacts, answerFor, unanswered } from "./applicant.js";
+import { applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery, withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
@@ -201,7 +201,24 @@ export function focusGoals(goals, lastAssistantText) {
   return [...goals].sort((a, b) => (b.t || 0) - (a.t || 0));
 }
 
-export function makeIntents(chatBefore) {
+// What the user said, numbered answers expanded with Muse's questions
+// ("7. yes" → "Are you legally authorized to work…? yes"), oldest first.
+export function saidWithAnswers(chatBefore, text) {
+  const msgs = [...chatBefore.slice(-60), { role: "user", text }];
+  const out = [];
+  msgs.forEach((m, i) => {
+    if (m.role !== "user" || !m.text) return;
+    const asked = [...msgs.slice(0, i)].reverse().find(x => x.role === "assistant" && x.text)?.text || "";
+    out.push(m.text, ...expandAnswers(m.text, asked));
+  });
+  return out.slice(-40);
+}
+
+// "Please submit application to Conviva", "apply to Via": a request to apply
+// when it names a job on the tracker (Dec 15: Conviva's went to the model).
+const APPLY_TO = /\b(?:submit|send|complete|finish|start)\s+(?:an?\s+|the\s+|my\s+)?(?:job\s+)?application\b|\bapply\s+(?:to|for|at|with)\b|\bapplication\s+(?:to|for|at)\b/i;
+
+export function makeIntents(chatBefore, goals = []) {
   // The newest assistant message with text (the one a short "yes" answers).
   const lastAssistantText = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "";
   // The user asked to apply, or said yes right after Muse offered to apply.
@@ -213,7 +230,11 @@ export function makeIntents(chatBefore) {
   const continuesApplication = message => CONTINUE.test(String(message || "")) && APPLICATION_TALK.test(lastAssistantText);
   // "2" answering Muse's "Other saved jobs" list picks that job.
   const pickedJob = message => offersToApply(lastAssistantText) ? pickedFromList(message, lastAssistantText) : null;
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message));
+  const k = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const namesTracked = message => (goals || []).some(g => (g.applications || []).some(a => k(a.company).length >= 3 && k(message).includes(k(a.company))));
+  // "7. yes 8. yes" answering the questions Muse asked about the form.
+  const answersForm = message => answersNumbered(message, lastAssistantText) && APPLICATION_TALK.test(lastAssistantText);
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message) || (APPLY_TO.test(message) && namesTracked(message) && !/^\s*(?:should|which|what|why|is|are|do|does|would|how|when)\b/i.test(message)) || answersForm(message));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");
@@ -472,7 +493,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   phase("thinking");
   try {
     const goals = await ctx.goals();
-    const intents = makeIntents(chatBefore);
+    const intents = makeIntents(chatBefore, goals);
     let reply = null, application = null, research = null, opened = null, lost = null;
 
     // The tracked application a submit or a pending confirmation belongs to.
@@ -806,7 +827,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           // name, email, phone, location, postal code, links, work authorization,
           // sponsorship, agreements, declined self-ID. Code fills them, then the
           // model only handles what's left.
-          const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: [...chatBefore.filter(m => m.role === "user").slice(-30).map(m => m.text), text] });
+          const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: saidWithAnswers(chatBefore, text) });
           const answers = (application.form?.fields || []).filter(f => unanswered(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value);
           if (answers.length && tool("browser_fill")) {
             try {

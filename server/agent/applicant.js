@@ -38,7 +38,13 @@ export function applicantFacts({ resumes = [], memory = [], said = [] } = {}) {
   const everything = [...facts, ...userSaid, ...resumes].join("\n");
   const authorizedYes = /\bgreen card\b|\bpermanent resident\b|\bu\.?s\.? citizen\b|\bcitizen of the (?:us|united states)\b|\bauthori[sz]ed to work in the (?:us|united states)\b/i.test(everything);
   const needsVisa = /\b(?:i |will )?(?:need|needs|require|requires) (?:visa )?sponsorship\b|\bon (?:an? )?h-?1b\b/i.test([...facts, ...userSaid].join("\n")) && !/\b(?:don'?t|do not|won'?t|will not|never) (?:need|require)/i.test([...facts, ...userSaid].join("\n"));
+  // Answers the user gave to Muse's questions ("Are you legally authorized…? yes"),
+  // newest first. expandAnswers turns "7. yes 8. yes" into these lines.
+  const answers = userSaid.flatMap(t => String(t).split("\n")).map(l => l.match(/^\s*(.{12,}?\?)\**\s*(?:\(yes\/no\))?\s*:?\s*(\S.*)$/i)).filter(Boolean).map(m => ({ q: m[1].replace(/\*/g, "").trim(), a: m[2].trim() }));
+  const us = (cityZip && /^[A-Z]{2}$/.test(cityZip[2])) || (city && /^[A-Z]{2}$/.test(city[2]));
   return {
+    answers,
+    country: us ? "United States" : "",
     full: name, first: parts[0] || "", last: parts.length > 1 ? parts[parts.length - 1] : "",
     email: first([...headers, ...facts, ...resumes], EMAIL)?.[0] || "",
     phone: first([...headers, ...facts], PHONE)?.[0] || "",
@@ -61,6 +67,9 @@ export function answerFor(field, facts) {
   if (f.sensitive || f.type === "file") return null;
   // The site's own job search box ("Search by location") isn't part of the application.
   if (has(f, /search|keyword|filter/i)) return null;
+  // The user's own answer to this question, given in the chat, beats any rule.
+  const said = (facts.answers || []).find(x => sameQuestion(x.q, f.label));
+  if (said) return /^(?:yes|y|yeah|yep|sure)\b/i.test(said.a) ? yesNo(f, true) : /^(?:no|n|nope)\b/i.test(said.a) ? yesNo(f, false) : said.a;
   // Questions first: their labels mention names and emails too.
   if (has(f, /authori[sz]ed to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|right to work/i)) return facts.authorized == null ? null : yesNo(f, facts.authorized);
   if (has(f, /sponsor/i)) return facts.sponsorship == null ? null : yesNo(f, facts.sponsorship);
@@ -69,6 +78,7 @@ export function answerFor(field, facts) {
   if (f.type === "checkbox" && has(f, /\bagree|acknowledg|consent|certif|privacy|terms|attest|i understand/i)) return "true";
   if (f.options && has(f, /\bagree|acknowledg|consent|certif|privacy|terms/i)) return optionLike(f, /\bagree|\byes\b|acknowledg|accept|confirm/i);
   if (has(f, /postal|zip/i)) return facts.postal || null;
+  if (has(f, /^\s*country\b|#country\b/i)) return facts.country || null;
   if (has(f, /first[\s_-]*name|given[\s_-]*name|legal first/i)) return facts.first || null;
   if (has(f, /last[\s_-]*name|family[\s_-]*name|surname|legal last/i)) return facts.last || null;
   if (has(f, /\bfull[\s_-]*name|^\s*name\b|legal name/i)) return facts.full || null;
@@ -82,3 +92,38 @@ export function answerFor(field, facts) {
 
 // Is a form field still unanswered (empty, or holding a placeholder)?
 export const unanswered = f => !(f.attached || f.checked || (String(f.value || "").trim() && !isPlaceholder(f.value)));
+
+// Same question in other words: most of the question's words are in the label.
+const words = t => String(t || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 3);
+export function sameQuestion(q, label) {
+  const a = words(q), b = new Set(words(label));
+  if (a.length < 3 || !b.size) return false;
+  return a.filter(w => b.has(w)).length / a.length >= 0.7;
+}
+
+// "7. yes 8. yes" answering Muse's numbered questions → one line per answer,
+// each with its question: "Are you legally authorized to work…? yes".
+export function expandAnswers(message, assistantText) {
+  const qs = new Map([...String(assistantText || "").matchAll(/^\s*(\d{1,2})[.)]\s*\**\s*([^\n]*?\?)/gm)].map(m => [m[1], m[2].replace(/\*/g, "").trim()]));
+  if (!qs.size) return [];
+  return [...String(message || "").matchAll(/(?:^|\s)(\d{1,2})[.):]\s*([^\n]+?)(?=\s+\d{1,2}[.):]\s|\s*$|\n)/g)]
+    .filter(m => qs.has(m[1])).map(m => `${qs.get(m[1])} ${m[2].trim()}`);
+}
+export const answersNumbered = (message, assistantText) => expandAnswers(message, assistantText).length > 0 && /^\s*\d{1,2}[.):]\s*\S/.test(String(message || ""));
+
+// Greenhouse's newer forms: a "*" in the label marks a required field, and
+// each dropdown comes with a hidden, unlabeled required input right after it
+// (Dec 15, Conviva: five nameless "required" fields). Mark the labeled field
+// required and drop its hidden twin.
+export function tidyFields(form) {
+  if (!form || !Array.isArray(form.fields)) return form;
+  const out = [];
+  for (const f of form.fields) {
+    const label = String(f.label || "");
+    const g = /\*\s*$/.test(label) ? { ...f, label: label.replace(/\s*\*\s*$/, ""), required: true } : f;
+    const prev = out[out.length - 1];
+    if (!label.trim() && g.required && g.type === "input" && !g.value && prev && prev.label && prev.type !== "file") { out[out.length - 1] = { ...prev, required: true }; continue; }
+    out.push(g);
+  }
+  return { ...form, fields: out };
+}

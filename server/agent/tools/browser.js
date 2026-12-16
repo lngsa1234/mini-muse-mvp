@@ -6,7 +6,7 @@ import { S } from "./schema.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
-import { isPlaceholder, unanswered } from "../applicant.js";
+import { isPlaceholder, unanswered, tidyFields } from "../applicant.js";
 import { isCodeStep, codeField } from "../confirm.js";
 
 // Once per turn, before any browser action: back to the tab of the application
@@ -19,7 +19,8 @@ const relay = async (ctx, name, input) => {
     await ctx.clientTool("browser_focus", { url: job.url || "", company: job.company || "" }).catch(() => {});
   }
   if (name === "browser_focus" || name === "browser_open") ctx.focusedJobTab = true;
-  return ctx.clientTool(name, input);
+  const out = await ctx.clientTool(name, input);
+  return name === "browser_fields" ? tidyFields(out) : out;
 };
 
 // What the form will send, for the Submit card: the page and every filled
