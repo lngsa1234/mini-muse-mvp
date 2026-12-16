@@ -37,7 +37,14 @@ export function findConfirmation(messages, job, since) {
 }
 
 // The Gmail query for it: recent mail naming the company.
-export const confirmationQuery = job => `newer_than:2d (${companyKeys(job).map(k => `"${k}"`).join(" OR ") || "application"})`;
+// Since the submit (a day of slack), else the last two weeks: a check days
+// later still finds it (the 2-day window missed Toast's Dec 14 email).
+export const mailWindow = (job, now = Date.now()) => {
+  const at = job?.submitted_at ? new Date(job.submitted_at).getTime() : NaN;
+  const days = Number.isFinite(at) ? Math.ceil((now - at) / 86_400_000) + 1 : 14;
+  return `newer_than:${Math.min(60, Math.max(2, days))}d`;
+};
+export const confirmationQuery = job => `${mailWindow(job)} (${companyKeys(job).map(k => `"${k}"`).join(" OR ") || "application"})`;
 
 // Sentences a reply must not contain when nothing confirmed the submit, and the
 // ones that hand the checking to the user.

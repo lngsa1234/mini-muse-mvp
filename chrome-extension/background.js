@@ -202,6 +202,16 @@ async function openPage(value) {
   let url;
   try { url = new URL(String(value)); } catch { throw new Error("Mini Muse can only open a valid http(s) URL."); }
   if (!/^https?:$/i.test(url.protocol)) throw new Error("Mini Muse can only open http(s) URLs.");
+  // A tab already showing this page (same site and path; ?jr_id=… and the like
+  // don't matter) is reused, not opened again: Dec 16, Conviva's form opened in
+  // a second tab while the first, half filled, stayed open. Tabs never expire.
+  const page = u => { try { const x = new URL(u); return `${x.hostname}${x.pathname.replace(/\/+$/, "")}`.toLowerCase(); } catch { return ""; } };
+  const same = recentFirst((await chrome.tabs.query({})).filter(t => isTarget(t) && page(t.url) === page(url.toString())))[0];
+  if (same) {
+    await chrome.tabs.update(same.id, { active: true }).catch(() => {});
+    lastTargetTabId = same.id;
+    return { opened: same.url, tabId: same.id, reused: true };
+  }
   const tab = await chrome.tabs.create({ url: url.toString(), active: true });
   lastTargetTabId = tab.id;
   return { opened: url.toString(), tabId: tab.id };

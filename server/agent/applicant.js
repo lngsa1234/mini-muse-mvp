@@ -19,6 +19,39 @@ const GITHUB = /(?:https?:\/\/)?(?:www\.)?github\.com\/[\w-]+\/?/i;
 
 export const isPlaceholder = value => /^\s*[[{<].*[\]}>]\s*$|\byour (?:full |legal |first |last )?(?:name|email|e-mail|phone|number|address|city|zip|postal|location)\b|@example\.(?:com|org)\b|\bxxx+\b|^\s*(?:n\/?a|tbd|todo|placeholder)\s*$/i.test(String(value ?? ""));
 
+// Answers to application questions the résumé doesn't hold ("Can you work
+// on-site?", "Desired salary?"), kept as memory facts so they show in Settings
+// → Memory (where the user can fix or delete them) and are never asked twice:
+//   "Application answer — Can you work on-site regularly?: Yes"
+export const ANSWER_PREFIX = "Application answer — ";
+export const answerFact = (q, a) => `${ANSWER_PREFIX}${String(q).replace(/\s+/g, " ").trim().replace(/[:\s]+$/, "")}: ${String(a).replace(/\s+/g, " ").trim()}`;
+export function savedAnswers(memory) {
+  return (memory || []).map(f => (typeof f === "string" ? f : f?.fact || "")).filter(f => f.startsWith(ANSWER_PREFIX))
+    .map(f => { const body = f.slice(ANSWER_PREFIX.length); const i = body.lastIndexOf(": "); return i > 0 ? { q: body.slice(0, i).trim(), a: body.slice(i + 2).trim(), saved: true } : null; })
+    .filter(x => x && x.q && x.a)
+    .reverse();  // newest first: a corrected answer wins
+}
+// The new memory facts for answers the user just gave to Muse's questions
+// (numbered ones, expanded with their question by expandAnswers). Bare
+// "yes"/"no" without a question, and anything already saved, are skipped.
+export function answersToSave(lines, memory) {
+  const have = new Set((memory || []).map(f => (typeof f === "string" ? f : f?.fact || "").toLowerCase()));
+  const saved = savedAnswers(memory);
+  const out = [];
+  for (const line of lines || []) {
+    const m = String(line).match(/^\s*(.{12,}?\?)\**\s*(?:\(yes\/no\))?\s*:?\s*(\S.*)$/i);
+    if (!m) continue;
+    const q = m[1].replace(/\*/g, "").trim(), a = m[2].trim();
+    if (isPlaceholder(a) || a.length > 300) continue;
+    const fact = answerFact(q, a);
+    // The same question answered again with something new replaces nothing
+    // here: the newer fact is read first (savedAnswers is newest first).
+    if (have.has(fact.toLowerCase()) || saved.some(x => sameQuestion(x.q, q) && x.a.toLowerCase() === a.toLowerCase())) continue;
+    have.add(fact.toLowerCase()); out.push(fact);
+  }
+  return out;
+}
+
 const lines = text => String(text || "").split("\n").map(l => l.replace(/^#+\s*/, "").trim()).filter(Boolean);
 const first = (texts, re) => { for (const t of texts) { const m = String(t || "").match(re); if (m) return m; } return null; };
 
@@ -40,7 +73,11 @@ export function applicantFacts({ resumes = [], memory = [], said = [] } = {}) {
   const needsVisa = /\b(?:i |will )?(?:need|needs|require|requires) (?:visa )?sponsorship\b|\bon (?:an? )?h-?1b\b/i.test([...facts, ...userSaid].join("\n")) && !/\b(?:don'?t|do not|won'?t|will not|never) (?:need|require)/i.test([...facts, ...userSaid].join("\n"));
   // Answers the user gave to Muse's questions ("Are you legally authorized…? yes"),
   // newest first. expandAnswers turns "7. yes 8. yes" into these lines.
-  const answers = userSaid.flatMap(t => String(t).split("\n")).map(l => l.match(/^\s*(.{12,}?\?)\**\s*(?:\(yes\/no\))?\s*:?\s*(\S.*)$/i)).filter(Boolean).map(m => ({ q: m[1].replace(/\*/g, "").trim(), a: m[2].trim() }));
+  const answers = [
+    ...userSaid.flatMap(t => String(t).split("\n")).map(l => l.match(/^\s*(.{12,}?\?)\**\s*(?:\(yes\/no\))?\s*:?\s*(\S.*)$/i)).filter(Boolean).map(m => ({ q: m[1].replace(/\*/g, "").trim(), a: m[2].trim() })),
+    // Answers saved from earlier applications: asked once, never again.
+    ...savedAnswers(memory)
+  ];
   const us = (cityZip && /^[A-Z]{2}$/.test(cityZip[2])) || (city && /^[A-Z]{2}$/.test(city[2]));
   return {
     answers,
@@ -69,7 +106,7 @@ export function answerFor(field, facts) {
   if (has(f, /search|keyword|filter/i)) return null;
   // The user's own answer to this question, given in the chat, beats any rule.
   const said = (facts.answers || []).find(x => sameQuestion(x.q, f.label));
-  if (said) return /^(?:yes|y|yeah|yep|sure)\b/i.test(said.a) ? yesNo(f, true) : /^(?:no|n|nope)\b/i.test(said.a) ? yesNo(f, false) : said.a;
+  if (said) return /^(?:yes|y|yeah|yep|sure)\b/i.test(said.a) ? yesNo(f, true) : /^(?:no|n|nope)\b/i.test(said.a) ? yesNo(f, false) : (f.options ? optionFor(f, said.a) || said.a : said.a);
   // Questions first: their labels mention names and emails too.
   if (has(f, /authori[sz]ed to work|legally (?:authori[sz]ed|eligible)|eligib\w* to work|right to work/i)) return facts.authorized == null ? null : yesNo(f, facts.authorized);
   if (has(f, /sponsor/i)) return facts.sponsorship == null ? null : yesNo(f, facts.sponsorship);
@@ -77,6 +114,10 @@ export function answerFor(field, facts) {
     return f.options ? optionLike(f, /decline|prefer not|don'?t wish|do not wish|choose not|not to (?:say|answer|disclose)|rather not/i) : null;
   if (f.type === "checkbox" && has(f, /\bagree|acknowledg|consent|certif|privacy|terms|attest|i understand/i)) return "true";
   if (f.options && has(f, /\bagree|acknowledg|consent|certif|privacy|terms/i)) return optionLike(f, /\bagree|\byes\b|acknowledg|accept|confirm/i);
+  // "Please review the following:" with one choice, "I have read and
+  // acknowledge the Candidate Privacy Notice": the only answer is to acknowledge.
+  { const real = (f.options || []).filter(o => String(o.label || "").trim() && !/^(?:select|choose|please select|--)/i.test(o.label));
+    if (real.length && real.length <= 2 && real.every(o => /\bagree|acknowledg|\bi (?:have )?read|understand|accept|consent|certify|confirm/i.test(o.label))) return real[0].label; }
   if (has(f, /postal|zip/i)) return facts.postal || null;
   if (has(f, /^\s*country\b|#country\b/i)) return facts.country || null;
   if (has(f, /first[\s_-]*name|given[\s_-]*name|legal first/i)) return facts.first || null;
@@ -88,6 +129,13 @@ export function answerFor(field, facts) {
   if (has(f, /github/i)) return facts.github || null;
   if (has(f, /\blocation\b|\bcity\b|where (?:are you|do you) (?:located|live|based)/i)) return facts.city || null;
   return null;
+}
+
+// The field's option that says the same as `answer` ("$200k" → "$200k-$250k").
+function optionFor(f, answer) {
+  const norm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const a = norm(answer), opts = (f.options || []).map(o => o.label || o.value).filter(Boolean);
+  return opts.find(o => norm(o) === a) || opts.find(o => norm(o).startsWith(a)) || opts.find(o => a.length >= 3 && norm(o).includes(a)) || null;
 }
 
 // Is a form field still unanswered (empty, or holding a placeholder)?

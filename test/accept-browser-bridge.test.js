@@ -63,7 +63,7 @@ test("browser-bridge AC5: password, SSN and card number fields are marked sensit
 
   // Results come from the vm realm; copy them into this one before comparing.
   const here = v => JSON.parse(JSON.stringify(v));
-  const { fields } = here(ctx.__miniMuse.fields());
+  const { fields } = here(await ctx.__miniMuse.fields());
   assert.deepEqual(fields.filter(f => f.sensitive).map(f => f.selector), ["#pw", "#ssn", "#cc"]);
   assert.ok(!fields.find(f => f.selector === "#name").sensitive);
 

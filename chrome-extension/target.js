@@ -85,13 +85,66 @@
   // File inputs are often visually hidden behind an "Attach" button, so keep them.
   const visible = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
 
-  function fields() {
+  // A react-select style dropdown (Greenhouse's newer boards, Ashby, many
+  // others): a combobox input inside a "…__control" box, whose choices only
+  // exist while its menu is open.
+  const dropdownBox = el => (typeof el.closest === "function" && el.closest('[class*="select__control"], [class*="-control"], [class*="__control"]')) || null;
+  const isDropdown = el => el.getAttribute("role") === "combobox" && !!dropdownBox(el);
+  const shownChoice = el => {
+    const box = dropdownBox(el);
+    return box ? [...box.querySelectorAll('[class*="single-value"], [class*="singleValue"], [class*="multi-value__label"], [class*="multiValueLabel"]')].map(x => x.textContent.trim()).filter(Boolean).join(", ") : "";
+  };
+  // react-select's hidden "required" twin: an unlabeled input that only exists
+  // so the browser blocks Submit while nothing is picked. Not a field itself,
+  // but it tells us the dropdown before it is required.
+  const isTwin = el => el.getAttribute("aria-hidden") === "true" && el.tabIndex === -1;
+  const hasTwin = el => { const box = dropdownBox(el); const wrap = box?.parentElement; return !!wrap && [...wrap.querySelectorAll("input")].some(i => i !== el && isTwin(i) && i.required); };
+  const isRequired = el => !!el.required || el.getAttribute("aria-required") === "true" || (isDropdown(el) && hasTwin(el));
+
+  // Open a dropdown's menu, the way a person pressing ↓ would, and return its
+  // option elements. The caller closes it with closeMenu.
+  const OPTION = '[role="option"], [id*="-option-"], [class*="__option"]';
+  async function openMenu(el) {
+    el.focus();
+    const key = { key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, cancelable: true };
+    el.dispatchEvent(new KeyboardEvent("keydown", key));
+    for (let waited = 0; waited <= 600; waited += 50) {
+      const list = (el.getAttribute("aria-controls") && document.getElementById(el.getAttribute("aria-controls"))) || dropdownBox(el)?.parentElement;
+      const opts = list ? [...list.querySelectorAll(OPTION)].filter(o => o.innerText?.trim()) : [];
+      if (opts.length) return opts;
+      if (waited === 100) press(dropdownBox(el) || el);  // some only open on a click
+      await sleep(50);
+    }
+    return [];
+  }
+  function closeMenu(el) {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+    el.blur();
+  }
+  const optionText = o => o.innerText.trim().replace(/\s+/g, " ").slice(0, 120);
+  // Choices of each dropdown, read once per page (opening menus on every read
+  // would flicker the form); kept across re-injections of this script.
+  const known = globalThis.__miniMuseOptions || (globalThis.__miniMuseOptions = new Map());
+  const optionsKey = el => `${location.pathname}#${uniqueSelector(el)}`;
+  async function dropdownOptions(el) {
+    const k = optionsKey(el);
+    if (known.has(k)) return known.get(k);
+    const opts = await openMenu(el);
+    const list = opts.map(o => ({ value: optionText(o), label: optionText(o) })).slice(0, 50);
+    closeMenu(el);
+    await sleep(30);
+    // A search box (no options until typed into) is remembered as such too.
+    known.set(k, list.filter(o => !/^no options/i.test(o.label)));
+    return known.get(k);
+  }
+
+  async function fields() {
     const skip = new Set(["hidden", "submit", "button", "image", "reset"]);
     const out = [];
     for (const el of document.querySelectorAll("input, textarea, select")) {
       const type = (el.getAttribute("type") || el.tagName).toLowerCase();
-      if (skip.has(type) || (type !== "file" && !visible(el))) continue;
-      const field = { selector: uniqueSelector(el), label: labelFor(el), type, required: !!el.required };
+      if (skip.has(type) || (type !== "file" && !visible(el)) || isTwin(el)) continue;
+      const field = { selector: uniqueSelector(el), label: labelFor(el).replace(/\s*\*\s*$/, ""), type, required: isRequired(el) || /\*\s*$/.test(labelFor(el)) };
       if (isSensitive(el)) { field.sensitive = true; out.push(field); continue; }
       if (isAutocomplete(el)) field.autocomplete = "type, then pick from the suggestions (browser_fill does both)";
       // A dropdown's selected value too: without it every dropdown looked empty, so
@@ -105,13 +158,16 @@
       else if (type === "file") { field.note = "file upload: attach the résumé with browser_attach_resume"; field.accept = el.getAttribute("accept") || ""; field.attached = el.files?.length ? el.files[0].name : ""; }
       else {
         field.value = typeof el.value === "string" ? el.value.slice(0, 120) : "";
-        // A react-select dropdown (Greenhouse's newer forms) empties its input
-        // once an option is picked and shows the choice beside it: read that,
-        // or every pick looked "not kept" (Dec 15, Conviva).
-        if (!field.value) {
-          const box = typeof el.closest === "function" && el.closest('[class*="select__control"], [class*="-control"], [class*="__control"]');
-          const shown = box && [...box.querySelectorAll('[class*="single-value"], [class*="singleValue"], [class*="multi-value__label"], [class*="multiValueLabel"]')].map(x => x.textContent.trim()).filter(Boolean).join(", ");
-          if (shown) { field.value = shown.slice(0, 120); field.selected = shown.slice(0, 120); }
+        // A react-select dropdown empties its input once an option is picked and
+        // shows the choice beside it: read that, or every pick looked "not kept"
+        // (Dec 15, Conviva).
+        if (!field.value) { const shown = shownChoice(el); if (shown) { field.value = shown.slice(0, 120); field.selected = shown.slice(0, 120); } }
+        // Its choices, so Muse picks an exact one ("I acknowledge…", "Decline
+        // To Self Identify") instead of guessing. A search box (location) has
+        // none until something is typed: it stays a type-and-pick field.
+        if (isDropdown(el)) {
+          const options = await dropdownOptions(el).catch(() => []);
+          if (options.length) { field.options = options; field.autocomplete = "dropdown: pass one option's label"; }
         }
       }
       out.push(field);
@@ -197,6 +253,37 @@
     return "";
   }
 
+  // The option that answers `value`: the same label, else one that starts with
+  // it ("United States" → "United States +1", "Decline" → "Decline To Self
+  // Identify"), else the one sharing the most words. Never a weak guess.
+  function bestOption(opts, value) {
+    const norm = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+    const want = norm(value);
+    const exact = opts.find(o => norm(optionText(o)) === want);
+    if (exact) return exact;
+    const starts = opts.filter(o => norm(optionText(o)).startsWith(want));
+    if (starts.length === 1) return starts[0];
+    const w = tokens(value);
+    if (!w.length) return null;
+    const scored = opts.map(o => { const have = new Set(tokens(optionText(o))); return [w.filter(x => have.has(x)).length / w.length, o]; }).sort((a, b) => b[0] - a[0]);
+    return scored[0] && scored[0][0] >= 0.6 && (!scored[1] || scored[1][0] < scored[0][0]) ? scored[0][1] : null;
+  }
+  // A dropdown: open it, click the matching option. Search-style ones (an
+  // async location box) have no options until typed into: type then.
+  async function pickOption(el, value) {
+    const opts = await openMenu(el);
+    const real = opts.filter(o => !/^no options/i.test(optionText(o)));
+    if (real.length) {
+      known.set(optionsKey(el), real.map(o => ({ value: optionText(o), label: optionText(o) })).slice(0, 50));
+      const hit = bestOption(real, value);
+      if (hit) { const text = optionText(hit); press(hit); await sleep(150); return shownChoice(el) || text; }
+      closeMenu(el);
+      // Not among the first options shown: maybe a long list that filters as you type.
+      if (real.length < 8) return "";
+    } else closeMenu(el);
+    return pickSuggestion(el, value);
+  }
+
   // One field that can't be filled doesn't stop the rest: it's reported in
   // `failed` with the reason, and every other field is still filled.
   async function fill(list) {
@@ -229,7 +316,14 @@
         } else {
           if (!("value" in el)) throw new Error("not an editable field");
           const value = String(field.value ?? "");
-          if (isAutocomplete(el)) {
+          if (isDropdown(el) && value) {
+            const choice = await pickOption(el, value);
+            if (choice) picked[selector] = choice;
+            else {
+              const options = known.get(optionsKey(el)) || [];
+              throw new Error(`no option matches “${value}”${options.length ? ` (options: ${options.map(o => o.label).slice(0, 12).join("; ")})` : ""}`);
+            }
+          } else if (isAutocomplete(el)) {
             const choice = await pickSuggestion(el, value);
             if (choice) picked[selector] = choice;
             else throw new Error(`typed “${value}” but no suggestion matched; the site may need one picked from its list`);

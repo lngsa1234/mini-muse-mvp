@@ -17,9 +17,36 @@ export const CONNECTORS = {
 export const isOn = (ctx, k) => k === "mail" || k === "calendar" ? !!ctx.googleConnected : !!ctx.data.connectors?.[k]?.on;
 export const needsAsk = (ctx, k) => !!CONNECTORS[k].lockAsk || (ctx.data.connectors?.[k]?.writes || "ask") === "ask";
 
+// A wider Gmail query for one that found nothing: its distinctive plain words
+// joined by OR, from the last 30 days, operators (from:, newer_than:…) kept.
+// "" when there's nothing wider to try.
+const FILLER = new Set(["the", "and", "for", "from", "with", "about", "your", "my", "application", "applications", "confirmation", "confirm", "confirmed", "email", "emails", "mail", "message", "messages", "status", "update", "updates", "job", "jobs", "role", "position", "submitted", "submission", "received", "check", "any", "new", "latest", "recent"]);
+export function broaden(query) {
+  const q = String(query || "").trim();
+  if (!q || /\bOR\b/.test(q)) return "";
+  const ops = q.match(/\b[a-z_]+:\S+/gi) || [];
+  const words = q.replace(/\b[a-z_]+:\S+/gi, " ").replace(/["()]/g, " ").split(/\s+/).map(w => w.trim()).filter(Boolean);
+  if (words.length < 2) return "";
+  const keep = [...new Set(words.filter(w => w.length >= 3 && !FILLER.has(w.toLowerCase())))];
+  const terms = keep.length ? keep : [];
+  if (!terms.length) return "";
+  const when = ops.some(o => /^(?:newer_than|after|older_than|before):/i.test(o)) ? [] : ["newer_than:30d"];
+  const wider = [...ops, ...when, terms.length > 1 ? `(${terms.join(" OR ")})` : terms[0]].join(" ");
+  return wider === q ? "" : wider;
+}
+
 const mail = [
-  { name: "mail_search", parallel: true, connector: "mail", writes: false, description: "Gmail connector. Search the user's real Gmail inbox by Gmail search query; empty query lists newest messages.", inputSchema: { type: "object", properties: { query: S } },
-    run: async ({ query }, ctx, h) => { const out = await ctx.services.google("mail/search", { query: query || "" }); h.act(`${out.messages.length} Gmail messages`); return out.messages; } },
+  { name: "mail_search", parallel: true, connector: "mail", writes: false, description: "Gmail connector. Search the user's real Gmail inbox with a Gmail search query (from:, subject:, newer_than:7d, OR, quotes all work); an empty query lists the newest messages. Plain words must all appear, so search by the sender or company name (e.g. `conviva newer_than:14d`), not a sentence; a search that finds nothing is retried with fewer words.", inputSchema: { type: "object", properties: { query: S } },
+    run: async ({ query }, ctx, h) => {
+      const q = String(query || "").trim();
+      let out = await ctx.services.google("mail/search", { query: q });
+      // Dec 16: "Conviva application confirmation" found nothing although
+      // Conviva's email was there: Gmail needs every plain word to match.
+      const wider = !out.messages.length ? broaden(q) : "";
+      if (wider) { out = await ctx.services.google("mail/search", { query: wider }); h.act(`${out.messages.length} Gmail messages (searched “${wider}”)`); }
+      else h.act(`${out.messages.length} Gmail messages`);
+      return out.messages;
+    } },
   { name: "mail_read", parallel: true, connector: "mail", writes: false, description: "Gmail connector. Read one Gmail message in full by id.", inputSchema: { type: "object", properties: { id: S }, required: ["id"] },
     run: async ({ id }, ctx, h) => { const out = await ctx.services.google("mail/read", { id }); h.act(out.subject || "Gmail message"); return out; } },
   { name: "mail_send", connector: "mail", writes: true, description: "Gmail connector. Send an email as the user. The user must approve first.", inputSchema: { type: "object", properties: { to: S, subject: S, body: S }, required: ["to", "subject", "body"] },

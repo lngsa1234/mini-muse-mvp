@@ -36,8 +36,21 @@ const RUN = {
   browser_upload: ({ selector, name, mime, base64 }) => request({ type: "upload", selector: String(selector), name: String(name), mime: String(mime), base64: String(base64) })
 };
 
+// The extension version this app's form filling needs. An unpacked extension
+// doesn't update itself: after a pull, Chrome keeps running the old copy until
+// it's reloaded (Dec 16, Conviva: 0.9.0 read every picked dropdown as empty).
+export const NEEDS_BRIDGE = "0.9.2";
+const older = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
+export function bridgeOutdated(version = document.documentElement.dataset.museBridge) {
+  return version && older(version, NEEDS_BRIDGE)
+    ? `The Mini Muse Browser Bridge in this Chrome is version ${version}, and form filling needs ${NEEDS_BRIDGE} or newer. Update the chrome-extension folder (git pull), open chrome://extensions, press the reload arrow on Mini Muse Browser Bridge, then reload this tab. Don't retry browser tools this turn.`
+    : "";
+}
+
 export async function runBrowserTool(name, input) {
   const fn = RUN[name];
   if (!fn) throw new Error("This page can't run " + name);
+  const outdated = bridgeOutdated();
+  if (outdated) throw new Error(outdated);
   return fn(input || {});
 }

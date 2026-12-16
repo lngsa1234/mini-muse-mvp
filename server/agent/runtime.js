@@ -36,7 +36,7 @@ import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
-import { applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered } from "./applicant.js";
+import { applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery, withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
@@ -497,6 +497,16 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   }));
   const tool = name => tools.find(t => t.name === name);
 
+  // Answers to Muse's application questions ("7. yes 8. yes" under its
+  // numbered questions) are saved to memory in code, so no later application
+  // asks them again (Dec 15: Conviva asked about work authorization although
+  // the user had answered it for Toast). Settings → Memory shows them.
+  if (!resume && text) {
+    const asked = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "";
+    const fresh = answersToSave(expandAnswers(text, asked), ctx.data?.memory || []);
+    if (fresh.length) await ctx.setData({ memory: [...(ctx.data?.memory || []), ...fresh.map(fact => ({ id: "a" + Math.random().toString(36).slice(2, 10), fact, t: Date.now() }))] }).catch(() => {});
+  }
+
   phase("thinking");
   try {
     const goals = await ctx.goals();
@@ -551,7 +561,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         if (found && (found.app.status !== "applied" || !found.app.confirmation)) await saveApp(found, { ...(later ? {} : { status: "applied" }), confirmation: `email: ${conf.subject}` });
         return `Yes: ${job.company} confirmed it — “${conf.subject}” on ${when(conf.date)}.${found ? " It's marked applied." : ""}`;
       }
-      return `Not confirmed: there's nothing from ${job.company} in your Gmail from the last two days. If you submitted, the confirmation may still be on its way; I'll keep checking.`;
+      return `Not confirmed: there's no confirmation from ${job.company} in your Gmail ${/newer_than:14d/.test(confirmationQuery(job)) ? "from the last two weeks" : "since you submitted"}. If you submitted, the confirmation may still be on its way; I'll keep checking.`;
     }
     // Type the code into the page and press its button. The user already
     // approved this application's Submit; the code only finishes it.

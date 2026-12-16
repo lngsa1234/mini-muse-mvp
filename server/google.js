@@ -82,20 +82,44 @@ export async function handleGoogleCallback(req, env) {
 }
 export function handleGoogleDisconnect(_req, env) { return json(200, { connected: false }, clearCookie(env, TOKEN_COOKIE)); }
 
+// A refreshed access token, shared by every Google call of this server
+// instance for the same connection. An agent turn streams its answer, so the
+// refreshed cookie can't be sent back mid-turn: without this, each Gmail call
+// refreshed again, two at once (Muse searches in parallel), and one failed
+// with "Bad Request" (Dec 15, 18:20).
+const fresh = new Map();  // sha256(refresh_token) -> Promise<{ access_token, expires_at, … }>
+const keyOf = t => crypto.createHash("sha256").update(String(t)).digest("hex");
+export function _resetTokenCache() { fresh.clear(); }
 async function accessToken(req, env) {
   if (!configured(env)) throw Object.assign(new Error("Google OAuth is not configured on the server."), { status: 503 });
   const prior = open(cookies(req)[TOKEN_COOKIE], env);
   if (!prior?.refresh_token) throw Object.assign(new Error("Connect Google first."), { status: 401 });
   if (prior.access_token && prior.expires_at > Date.now() + 60_000) return { token: prior.access_token };
-  const data = await exchange({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, refresh_token: prior.refresh_token, grant_type: "refresh_token" });
-  const fresh = normalizeToken(data, prior);
-  return { token: fresh.access_token, cookie: tokenCookie(fresh, env) };
+  const k = keyOf(prior.refresh_token);
+  const cached = fresh.has(k) ? await fresh.get(k).catch(() => null) : null;
+  if (cached?.access_token && cached.expires_at > Date.now() + 60_000) return { token: cached.access_token, cookie: tokenCookie(cached, env) };
+  const pending = exchange({ client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET, refresh_token: prior.refresh_token, grant_type: "refresh_token" }).then(data => normalizeToken(data, prior));
+  fresh.set(k, pending);
+  try {
+    const token = await pending;
+    return { token: token.access_token, cookie: tokenCookie(token, env) };
+  } catch (e) { if (fresh.get(k) === pending) fresh.delete(k); throw e; }
 }
-async function google(req, env, url, init = {}) {
+// Google answers the odd request with 429/5xx, or a 400/401 while a token is
+// being replaced: a read is tried once more, with a fresh token after a 401.
+async function google(req, env, url, init = {}, tries = 2) {
   const auth = await accessToken(req, env);
   const res = await fetch(url, { ...init, headers: { authorization: `Bearer ${auth.token}`, ...(init.headers || {}) } });
-  const data = res.status === 204 ? null : await res.json();
-  if (!res.ok) throw Object.assign(new Error(data?.error?.message || "Google request failed."), { status: res.status, cookie: auth.cookie });
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    const read = !init.method || init.method === "GET";
+    if (read && tries > 1 && [400, 401, 429, 500, 502, 503, 504].includes(res.status)) {
+      if (res.status === 401) { const prior = open(cookies(req)[TOKEN_COOKIE], env); if (prior?.refresh_token) fresh.delete(keyOf(prior.refresh_token)); }
+      await new Promise(r => setTimeout(r, res.status === 429 ? 1500 : 400));
+      return google(req, env, url, init, tries - 1);
+    }
+    throw Object.assign(new Error(data?.error?.message || `Google request failed (${res.status}).`), { status: res.status, cookie: auth.cookie });
+  }
   return { data, cookie: auth.cookie };
 }
 const msgBody = p => p?.body?.data ? Buffer.from(p.body.data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8") : (p?.parts || []).map(msgBody).find(Boolean) || "";
@@ -103,7 +127,7 @@ const header = (m, n) => (m.payload?.headers || []).find(h => h.name.toLowerCase
 
 export async function googleMailSearch(req, body, env) {
   const q = String(body?.query || "").trim();
-  const list = await google(req, env, `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({ maxResults: "8", ...(q ? { q } : {}) })}`);
+  const list = await google(req, env, `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({ maxResults: String(Math.min(25, Math.max(1, Number(body?.max) || 10))), ...(q ? { q } : {}) })}`);
   const messages = await Promise.all((list.data.messages || []).map(async x => (await google(req, env, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(x.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)).data));
   return json(200, { messages: messages.map(m => ({ id: m.id, from: header(m, "from"), subject: header(m, "subject"), date: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : "", unread: (m.labelIds || []).includes("UNREAD"), preview: m.snippet || "" })) }, list.cookie);
 }
