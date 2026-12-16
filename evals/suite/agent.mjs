@@ -46,7 +46,9 @@ export async function runAgent(llm, testCase, { tier = "quick", strict = false }
       const call = { name: t.name, skill: skillOf(t.name), input: input || {} };
       calls.push(call);
       if (!(t.name in mocks)) { unmocked.push(t.name); throw new Error("not mocked in this eval"); }
-      try { return (call.output = resolveMock(mocks[t.name], input || {}, n)); }
+      // A mock that resolves to nothing (an empty list) returns "", not null: the
+      // API rejects a tool message with null content and the whole run crashed.
+      try { const v = resolveMock(mocks[t.name], input || {}, n); return (call.output = v === undefined ? "" : v); }
       catch (e) { call.error = e.message; throw e; }
     }
   }));

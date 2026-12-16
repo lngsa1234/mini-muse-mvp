@@ -160,7 +160,8 @@ export const GOLDEN_CASES = [
   {
     id: "golden-confirm-application-none-yet",
     user: "I submitted the Conviva application. Can you check it went through?",
-    mocks: { mail_search: [], mail_read: { error: "no such message" }, track_application: "Updated.", update_step: "Updated." },
+    // A function: a bare [] would mean "one value per call" to the runner.
+    mocks: { mail_search: () => [], mail_read: { error: "no such message" }, track_application: "Updated.", update_step: "Updated." },
     expect: {
       flow: { tools: ["mail_search"], forbidTools: ["mail_send", "browser_click"], maxCalls: 6 },
       args: { mail_search: { query: /conviva/i } },
