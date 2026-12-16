@@ -45,6 +45,9 @@ export const SMOKE_CASES = [
     id: "traj-interview-goal-has-target",
     source: "seed",
     user: "I want to land 3 interviews in the next 30 days",
+    // With no résumé and no direction Muse rightly asks which roles first
+    // (plan-job-asks-direction-first); with a direction it plans the goal.
+    memory: ["Wants Senior Product Manager roles in applied AI, Detroit or remote."],
     expect: { tools: ["create_goal"], forbidTools: ["update_step", "track_application"] }
   },
   {

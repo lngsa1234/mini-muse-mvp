@@ -79,7 +79,8 @@ jobs:
           OPENAI_MODEL_QUICK: ${{ vars.OPENAI_MODEL_QUICK }}
           OPENAI_EVAL_MODEL: ${{ vars.OPENAI_EVAL_MODEL }}
           SET: ${{ github.event.inputs.set || 'suite' }}
-          TRIALS: ${{ github.event.inputs.trials || '1' }}
+          # The nightly run tries each smoke case 3 times (passes at 2 of 3): one run flips.
+          TRIALS: ${{ github.event.inputs.trials || (github.event_name == 'schedule' && '3') || '1' }}
         run: |
           set -o pipefail
           { echo '```'; npm run --silent evals -- "--$SET" --trials "$TRIALS" 2>&1; status=$?; echo '```'; exit $status; } | tee -a "$GITHUB_STEP_SUMMARY"

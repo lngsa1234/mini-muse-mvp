@@ -16,6 +16,7 @@ import { activeTools, FEATURES } from "../../server/agent/tools/index.js";
 import { runLoop } from "../../server/agent/loop.js";
 import { museContext } from "../muse.mjs";
 import { DEFAULT_MOCKS } from "./mocks.js";
+import { planMocks } from "./plan-mocks.mjs";
 
 // A "skill" is the feature a tool belongs to (goals, library, jobs, web, …);
 // connector tools count as their connector (mail, calendar, contacts).
@@ -36,7 +37,10 @@ function resolveMock(mock, input, n) {
 // strict: an unmocked tool is an error the grader reports (golden cases).
 export async function runAgent(llm, testCase, { tier = "quick", strict = false } = {}) {
   const ctx = museContext(testCase);
-  const mocks = { ...(strict ? {} : DEFAULT_MOCKS), ...(testCase.mocks || {}) };
+  // The default plan_context is the real one, with this case's memory and docs
+  // (a smoke case that states a direction must get a plan, not "which roles?").
+  const own = typeof testCase.mocks === "function" ? testCase.mocks() : (testCase.mocks || {});
+  const mocks = { ...(strict ? {} : { ...DEFAULT_MOCKS, plan_context: planMocks(testCase).plan_context }), ...own };
   const calls = [], unmocked = [];
   const counts = {};
   const tools = activeTools(ctx).map(t => ({

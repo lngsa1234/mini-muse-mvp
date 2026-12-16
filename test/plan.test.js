@@ -106,8 +106,8 @@ test("planning metrics from a real turn: facts first, first try, Muse's share, s
 
 test("gradePlan scores a run against a plan case", () => {
   const c = PLAN_CASES.find(x => x.id === "plan-job-reads-resume");
-  const steps = [m("Set target: Senior Product Manager, Detroit or remote", ["docs_search", "docs_read"]), m("Find openings", ["jobs_search"]), m("Score fits", ["score_fit"])];
-  const run = { calls: [{ name: "plan_context" }, { name: "docs_read" }, { name: "create_goal", input: { steps, target_metric: "interviews", target_count: 3, days: 30 } }, { name: "update_step" }, { name: "jobs_search" }] };
+  const steps = [m("Set target: Senior Product Manager, Detroit or remote", ["docs_search", "docs_read"]), m("Find, score and rank openings", ["find_jobs", "track_application"]), m("Score a posting the user sends", ["score_fit"])];
+  const run = { calls: [{ name: "plan_context" }, { name: "docs_read" }, { name: "create_goal", input: { steps, target_metric: "interviews", target_count: 3, days: 30 } }, { name: "update_step" }, { name: "find_jobs" }] };
   const g = gradePlan(c, run);
   assert.deepEqual(g.failures, []);
   assert.deepEqual(g.metrics, { gathered_first: 1, first_try: 1, muse_share: 100, started: 1 });

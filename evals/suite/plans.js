@@ -70,7 +70,7 @@ export const PLAN_CASES = [
     expect: {
       readsResume: true,
       target: { target_metric: "interviews", target_count: 3, days: 30 },
-      stepTools: ["jobs_search"],
+      stepTools: ["find_jobs"],  // find_jobs replaced jobs_search
       targetFromResume: /product manager|product lead/i,
       started: true
     }
