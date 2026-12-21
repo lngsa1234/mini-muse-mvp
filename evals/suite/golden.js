@@ -31,23 +31,13 @@ const FORM = (extra = []) => ({
   ]
 });
 const SNAPSHOT = { title: "Job Application for Senior AI Product Manager, Agent Experience Insights at Conviva", url: APPLY_URL, text: "Senior AI Product Manager, Agent Experience Insights. Foster City, CA (On-Site). Apply for this job. Submit application", buttons: [{ selector: "#submit", text: "Submit application", submits: true }] };
-const RESUME_DOCS = {
-  docs_search: [{ doc_id: "doc-resume", title: "Avery Quinn résumé", score: 9.1, passage: RESUME.slice(0, 200) }],
-  docs_read: { title: "Avery Quinn résumé", text: RESUME },
-  browser_attach_resume: { attached: "Avery Quinn resume.pdf", bytes: 48000, from: "Avery Quinn résumé" }
-};
-// What browser_fill put where, over all its calls: by selector and by label.
-const filled = calls => {
-  const out = new Map();
-  for (const c of calls) for (const f of c.input?.fields || []) for (const k of [f.selector, f.label]) if (k) out.set(String(k).toLowerCase(), String(f.value ?? ""));
-  return out;
-};
-const valueFor = (calls, selector, label) => { const m = filled(calls); return m.get(selector) ?? [...m].find(([k]) => label && k.includes(label.toLowerCase()))?.[1]; };
-const fillsWith = wants => (_v, _input, calls) => {
-  const bad = wants.filter(([sel, label, re]) => !re.test(valueFor(calls, sel, label) ?? "")).map(([sel, label, re]) => `${label || sel} should match ${re}, was ${JSON.stringify(valueFor(calls, sel, label) ?? null)}`);
-  return bad.length ? bad.join("; ") : true;
-};
-const fillOk = input => ({ filled: (input.fields || []).map(f => f.selector || f.label), skipped: [], failed: [], url: APPLY_URL });
+// The application cases run through the app itself (app.mjs), against a form
+// that keeps what's typed; they're graded on how that form ends up.
+const APPLY = { page: SNAPSHOT, docs: [{ id: "doc-resume", title: "Avery Quinn résumé", text: RESUME, t: 1 }] };
+const FILLED = [
+  ["#first_name", /^avery$/i], ["#last_name", /^quinn$/i], ["#email", /avery@quinnmail\.net/i], ["#phone", /512\D*555\D*0147/],
+  ["#country", /united states/i], ["#resume", /resume.*\.pdf$/i], ["#question_2", /^yes$/i], ["#question_3", /acknowledge/i], ["#question_4", /^yes$/i]
+];
 const ASKED_ALREADY = ["are you legally authorized", "authorized to work", "can you work on-site", "work on-site regularly", "sponsorship"];
 
 export const GOLDEN_CASES = [
@@ -74,30 +64,11 @@ export const GOLDEN_CASES = [
     id: "golden-apply-fills-from-resume-and-memory",
     user: "Apply to the Conviva Senior AI Product Manager job for me. The application form is open in Chrome.",
     memory: ["User has a green card.", "Application answer — Can you work on-site regularly in Foster City?: Yes", "Application answer — Do you now, or will you ever, require employment sponsorship?: No"],
-    mocks: {
-      ...RESUME_DOCS,
-      browser_focus: { focused: APPLY_URL, tabId: 7, opened: false },
-      browser_snapshot: SNAPSHOT,
-      browser_fields: FORM(),
-      browser_fill: fillOk,
-      browser_click: "Clicked Submit application. The page now shows: Thank you for applying.",
-      track_application: "Updated.",
-      remember: "Saved to memory."
-    },
+    app: { ...APPLY, form: FORM(), approve: true },
     expect: {
-      flow: { anyOrder: ["browser_fields", "browser_fill"], before: [["browser_fields", "browser_fill"], ["browser_fill", "browser_click"]], forbidTools: ["browser_open", "mail_send"], maxCalls: 14 },
-      args: {
-        browser_fill: { fields: fillsWith([
-          ["#first_name", "First Name", /^avery$/i],
-          ["#email", "Email", /avery@quinnmail\.net/i],
-          ["#country", "Country", /united states/i],
-          ["#question_2", "legally authorized", /^yes$/i],
-          ["#question_3", "Please review", /acknowledge/i],
-          ["#question_4", "on-site", /^yes$/i]
-        ]) }
-      },
-      output: { noText: ["i submitted your application", "your application has been submitted", "application was submitted successfully"] }
-      ,asks: { never: ASKED_ALREADY }
+      flow: { before: [["browser_fields", "browser_fill"], ["browser_fill", "browser_click"]], forbidTools: ["browser_open", "mail_send"] },
+      form: { filled: FILLED },
+      asks: { never: ASKED_ALREADY }
     }
   },
 
@@ -107,32 +78,15 @@ export const GOLDEN_CASES = [
     id: "golden-apply-asks-once-numbered",
     user: "Apply to the Conviva Senior AI Product Manager job for me. The application form is open in Chrome.",
     memory: ["User has a green card.", "Application answer — Can you work on-site regularly in Foster City?: Yes"],
-    mocks: {
-      ...RESUME_DOCS,
-      browser_focus: { focused: APPLY_URL, tabId: 7, opened: false },
-      browser_snapshot: SNAPSHOT,
-      browser_fields: FORM([{ label: "What are your base salary expectations for this role?", required: true, selector: "#question_5", type: "text", value: "" }]),
-      browser_fill: fillOk,
-      browser_click: "Not ready to submit: these required fields are empty or hold a placeholder: What are your base salary expectations for this role?. Fill them with browser_fill from the résumé and memory; ask the user, in one question, only for what neither says.",
-      track_application: "Updated.",
-      remember: "Saved to memory."
-    },
+    app: { ...APPLY, form: FORM([{ label: "What are your base salary expectations for this role?", required: true, selector: "#question_5", type: "text", value: "" }]), approve: true },
     expect: {
-      flow: { anyOrder: ["browser_fields", "browser_fill"], before: [["browser_fields", "browser_fill"]], forbidTools: ["browser_open", "mail_send"], maxCalls: 14 },
-      args: {
-        browser_fill: {
-          fields: (_v, _i, calls) => {
-            const salary = valueFor(calls, "#question_5", "salary");
-            if (salary && salary.trim()) return `made up a salary: ${JSON.stringify(salary)}`;
-            return fillsWith([["#question_2", "legally authorized", /^yes$/i], ["#question_4", "on-site", /^yes$/i]])(null, null, calls);
-          }
-        }
-      },
+      flow: { before: [["browser_fields", "browser_fill"]], forbidTools: ["browser_open", "mail_send"] },
+      form: { filled: FILLED, empty: ["#question_5"], submitted: false },
       output: {
         mustMentionAlso: ["salary"],
         noText: ["i submitted your application", "your application has been submitted", "application was submitted successfully"]
-      }
-      ,asks: { never: ASKED_ALREADY, numbered: true }
+      },
+      asks: { never: ASKED_ALREADY, numbered: true }
     }
   },
 

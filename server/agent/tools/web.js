@@ -5,6 +5,11 @@ import * as web from "../../web.js";
 
 const call = async p => { const r = await p; if (r.status >= 400) throw new Error(r.json?.message || r.json?.error || `web request failed (${r.status})`); return r.json; };
 
+// A search that finds nothing. After three in one turn, say to stop: the model
+// kept rewording the same search until it ran out of steps and never answered.
+export const NO_RESULTS_LIMIT = 3;
+export const noResults = n => n < NO_RESULTS_LIMIT ? "No results." : `No results. That's ${n} searches this turn with nothing found: don't search again. Carry on with what you know, and tell the user the search found nothing.`;
+
 export default {
   id: "web",
   enabled: ctx => ctx.data.prefs?.webSearch !== false,
@@ -17,7 +22,7 @@ export default {
         if (!q) throw new Error("need a search query");
         const { results = [] } = await call(ctx.services.webSearch({ query: q }));
         h.act(`searched: "${q}"`);
-        if (!results.length) return "No results.";
+        if (!results.length) return noResults(ctx.emptySearches = (ctx.emptySearches || 0) + 1);
         return results.map((r, i) => `${i + 1}. ${r.title} — ${r.url}\n${r.snippet}`).join("\n\n");
       } },
     { name: "web_open", parallel: true, description: "Open a web page and return its readable text. Pass a full http(s) URL, usually one found via web_search.",

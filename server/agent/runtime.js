@@ -138,6 +138,16 @@ export function filledEnough(form) {
 export function requiredEmpty(form) {
   return (form?.fields || []).filter(f => f.required && !f.sensitive && unanswered(f)).map(f => f.label || f.selector);
 }
+// What the form still needs after Muse filled what it knows, for the model: the
+// exact questions, so it asks those (numbered, so "1. yes 2. $200k" can be read
+// back) and nothing already answered.
+export function stillEmpty(form) {
+  const need = requiredEmpty(form);
+  if (!form?.fields?.length) return "";
+  return need.length
+    ? `Required fields still empty: ${need.map((q, i) => `${i + 1}. ${q}`).join(" ")}. Fill the ones the résumé or what you remember answers. Ask the user for the rest in one message, as a numbered list with the form's own question on each line. Every other required field is filled: don't ask about those again.`
+    : "Every required field is already filled: don't ask the user for any of them again.";
+}
 // Every résumé's text, the original ones first (they hold the contact header
 // the user wrote), then tailored ones ("Résumé — Company · Role").
 export function resumeTexts(docs) {
@@ -930,7 +940,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         + (application.form ? ` Structured form fields on the page: ${JSON.stringify(application.form)}.` : application.formError ? ` Structured fields could not be read (${application.formError}); call browser_fields yourself before filling.` : "")
         + (application.resume ? ` The applicant's résumé from the Library: ${JSON.stringify(application.resume)}.` : " No résumé was found in the Library — ask the user for the details the form needs instead of guessing.")
         + (opened ? ` You just opened ${opened.opened || "the posting"} in Chrome and this is its freshly loaded content.` : "")
-        + ` If this is a job search or listing page (a search box plus a list of postings) rather than an application form with the applicant's own personal-detail fields, do NOT fill the search box — instead pick the first job posting from the page's links and call browser_open to navigate to it, then read that page and continue toward its application form. If this is a job posting with an Apply button (see the snapshot’s buttons) but no application fields, click that button with browser_click (it opens the form and needs no approval), then call browser_fields. If the form still isn’t there (for example it needs sign-in or shows a CAPTCHA), stop and tell the user exactly what is blocking it. Otherwise map the résumé to the form fields and call browser_fill to auto-fill every field the résumé supports. Skip fields marked sensitive; for a required field the résumé doesn't cover, ask the user rather than inventing a value. Do NOT click Submit: after filling, summarise exactly what you entered and ask the user to review the page in Chrome and approve before you click the Submit button. Do not use, suggest, or send Gmail unless the user explicitly asks for email.` });
+        + ` If this is a job search or listing page (a search box plus a list of postings) rather than an application form with the applicant's own personal-detail fields, do NOT fill the search box — instead pick the first job posting from the page's links and call browser_open to navigate to it, then read that page and continue toward its application form. If this is a job posting with an Apply button (see the snapshot’s buttons) but no application fields, click that button with browser_click (it opens the form and needs no approval), then call browser_fields. If the form still isn’t there (for example it needs sign-in or shows a CAPTCHA), stop and tell the user exactly what is blocking it. Otherwise map the résumé to the form fields and call browser_fill to auto-fill every field the résumé supports. Skip fields marked sensitive; for a required field the résumé doesn't cover, ask the user rather than inventing a value. ${stillEmpty(application.form)} Do NOT click Submit: after filling, summarise exactly what you entered and ask the user to review the page in Chrome and approve before you click the Submit button. Do not use, suggest, or send Gmail unless the user explicitly asks for email.` });
       const loopTools = application ? tools.filter(t => t.name !== "mail_search" && t.name !== "mail_send") : tools;
       const out = await runLoop({
         llm, messages, tools: loopTools, tier, signal,

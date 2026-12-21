@@ -13,8 +13,8 @@
  *   --product      evals/cases.js       --general   evals/general-cases.js
  *   --all          the suite and both check sets
  * Options:
- *   --trials N     run each smoke case N times; it passes when at least
- *                  ceil(N * 2/3) runs pass (default 1)
+ *   --trials N     run each golden, plan and smoke case up to N times; the
+ *                  majority decides (default 1; CI uses 3, see suite/trials.mjs)
  *   --only <id>    run one case (any tier)
  *
  * Requires OPENAI_API_KEY in .env. It makes paid model requests and exits
@@ -35,6 +35,8 @@ import { makeLlm } from "../server/agent/llm.js";
 import { askMuse } from "./muse.mjs";
 import { checkReply } from "./check.mjs";
 import { runAgent } from "./suite/agent.mjs";
+import { runApp } from "./suite/app.mjs";
+import { settle } from "./suite/trials.mjs";
 import { gradeGolden, gradeTrajectory, gradePlan } from "./suite/grade.mjs";
 import { skillOf } from "./suite/agent.mjs";
 import { runContext, trySaveRun } from "../server/eval-store.js";
@@ -88,60 +90,41 @@ const row = (c, pass, failures, run, extra = {}) => ({
   snapshot: { reply: String(run?.text || "").slice(0, 4000), calls: (run?.calls || []).map(({ name, input, error }) => ({ name, input, ...(error ? { error } : {}) })), ...extra }
 });
 
-if (sets.has("golden")) {
-  console.log("Golden cases");
+// One tier: every case to a verdict, printed and kept for the scoreboard.
+// once(c) -> { run, failures, extra?, note? }
+async function runTier(label, title, cases, once) {
+  console.log(title + (trials > 1 ? ` (up to ${trials} tries each, the majority decides)` : ""));
   const t0 = Date.now();
   const results = [];
-  for (const c of keep(GOLDEN_CASES)) {
-    const run = await runAgent(llm, c, { strict: true });
-    const failures = gradeGolden(c, run);
-    results.push(row(c, !failures.length, failures, run));
-    console.log((failures.length ? "FAIL" : "PASS") + "  " + c.id + "   [" + trail(run.calls) + "]");
-    for (const f of failures) console.log("      " + f);
-    if (failures.length && run.text) console.log("      reply: " + shown(run.text));
-  }
-  report("golden", results, t0);
-  console.log("");
-}
-
-if (sets.has("plan")) {
-  console.log("Plan cases");
-  const t0 = Date.now();
-  const results = [];
-  for (const c of keep(PLAN_CASES)) {
-    const run = await runAgent(llm, withPlanning(c));
-    const { failures, metrics } = gradePlan(c, run);
-    const made = run.calls.find(x => x.name === "create_goal" && !x.error);
-    results.push({ ...row(c, !failures.length, failures, run, { plan: made?.input?.steps || [] }), scores: metrics });
-    console.log((failures.length ? "FAIL" : "PASS") + "  " + c.id + "   [" + trail(run.calls) + "]  " + Object.entries(metrics).map(([k, v]) => `${k}=${v}`).join(" "));
-    for (const f of failures) console.log("      - " + f);
-  }
-  report("plan", results, t0);
-  console.log("");
-}
-
-if (sets.has("smoke")) {
-  console.log("Smoke cases (mocked tools)" + (trials > 1 ? ` (${trials} trials each)` : ""));
-  const need = Math.ceil(trials * 2 / 3);
-  const t0 = Date.now();
-  const results = [];
-  for (const c of keep(SMOKE_CASES)) {
-    const runs = [];
-    for (let i = 0; i < trials; i++) {
-      const run = await runAgent(llm, c);
-      runs.push({ run, failures: gradeTrajectory(c.expect, run) });
-    }
-    const passes = runs.filter(r => !r.failures.length).length;
-    const pass = passes >= need;
-    const shownRun = (runs.find(r => r.failures.length) || runs[0]).run;
-    results.push(row(c, pass, pass ? [] : [...new Set(runs.flatMap(r => r.failures))], shownRun, { trials, passes }));
+  for (const c of keep(cases)) {
+    const { pass, passes, runs, flaky, shown: s, failures } = await settle(() => once(c), trials);
+    results.push({ ...row(c, pass, pass ? [] : failures, s.run, { trials: runs.length, passes, ...(flaky ? { flaky_failures: failures } : {}), ...(s.extra?.snapshot || {}) }), ...(s.extra?.scores ? { scores: s.extra.scores } : {}) });
     const paths = [...new Set(runs.map(r => trail(r.run.calls)))].join(" | ");
-    console.log((pass ? "PASS" : "FAIL") + "  " + c.id + (trials > 1 ? ` (${passes}/${trials})` : "") + "   [" + paths + "]");
-    if (!pass) for (const f of new Set(runs.flatMap(r => r.failures))) console.log("      " + f);
+    console.log((pass ? "PASS" : "FAIL") + "  " + c.id + (trials > 1 ? ` (${passes}/${runs.length})` : "") + (flaky ? " FLAKY" : "") + "   [" + paths + "]" + (s.note ? "  " + s.note : ""));
+    if (!pass || flaky) for (const f of failures) console.log("      - " + f);
+    const failed = runs.find(r => r.failures.length);
+    if (failed?.run.text) console.log("      reply: " + shown(failed.run.text));
   }
-  report("smoke", results, t0);
+  report(label, results, t0);
   console.log("");
 }
+
+if (sets.has("golden")) await runTier("golden", "Golden cases", GOLDEN_CASES, async c => {
+  const run = c.app ? await runApp(llm, c) : await runAgent(llm, c, { strict: true });
+  return { run, failures: gradeGolden(c, run) };
+});
+
+if (sets.has("plan")) await runTier("plan", "Plan cases", PLAN_CASES, async c => {
+  const run = await runAgent(llm, withPlanning(c));
+  const { failures, metrics } = gradePlan(c, run);
+  const made = run.calls.find(x => x.name === "create_goal" && !x.error);
+  return { run, failures, extra: { scores: metrics, snapshot: { plan: made?.input?.steps || [] } }, note: Object.entries(metrics).map(([k, v]) => `${k}=${v}`).join(" ") };
+});
+
+if (sets.has("smoke")) await runTier("smoke", "Smoke cases (mocked tools)", SMOKE_CASES, async c => {
+  const run = await runAgent(llm, c);
+  return { run, failures: gradeTrajectory(c.expect, run) };
+});
 
 if (sets.has("judged")) {
   console.log("Author-judged cases (recorded for review)");

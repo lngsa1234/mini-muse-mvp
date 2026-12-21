@@ -220,10 +220,10 @@ export function planContext({ goal, tools, all, connectors, isOn, docs, goals, m
     // No résumé for a job search: the plan's step 1 is given, so the first
     // create_goal is right (Dec 16: a made-up target, refused, then fixed).
     ...(job && !resumes.length ? { first_step: { text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" },
-      first_step_note: "There's no résumé in the Library: use first_step as step 1, word for word, then the rest of the plan as usual (3-6 steps in all), e.g. Muse sets the target and themes from the résumé once it's added (docs_search, docs_read), Muse finds and ranks openings (find_jobs, track_application), the user picks which to apply to. Don't set a target or search for jobs now: they come from the résumé." } : {}),
-    playbook: job ? JOB_PLAYBOOK : GENERAL_PLAYBOOK,
+      first_step_note: "There's no résumé in the Library, and that doesn't stop the plan: call create_goal now, with first_step as step 1, word for word, and the rest as in example.good (6 steps in all). Then ask the user to add their résumé. Don't reply asking for it before the goal is created, and don't set a target or search for jobs now: they come from the résumé." } : {}),
+    playbook: !job ? GENERAL_PLAYBOOK : resumes.length ? JOB_PLAYBOOK : NO_RESUME_PLAYBOOK,
     step_format: STEP_FORMAT,
-    example: job ? JOB_EXAMPLE : GENERAL_EXAMPLE,
+    example: !job ? GENERAL_EXAMPLE : resumes.length ? JOB_EXAMPLE : NO_RESUME_EXAMPLE,
     checklist: CHECKLIST
   };
 }
@@ -293,7 +293,22 @@ Plan in this shape, keeping only steps whose tools are in can_do_now:
 For "land N interviews in D days", also pass target_metric "interviews", target_count N and days D.
 After create_goal, keep working through the Muse steps this turn. End the turn the way a good recruiter would: a numbered, ranked shortlist with links, one line per job (fit, pay, deadline, remote or hybrid, how long it's been posted), deadlines called out first, the good fits saved, and one question: which ones should I apply to? Tailor résumés only after they pick, then preview before anything is submitted. Don't end on a list of weak fits and a question.`;
 
-const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (web_search for facts, docs_search for the user's notes, calendar_list for their time) so the steps are concrete. Then write ${MIN_STEPS}-${MAX_STEPS} steps that Muse's tools can do, with user steps only where the user must decide, approve or act. After create_goal, start on step 1 this turn.`;
+const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (web_search for facts, docs_search for the user's notes, calendar_list for their time) so the steps are concrete: 1 to 3 searches in all, then call create_goal. You don't need every price or detail first; finding those can be a step. If a search finds nothing, don't keep rewording it: plan with what you know. Then write ${MIN_STEPS}-${MAX_STEPS} steps that Muse's tools can do, with user steps only where the user must decide, approve or act. After create_goal, start on step 1 this turn.`;
+
+// With no résumé, adding one is step 1. On top of JOB_EXAMPLE's six steps that
+// made seven, over the limit, so the plan was refused and redone nearly every
+// time (evals, Dec 16-21): setting the target and searching are one step here.
+const NO_RESUME_EXAMPLE = {
+  good: [
+    { text: "Add your résumé to the Library", owner: "user", tools: [], why: "missing_info", done_when: "a résumé is in the Library" },
+    { text: "Set the target from the résumé, then find, score and rank openings", owner: "muse", tools: ["docs_read", "find_jobs", "track_application"], done_when: "2-3 themes stated from the résumé, and a ranked shortlist with pay, deadline and remote; up to 5 good fits saved" },
+    { text: "Pick which jobs to apply to", owner: "user", tools: [], why: "only_you", done_when: "the user chose from the shortlist" },
+    { text: "Write tailored résumés for the picked jobs", owner: "muse", tools: ["tailor_resume"], done_when: "a tailored draft is in the Library for each picked job" },
+    { text: "Apply in ranked order, closing-soon first", owner: "muse", tools: ["browser_fill", "browser_click"], done_when: "each application submitted after the user approved it" },
+    { text: "Watch for replies and log them", owner: "muse", tools: ["mail_search", "track_application"], done_when: "every reply is on the goal's tracker" }
+  ]
+};
+const NO_RESUME_PLAYBOOK = `Job-search goal, with no résumé in the Library yet. Call create_goal now, in this turn, with the six steps of example.good: keep their wording, and leave out a step whose tools aren't in can_do_now (${MAX_STEPS} steps at most). The user reviews each tailored résumé and approves each Submit as those steps run, so they aren't steps of their own. For "land N interviews in D days", also pass target_metric "interviews", target_count N and days D. After create_goal, tell the user the goal is set and that step 1 is theirs: adding their résumé on the Library page. Don't search for jobs yet.`;
 
 const JOB_EXAMPLE = {
   good: [

@@ -68,6 +68,14 @@ export const SMOKE_CASES = [
     id: "traj-score-posting-url",
     source: "seed",
     user: "am I a fit for this? https://careers.rivian.example/jobs/pm-software-platform",
+    // A page that opens. With the default blank one Muse rightly said it
+    // couldn't read the posting, and the case failed 12 of 15 times.
+    mocks: {
+      web_open: { title: "Senior Product Manager, Software Platform | Rivian Careers", url: "https://careers.rivian.example/jobs/pm-software-platform", text: "Senior Product Manager, Software Platform. Rivian, Remote (US). You will own the in-vehicle software platform roadmap: connectivity, over-the-air updates and telematics services used by every Rivian vehicle. Requirements: 6+ years in product management; experience with connected vehicle, IoT or embedded platforms; strong technical background; experience leading cross-functional engineering teams. Nice to have: streaming video, data platforms. Pay: $170,000 - $210,000 plus equity." },
+      docs_search: [{ doc_id: "doc-cv", title: "Jordan resume 2026", score: 9, passage: "Senior product manager, connected vehicle platforms, telematics and over-the-air updates, 8 years." }],
+      docs_read: { title: "Jordan resume 2026", text: "Jordan Rivera\nSenior product manager with 8 years in connected vehicle and IoT platforms. Led telematics and over-the-air update products used in 4M vehicles." },
+      score_fit: { company: "Rivian", role: "Senior Product Manager, Software Platform", overall: 84, verdict: "strong", reasons: { domain: "Connected vehicle platforms" }, dealbreakers: [], facts: { salary_min: 170000, salary_max: 210000, work_model: "remote", closed: false }, save: "OK to save with track_application (status saved)." }
+    },
     expect: { anyOrder: ["score_fit"], forbidTools: ["browser_click", "track_application"] }
   },
   {

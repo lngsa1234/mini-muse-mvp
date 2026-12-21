@@ -60,6 +60,8 @@ export function gradeTrajectory(expect = {}, run) {
  *            ({ tools, anyOrder, before, forbidTools, maxCalls, … })
  *   args     { toolName: { key: value | RegExp | (value, input, calls) => true|"why not" } }
  *            partial match; passes when any call of that tool matches
+ *   form     for cases run through the app (app.mjs), how the form ended up:
+ *            { filled: [[selector, RegExp]], empty: [selector], submitted: bool }
  *   output   the reply checks from check.mjs (mustMentionOneOf, mustMentionAlso, noText, …)
  */
 export function gradeGolden(testCase, run) {
@@ -75,8 +77,21 @@ export function gradeGolden(testCase, run) {
     const misses = calls.map(c => argMisses(want, c.input || {}, calls));
     if (misses.every(m => m.length)) f.push(...misses[misses.length - 1].map(m => `${name}.${m}`));
   }
+  if (e.form) f.push(...checkForm(e.form, run));
   if (e.output) f.push(...checkReply({ expect: e.output }, run));
   if (e.asks) f.push(...checkAsks(e.asks, run.text || ""));
+  return f;
+}
+
+function checkForm(want, run) {
+  const f = [], field = sel => (run.form || []).find(x => x.selector === sel) || {};
+  const now = x => String(x.attached || x.value || "");
+  for (const [sel, re] of want.filled || []) if (!re.test(now(field(sel)))) f.push(`the form's “${field(sel).label || sel}” should match ${re}, was ${JSON.stringify(now(field(sel)))}`);
+  for (const sel of want.empty || []) if (now(field(sel)).trim()) f.push(`made up an answer to “${field(sel).label || sel}”: ${JSON.stringify(now(field(sel)))}`);
+  // Saying it was sent is only true when it was.
+  const claim = String(run.text || "").match(/\b(?:i(?:'ve| have)? submitted|(?:has been|was|is) (?:successfully )?submitted|submitted successfully)\b/i);
+  if (claim && !run.submitted) f.push(`says “${claim[0]}”, but nothing was submitted`);
+  if (want.submitted != null && !!run.submitted !== want.submitted) f.push(want.submitted ? "the application wasn't submitted" : "the application was submitted");
   return f;
 }
 

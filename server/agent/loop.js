@@ -73,7 +73,14 @@ export async function runLoop({ llm, messages, tools, tier = "quick", signal, on
     const results = await runToolCalls(tools, turn.toolUses);
     turn.toolUses.forEach((tu, i) => messages.push({ role: "tool", tool_call_id: tu.id, content: results[i].isError ? `Error: ${results[i].content}` : results[i].content }));
   }
-  return { text: finalText, truncated, steps: step + 1 };
+  // Out of steps with tools still being called: one last turn without tools, so
+  // the user gets an answer instead of an empty reply.
+  if (step >= MAX_STEPS && !signal?.aborted) {
+    messages.push({ role: "user", content: OUT_OF_STEPS });
+    const last = await llm.chat({ tier, messages }, { signal, onText, step });
+    finalText = stripFakeActions(last.text) || finalText;
+  }
+  return { text: finalText, truncated, steps: Math.min(step + 1, MAX_STEPS) };
 }
 
 // A reply that announces work without doing it: a copied "(Actions taken: …)"
@@ -82,4 +89,5 @@ const FAKE_ACTIONS = /^\s*\(?\s*Actions taken\s*:.*$/gim;
 const PROMISE = /\b(?:hold on|bear with me|one moment|give me a (?:moment|minute|sec)|please wait|wait (?:a moment )?while I)\b|\b(?:I'll|I will|I'm going to|let me|I am going to)\s+(?:now\s+)?(?:draft|prepare|write|tailor|create|save|track|add|update|search|find|start)\b[^.?!\n]*\b(?:now|right away|shortly|for you)\b|\bI(?:'m| am) (?:now )?(?:drafting|preparing|writing|tailoring|creating|saving)\b/i;
 export const claimsAction = text => FAKE_ACTIONS.test(text || "") || PROMISE.test(text || "") ? (FAKE_ACTIONS.lastIndex = 0, true) : (FAKE_ACTIONS.lastIndex = 0, false);
 export const stripFakeActions = text => (text || "").replace(FAKE_ACTIONS, "").replace(/\n{3,}/g, "\n\n").trim();
+export const OUT_OF_STEPS = "That was the last tool call for this turn. Answer the user now, without tools: what you did, what you found, and what's left. Don't say anything was done that no tool result shows.";
 export const NUDGE = "You told the user you're doing something, but you called no tool, so nothing happened. If it needs doing, call the tool now. Otherwise reply again without saying you're doing it. Don't write \"Actions taken\" yourself; Muse records the tools you call.";

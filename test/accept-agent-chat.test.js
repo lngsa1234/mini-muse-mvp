@@ -40,10 +40,13 @@ test("agent-chat AC3: tool calls run on the server and feed back until the model
   assert.equal(msg.text, "Saved.");
   assert.equal(t.llm.seen.length, 2);
   assert.match(t.llm.seen[1].messages.at(-1).content, /Saved to memory/);
-  // A model that never stops calling tools is cut off after 12 model calls.
-  const loop = setup({ script: Array.from({ length: 20 }, (_, i) => ({ tools: [call("remember", { fact: "fact " + i }, "c" + i)] })) });
-  await loop.turn({ text: "go" });
-  assert.equal(loop.llm.seen.length, 12);
+  // A model that never stops calling tools is cut off after 12 model calls,
+  // then answers once without tools, so the user never gets an empty reply.
+  const loop = setup({ script: Array.from({ length: 20 }, (_, i) => (i === 12 ? { text: "Here's where I got to." } : { tools: [call("remember", { fact: "fact " + i }, "c" + i)] })) });
+  const out = await loop.turn({ text: "go" });
+  assert.equal(loop.llm.seen.length, 13);
+  assert.ok(!loop.llm.seen[12].tools, "no tools on the last call");
+  assert.equal(out.text, "Here's where I got to.");
 });
 
 test("agent-chat AC4: with no OPENAI_API_KEY the server answers 503 no_api_key", async () => {

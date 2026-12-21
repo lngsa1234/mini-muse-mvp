@@ -8,6 +8,14 @@
 //   started          Muse started on the plan in the same turn
 // plus each case's own expectations. Runs with `npm run evals -- --plan`.
 import { jobMarketMocks } from "./job-market.mjs";
+import { noResults } from "../../server/agent/tools/web.js";
+
+// What web_search returns, in the real tool's format.
+const CHICAGO = ({ query = "" }) => /flight|airfare|fly/i.test(query)
+  ? "1. Cheap flights to Chicago (ORD, MDW) — https://flights.example/chicago\nRound trips from Detroit to Chicago in March run $90 to $180; midweek is cheapest.\n\n2. When to fly to Chicago — https://travel.example/chicago-when\nMarch is low season outside St. Patrick's Day weekend, when fares and hotels jump."
+  : /hotel|stay|lodging|accommodation|airbnb/i.test(query)
+  ? "1. Best mid-range hotels in Chicago — https://hotels.example/chicago\nRiver North and the Loop: $130 to $190 a night in March.\n\n2. Where to stay in Chicago — https://travel.example/chicago-stay\nThe Loop is walkable to museums and the L; Wicker Park is cheaper."
+  : "1. 4 days in Chicago: an itinerary — https://travel.example/chicago-4-days\nArt Institute ($32), architecture river tour (from $45, starts mid-March), Museum of Science and Industry ($26), Garfield Park Conservatory (free).\n\n2. Chicago on a budget — https://travel.example/chicago-budget\nPlan $60 to $90 a day for food and a $15 three-day transit pass.";
 
 // A résumé that never says "résumé" — most real ones don't.
 const RESUME = {
@@ -101,6 +109,16 @@ export const PLAN_CASES = [
     id: "plan-trip-researches",
     user: "Make a goal to plan a 4-day trip to Chicago in March for under $1500",
     docs: [],
+    mocks: { web_search: CHICAGO },
+    expect: { stepTools: ["web_search"] }
+  },
+  {
+    // Search finds nothing: Muse still makes the plan. It used to reword the
+    // same search until it ran out of steps, with no goal and an empty reply.
+    id: "plan-trip-search-finds-nothing",
+    user: "Make a goal to plan a 4-day trip to Chicago in March for under $1500",
+    docs: [],
+    mocks: { web_search: (_input, n) => noResults(n + 1) },
     expect: { stepTools: ["web_search"] }
   }
 ];
