@@ -74,12 +74,17 @@ export function outsideUS({ title = "", url = "", snippet = "" }) {
 }
 
 // "product manager, product lead" x "Detroit, MI or remote" -> up to MAX_QUERIES searches.
+// Every title gets a search before any title gets a second place, and "remote"
+// goes first: a small home town finds little on these sites (Dec 21: half the
+// searches went to "Bloomfield Hills, MI" and the third title was never searched).
 const MAX_QUERIES = 4;
-export function discoverQueries(keywords, location) {
+export function discoverQueries(keywords, location, company = "") {
+  const kind = company === "startup" ? " startup" : "";
   const titles = String(keywords || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 3);
   const places = String(location || "").split(/\s+or\s+|[;|]/i).map(t => t.trim()).filter(Boolean).slice(0, 2);
+  places.sort((a, b) => /remote/i.test(b) - /remote/i.test(a));
   const out = [];
-  for (const t of titles) for (const p of places.length ? places : [""]) out.push(`${t} job ${p}`.trim());
+  for (const p of places.length ? places : [""]) for (const t of titles) out.push(`${t}${kind} job ${p}`.trim());
   return out.slice(0, MAX_QUERIES);
 }
 
@@ -91,7 +96,12 @@ export async function handleDiscover(body, env, fetchImpl = fetch) {
   if (!keywords) return err(400, "bad_request", "keywords are required when no boards are given, e.g. \"business analyst\"");
   if (!env.TAVILY_API_KEY) return err(503, "no_api_key", "TAVILY_API_KEY is not set on the server.");
   const location = String(body?.location || "").trim();
-  const queries = discoverQueries(keywords, location);
+  // company "startup": only the hiring sites startups use (not Workday or
+  // SmartRecruiters, which large employers run). score_fit then judges each company.
+  const company = String(body?.company || "").toLowerCase() === "startup" ? "startup" : "";
+  const sites = company ? JOB_SITES.filter(s => !/smartrecruiters|workday/.test(s)) : JOB_SITES;
+  const limit = Math.min(Math.max(Number(body?.limit) || MAX_RESULTS, 1), 60);
+  const queries = discoverQueries(keywords, location, company);
   const range = timeRange(Number(body?.days) || 30);
   const region = String(body?.region || "US").toUpperCase();
   const usOnly = region === "US" && !NON_US.test(location);
@@ -100,7 +110,7 @@ export async function handleDiscover(body, env, fetchImpl = fetch) {
   span?.set({ "http.url": TAVILY_SEARCH_URL, "jobs.query": queries.join(" | ") });
   const one = async query => {
     const res = await fetchImpl(TAVILY_SEARCH_URL, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.TAVILY_API_KEY}` },
-      body: JSON.stringify({ query, max_results: 20, search_depth: "advanced", include_domains: JOB_SITES, time_range: range }) });
+      body: JSON.stringify({ query, max_results: 20, search_depth: "advanced", include_domains: sites, time_range: range }) });
     if (!res.ok) throw Object.assign(new Error(`search failed (${res.status})`), { status: res.status });
     const data = await res.json();
     return Array.isArray(data.results) ? data.results : [];
@@ -127,7 +137,7 @@ export async function handleDiscover(body, env, fetchImpl = fetch) {
   }
   const errors = settled.filter(r => r.status === "rejected").map(r => String(r.reason?.message || r.reason));
   span?.set({ "jobs.results": results.length, "jobs.postings": jobs.length }).end(STATUS.OK);
-  return { status: 200, json: { mode: "discover", sites: JOB_SITES, queries, searched: results.length, total: jobs.length, jobs: jobs.slice(0, MAX_RESULTS), skipped, errors } };
+  return { status: 200, json: { mode: "discover", sites, queries, searched: results.length, total: jobs.length, jobs: jobs.slice(0, limit), skipped, errors } };
 }
 
 export const SOURCES = ["greenhouse", "lever", "ashby"];
@@ -232,4 +242,71 @@ export async function handleSearch(body, env = {}, fetchImpl = fetch) {
   const matches = filterJobs(all, body);
   span?.set({ "jobs.total": all.length, "jobs.matches": matches.length }).end(STATUS.OK);
   return { status: 200, json: { mode: "boards", searched: all.length, total: matches.length, jobs: matches.slice(0, MAX_RESULTS).map(summary), errors } };
+}
+
+// One posting read from its board's official API: the live text, pay, posting
+// date and whether it's still open. Page readers return stale copies of closed
+// jobs and nothing for Ashby's script-only pages (Dec 21: 5 of 14 reads failed).
+//   { url } -> { status: 200, json: { closed, title, text, facts } }
+//   404 not_supported / 502 -> the caller reads the page instead.
+const money = n => "$" + Math.round(n).toLocaleString("en-US");
+const day = v => { const t = iso(v); return v && t ? t.slice(0, 10) : null; };
+const model = v => ({ remote: "remote", hybrid: "hybrid", onsite: "onsite" })[String(v || "").toLowerCase().replace(/[^a-z]/g, "")] || null;
+const payOf = ranges => {
+  const usd = ranges.filter(r => r.currency === "USD" && r.min >= 20000);
+  if (!usd.length) return {};
+  const min = Math.min(...usd.map(r => r.min)), max = Math.max(...usd.map(r => r.max || r.min));
+  return { salary_min: min, salary_max: max, salary_text: max > min ? `${money(min)}–${money(max)}` : money(min) };
+};
+
+export async function handlePosting(body, env = {}, fetchImpl = fetch) {
+  const url = String(body?.url || ""), info = postingInfo(url);
+  let u; try { u = new URL(url); } catch { return err(400, "bad_request", "a valid posting url is required"); }
+  // greenhouse.io and lever.co only: their EU boards have separate APIs.
+  if (!info || !SOURCES.includes(info.source) || /\.eu\./i.test(u.hostname)) return err(404, "not_supported", "No public API for this posting.");
+  const seg = u.pathname.split("/").filter(Boolean);
+  const id = decodeURIComponent(info.source === "greenhouse" ? seg[2] : seg[1]);
+  const token = encodeURIComponent(info.company);
+  const api = info.source === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${token}/jobs/${id}?pay_transparency=true`
+    : info.source === "lever" ? `https://api.lever.co/v0/postings/${token}/${id}`
+    : `${boardUrl({ source: "ashby", token: info.company })}?includeCompensation=true`;
+  const span = traceChild("jobs.posting", { kind: SPAN_KIND.HTTP });
+  span?.set({ "http.url": api });
+  const gone = () => { span?.set({ "jobs.closed": true }).end(STATUS.OK); return { status: 200, json: { closed: true, title: "", text: "", facts: { closed: true } } }; };
+  try {
+    const r = await fetchImpl(api, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+    span?.set({ "http.response.status_code": r.status });
+    // An Ashby 404 is an unknown board, not a closed job.
+    if (r.status === 404 && info.source !== "ashby") return gone();
+    if (!r.ok) throw new Error(`returned ${r.status}`);
+    const data = await r.json();
+    let j, facts;
+    if (info.source === "greenhouse") {
+      j = normalizeJobs("greenhouse", info.company, { jobs: [data] })[0];
+      facts = { posted: day(data.first_published), deadline: day(data.application_deadline),
+        ...payOf((data.pay_input_ranges || []).map(p => ({ currency: p.currency_type, min: p.min_cents / 100, max: p.max_cents / 100 }))) };
+    } else if (info.source === "lever") {
+      j = normalizeJobs("lever", info.company, [data])[0];
+      // Lever keeps the requirements in lists, apart from the description.
+      const lists = (data.lists || []).map(l => `${l.text}: ${toText(l.content)}`).join(" ");
+      j.text = `${j.text} ${lists} ${data.additionalPlain || ""}`.trim();
+      const p = data.salaryRange;
+      facts = { posted: day(data.createdAt), work_model: model(data.workplaceType),
+        ...(p && /year/i.test(p.interval || "year") ? payOf([{ currency: p.currency, min: p.min, max: p.max }]) : {}) };
+    } else {
+      const raw = (data.jobs || []).find(x => x.id === id);
+      if (!raw) return gone();
+      j = normalizeJobs("ashby", info.company, { jobs: [{ ...raw, isListed: true }] })[0];
+      const c = raw.compensation || {};
+      facts = { posted: day(raw.publishedAt), work_model: model(raw.workplaceType),
+        ...payOf((c.summaryComponents || []).filter(x => /salary/i.test(x.compensationType || "") && /year/i.test(x.interval || "")).map(x => ({ currency: x.currencyCode, min: x.minValue, max: x.maxValue }))),
+        ...(c.compensationTierSummary ? { salary_text: String(c.compensationTierSummary).slice(0, 120) } : {}) };
+    }
+    const head = [`Title: ${j.title}`, j.location && `Location: ${j.location}`, facts.work_model && `Work model: ${facts.work_model}`, facts.salary_text && `Pay: ${facts.salary_text}`].filter(Boolean).join("\n");
+    span?.set({ "jobs.text_length": j.text.length }).end(STATUS.OK);
+    return { status: 200, json: { closed: false, title: j.title, text: `${head}\n\n${j.text}`, facts: Object.fromEntries(Object.entries(facts).filter(([, v]) => v != null)) } };
+  } catch (e) {
+    span?.fail(e);
+    return err(502, "posting_unreachable", `Could not read the posting (${e.message || e}).`);
+  }
 }

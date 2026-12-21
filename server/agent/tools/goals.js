@@ -4,7 +4,7 @@
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
 import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem, fillObviousTools } from "../plan.js";
-import { looksLikeResume } from "../../../public/js/features/library/rank.js";
+import { masterResume } from "../../../public/js/features/library/rank.js";
 import { CONNECTORS, isOn } from "./connectors.js";
 import { scoredThisTurn } from "./jobs.js";
 import { APP_STATUSES, TARGET_METRICS, normTarget, deadlineIn, normApplication, findApplication, goalProgress, revisePlan, diffPlan, normPlanStep } from "../../../public/js/features/goals/model.js";
@@ -112,7 +112,7 @@ export default {
           handBack.plan_context = { can_do_now: pc.can_do_now, not_connected: pc.not_connected, about_user: pc.about_user, ...(pc.direction_from_user ? { direction_from_user: pc.direction_from_user } : {}), playbook: pc.playbook, checklist: pc.checklist };
         }
         if (isJobGoal(goal) && facts.hasResume && !gathered("docs_read")) {
-          const cv = (await ctx.docs()).find(looksLikeResume);
+          const cv = masterResume(await ctx.docs());
           problems.push("You hadn't read the résumé: it's below as resume. Make step 1 name the themes (titles plus domains from it and what you know about the user).");
           handBack.resume = { doc_id: cv.id, title: cv.title, text: String(cv.text || "").slice(0, 3000) };
         }

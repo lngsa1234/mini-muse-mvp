@@ -30,6 +30,19 @@ export function looksLikeResume(doc) {
   return sections.size >= 3 && (contact || dated);
 }
 
+// "Résumé — Toast · Senior PM": written by tailor_resume for one job.
+export const isTailored = doc => /^\s*r[ée]sum[ée]\s*[—–]/i.test(String(doc?.title || ""));
+
+// The user's own résumé: the newest document that looks like one and wasn't
+// tailored to a job. Dec 21: "Ling_Wang_General_Product Manager" has no word
+// "résumé" in its title, so every job was scored against the newest file that
+// did, a résumé tailored for Toast. A tailored one is used only when it's all there is.
+export function masterResume(docs) {
+  const cvs = (docs || []).filter(d => looksLikeResume(d) && !/cover\s*letter/i.test(d.title || ""));
+  const newest = list => [...list].sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0))[0] || null;
+  return newest(cvs.filter(d => !isTailored(d))) || newest(cvs);
+}
+
 // Returns the top k passages: [{ doc_id, title, score, passage }]
 // A query for "résumé" / "resume" / "CV" also finds documents that look like a
 // résumé, with their first passage, even when the word never appears.

@@ -15,7 +15,7 @@
 import { currentUserId } from "../auth.js";
 import { dbStore } from "../userdata.js";
 import { withTrace } from "../trace-node.js";
-import { handleSearch as jobsSearch } from "../jobs.js";
+import { handleSearch as jobsSearch, handlePosting as jobPosting } from "../jobs.js";
 import { handleGoogleStatus } from "../google.js";
 import { handlers as googleHandlers } from "../google-route.js";
 import { makeLlm } from "./llm.js";
@@ -32,6 +32,7 @@ export function requestServices(req, env) {
   return {
     ...webServices(env),
     jobsSearch: body => jobsSearch(body, env),
+    jobPosting: body => jobPosting(body, env),
     google: async (action, body) => {
       const fn = googleHandlers[action];
       if (!fn) throw new Error("unknown Google action " + action);

@@ -36,6 +36,7 @@ import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
+import { looksLikeResume, isTailored } from "../../public/js/features/library/rank.js";
 import { applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery, withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
@@ -140,8 +141,8 @@ export function requiredEmpty(form) {
 // Every résumé's text, the original ones first (they hold the contact header
 // the user wrote), then tailored ones ("Résumé — Company · Role").
 export function resumeTexts(docs) {
-  const cvs = (docs || []).filter(d => isResumeTitle(d.title) && d.text);
-  return [...cvs.filter(d => !/[—–]/.test(d.title)), ...cvs.filter(d => /[—–]/.test(d.title))].map(d => d.text);
+  const cvs = (docs || []).filter(d => (isResumeTitle(d.title) || looksLikeResume(d)) && d.text);
+  return [...cvs.filter(d => !isTailored(d)), ...cvs.filter(isTailored)].map(d => d.text);
 }
 const CONTINUE = /^\s*(?:please\s+|ok(?:ay)?[,\s]+|can you\s+)?(?:try (?:it )?again|retry|again|continue|carry on|keep going|go on|resume|done|finished|i(?:'ve| have)? (?:done|attached|filled|fixed|opened) (?:it|that|them)|it'?s (?:done|open|there))\b[\s\S]{0,60}$/i;
 // Word stems, no trailing \b: "résumé" ends in a non-ASCII letter (\b fails
@@ -163,14 +164,13 @@ export function resumeUpload(form) {
 // The résumé to fill an application from: the one tailored for this job, else
 // the newest other résumé in the Library.
 export function pickResume(docs, job) {
-  const cvs = (docs || []).filter(d => isResumeTitle(d.title));
+  const cvs = (docs || []).filter(d => isResumeTitle(d.title) || looksLikeResume(d));
   const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const forJob = job && norm(job.company).length >= 3 ? cvs.filter(d => norm(d.title).includes(norm(job.company))) : [];
   const newest = list => [...list].sort((a, b) => (b.t || b.created_at || 0) > (a.t || a.created_at || 0) ? 1 : -1)[0];
   // Never another job's tailored résumé (Dec 15: Conviva got "Ling Wang
   // Resume - Toast.pdf"): with none for this job, the original résumé.
-  const tailored = d => /^R[ée]sum[ée]\s*[—–]/.test(String(d.title || ""));
-  return newest(forJob) || newest(cvs.filter(d => !tailored(d))) || null;
+  return newest(forJob) || newest(cvs.filter(d => !isTailored(d))) || null;
 }
 // The form's Submit button from a snapshot: one that sends, preferring "Submit".
 export function submitButton(page) {

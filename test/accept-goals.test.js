@@ -400,3 +400,48 @@ test("goals AC28: answering Muse's direction question gathers the facts for the 
   assert.deepEqual(i.planningRequest("New goal: Run a 10k by March. Make a plan for it. Leave every step as todo."), { goal: "Run a 10k by March" });
   assert.equal(makeIntents([]).planningRequest("what's on my calendar?"), null);
 });
+
+const ownCv = { id: "own", title: "Avery_Quinn_General_PM", text: "Avery Quinn\navery@quinnmail.net\n\nSUMMARY\nOWN résumé\n\nEXPERIENCE\nAcme 2019 - 2025\nBolt 2015 - 2019\n\nEDUCATION\nPhD", t: 1 };
+const otherCv = { id: "toast", title: "Résumé — Toast · Senior PM", text: ownCv.text.replace("OWN", "TOAST"), t: 9 };
+const postingText = async () => ({ status: 200, json: { text: "posting ".repeat(60) } });
+
+test("goals AC29: jobs are scored with the user's own résumé, not a newer tailored one", async () => {
+  const t = setup({ repoSeed: { docs: [otherCv, ownCv] }, services: { webOpen: postingText }, script: [{ tools: [call("score_fit", { company: "Acme", role: "PM", url: "https://jobs/acme" })] }, { text: "ok" }] });
+  const prompts = []; t.llm.json = async p => { prompts.push(p); return fitReply(4); };
+  await t.turn({ text: "score this job" });
+  assert.equal(JSON.parse(toolReply(t.llm)).resume, "Avery_Quinn_General_PM");
+  assert.match(prompts[0], /OWN résumé/);
+});
+
+// find_jobs with the themes the model sent on Dec 21.
+async function startupSearch(stageOf) {
+  const searches = [];
+  const jobs = ["bigco", "newco"].map(c => ({ company: c, title: "Senior Product Manager, Agent Platform", url: "https://jobs/" + c, snippet: "" }));
+  const t = setup({ repoSeed: { docs: [ownCv] }, services: { webOpen: postingText, jobsSearch: async q => { searches.push(q); return { status: 200, json: { jobs } }; } },
+    script: [{ tools: [call("find_jobs", { themes: [{ titles: ["Product Manager"], domains: ["AI", "startup"] }], location: "remote" })] }, { text: "ok" }] });
+  t.llm.json = async p => /Choose what to search for/.test(p) ? { themes: [{ titles: ["Senior Product Manager"], domains: ["agent platform"] }] } : fitReply(5, { company_stage: stageOf(p) });
+  await t.turn({ text: "can you recommend jobs from AI startup company" });
+  return { searches, out: JSON.parse(toolReply(t.llm)) };
+}
+
+test("goals AC30: themes too broad to search are replaced from the résumé and the request", async () => {
+  const { searches, out } = await startupSearch(() => "startup");
+  assert.equal(searches[0].keywords, "Senior Product Manager agent platform");
+  assert.match(out.themes_note, /Name them in your reply/);
+});
+
+test("goals AC31: asking for startups leaves established companies out", async () => {
+  const { searches, out } = await startupSearch(p => /bigco/.test(p) ? "established" : "startup");
+  assert.equal(searches[0].company, "startup");
+  assert.deepEqual(out.ranked.map(j => j.company), ["newco"]);
+});
+
+test("goals AC32: a posting gone from its board is closed, and nothing is tailored for it", async () => {
+  const job = { company: "Gone", role: "PM", url: "https://jobs.lever.co/gone/1" };
+  const t = setup({ repoSeed: { docs: [ownCv] }, services: { jobPosting: async () => ({ status: 200, json: { closed: true, text: "", facts: { closed: true } } }) },
+    script: [{ tools: [call("score_fit", job)] }, { tools: [call("tailor_resume", job)] }, { text: "ok" }] });
+  await t.turn({ text: "score this job" });
+  assert.equal(JSON.parse(toolReply(t.llm, 1)).facts.closed, true);
+  assert.match(toolReply(t.llm, 2), /This posting is closed/);
+  assert.equal(t.repo.data.docs.length, 1);
+});

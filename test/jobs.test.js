@@ -131,7 +131,8 @@ test("discover: Workday titles come from the posting URL, not the search result"
 test("discover: every title x place pair is searched, at most 4, from the last 30 days by default", async () => {
   const { discoverQueries } = await import("../server/jobs.js");
   assert.deepEqual(discoverQueries("senior product manager, product lead", "Detroit, MI or remote"),
-    ["senior product manager job Detroit, MI", "senior product manager job remote", "product lead job Detroit, MI", "product lead job remote"]);
+    ["senior product manager job remote", "product lead job remote", "senior product manager job Detroit, MI", "product lead job Detroit, MI"]);
+  assert.deepEqual(discoverQueries("a, b, c", "Detroit, MI or remote"), ["a job remote", "b job remote", "c job remote", "a job Detroit, MI"], "every title is searched");
   assert.deepEqual(discoverQueries("pm", ""), ["pm job"]);
   const sent = [];
   const fake = async (url, init) => { sent.push(JSON.parse(init.body)); return { ok: true, status: 200, json: async () => ({ results: [] }) }; };
