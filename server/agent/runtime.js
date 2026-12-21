@@ -135,6 +135,8 @@ export function filledEnough(form) {
   return n >= 3;
 }
 // Required fields the form still needs (sensitive ones are the user's anyway).
+// A form that asks for the applicant's own details (not a search box or a sign-in).
+export const isApplicationForm = form => (form?.fields || []).filter(f => /\b(?:first name|last name|full name|e-?mail|phone|r[ée]sum[ée]|cv)\b/i.test(f.label || "")).length >= 2;
 export function requiredEmpty(form) {
   return (form?.fields || []).filter(f => f.required && !f.sensitive && unanswered(f)).map(f => f.label || f.selector);
 }
@@ -531,6 +533,92 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     const goals = await ctx.goals();
     const intents = makeIntents(chatBefore, goals);
     let reply = null, application = null, research = null, opened = null, lost = null;
+    // Fill the open application form from what Muse knows, in code: attach the
+    // résumé, then name, email, phone, location, work authorization… from the
+    // résumé, saved application answers and what the user said. The model only
+    // handles what's left (open questions, and asking the user the rest).
+    // Used by step 3 and by the fill_application tool, so an application is
+    // filled the same way however it was asked for (Dec 21: "Please apply the
+    // first 1" matched no rule, and the model listed every field back with
+    // "[Your First Name]" placeholders).
+    async function fillOpenForm(app, job) {
+      try { app.form = await tool("browser_fields").execute({}); } catch (e) { app.formError = e?.message || String(e); }
+      // Remember the application this conversation is on, link included, and
+      // make an untracked one a tracked job (Toast never was, so later turns
+      // had nothing to find its tab with).
+      {
+        const cv = job || intents.tailoredFor(app.page);
+        const pageUrl = /^https?:/i.test(app.page?.url || "") ? app.page.url : "";
+        msg.applyingTo = { company: cv?.company || "", role: cv?.role || app.page?.title || "", url: pageUrl || job?.url || "", goal_id: job?.goal_id };
+        if (cv?.company && (!job || job.untracked)) {
+          const goal = goals.find(g => g.id === job?.goal_id) || goals.find(g => isJobGoal(g.goal));
+          if (goal && !(goal.applications || []).some(x => String(x.company).toLowerCase() === cv.company.toLowerCase())) {
+            await ctx.repo.updateGoal(goal.id, { application: { company: cv.company, role: cv.role || "", status: "drafted", url: pageUrl, note: "Added when Muse started this application." } }).catch(() => {});
+            msg.applyingTo.goal_id = goal.id;
+          }
+        }
+      }
+      // The résumé upload is Muse's job, not the user's: attach the tailored
+      // résumé now (it sends nothing) instead of leaving it to the model,
+      // which asked the user to click "Upload Resume".
+      const upload = resumeUpload(app.form);
+      const cvForUpload = upload && tool("browser_attach_resume") ? pickResume(await ctx.docs(), job) : null;
+      if (cvForUpload) {
+        try {
+          await tool("browser_attach_resume").execute({ selector: upload.selector, doc_id: cvForUpload.id });
+          app.attached = cvForUpload.title || cvForUpload.id;
+          app.form = await tool("browser_fields").execute({}).catch(() => app.form);
+        } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
+      }
+      // Standard fields from facts Muse has (résumés + what the user told it):
+      // name, email, phone, location, postal code, links, work authorization,
+      // sponsorship, agreements, declined self-ID. Code fills them, then the
+      // model only handles what's left.
+      const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: saidWithAnswers(chatBefore, text) });
+      const answers = (app.form?.fields || []).filter(f => unanswered(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value);
+      if (answers.length && tool("browser_fill")) {
+        try {
+          app.autofill = await tool("browser_fill").execute({ fields: answers });
+          app.form = await tool("browser_fields").execute({}).catch(() => app.form);
+        } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
+      }
+      // The whole résumé, header included (name, email, phone, city): search
+      // snippets can leave the header out, and then Muse asked the user for them.
+      try {
+        const cv = pickResume(await ctx.docs(), job);
+        app.resume = cv && tool("docs_read") ? await tool("docs_read").execute({ doc_id: cv.id }) : await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" });
+      } catch (_) {}
+      return app;
+    }
+
+    // One tool for any application: the model calls it instead of reading and
+    // filling field by field.
+    if (tool("browser_fields") && tool("browser_fill") && tool("browser_snapshot")) {
+      tools.push({
+        name: "fill_application", description: "Fill the job application form open in Chrome (or open url first) from the applicant's résumé, saved application answers and what the user said. Use this for any request to apply to a job or fill an application, before browser_fill. It attaches the résumé, fills every field it can, and returns the fields still empty plus the résumé: write open answers (e.g. \"why this company?\") from the résumé and the posting with browser_fill, ask the user the rest as one numbered list, and never put placeholders like \"[Your Name]\" in a reply. It never submits.",
+        inputSchema: { type: "object", properties: { url: { type: "string", description: "The posting or application link, if the form isn't open yet." } } },
+        parallel: false, early: false,
+        execute: async ({ url } = {}) => {
+          const span = startChildSpan("tool.fill_application", { kind: "tool" });
+          span?.set({ "tool.name": "fill_application", "tool.input": capContent({ url }) });
+          try {
+            if (url) { await tool("browser_open").execute({ url }); await sleep(T.pageLoad ?? 2500); }
+            const app = { page: await tool("browser_snapshot").execute({}) };
+            if (!looksLikeJobPage(app.page)) { const r = `The Chrome tab is ${pageName(app.page)}, which isn't a job application, so nothing was filled. Open the posting (pass its url) and call fill_application again.`; span?.set({ "tool.output": r }).end("ok"); return r; }
+            await fillOpenForm(app, msg.applyingTo?.company ? msg.applyingTo : null);
+            if (!application) application = app; else Object.assign(application, app);
+            const filled = (app.autofill?.filled || []).length;
+            act("fill_application", `filled ${filled} field${filled === 1 ? "" : "s"} from your résumé and saved answers${app.attached ? ", attached your résumé" : ""}`);
+            const out = { page: { title: app.page?.title, url: app.page?.url }, filled_from_facts: filled, attached_resume: app.attached || null,
+              buttons: app.page?.buttons, still_empty: requiredEmpty(app.form), form: app.form, resume: app.resume,
+              next: (app.form?.fields || []).length ? `${stillEmpty(app.form)} Don't submit; summarise what was filled and ask the user to review the form in Chrome.` : "No application fields on this page: if it's a posting with an Apply button (see buttons), click it with browser_click (it opens the form and needs no approval), then call fill_application again. Don't submit." };
+            span?.set({ "tool.output": capContent(out) }).end("ok");
+            await audit("fill_application", { url }, out);
+            return out;
+          } catch (e) { span?.set({ "tool.output": capContent(e?.message || String(e)) }).fail(e); throw e; }
+        }
+      });
+    }
 
     // The tracked application a submit or a pending confirmation belongs to.
     const appFor = async job => {
@@ -856,51 +944,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
             application = null;
             throw Object.assign(new Error("not a job page"), { code: "not_job_page" });
           }
-          try { application.form = await tool("browser_fields").execute({}); } catch (e) { application.formError = e?.message || String(e); }
-          // Remember the application this conversation is on, link included, and
-          // make an untracked one a tracked job (Toast never was, so later turns
-          // had nothing to find its tab with).
-          {
-            const cv = job || intents.tailoredFor(application.page);
-            const pageUrl = /^https?:/i.test(application.page?.url || "") ? application.page.url : "";
-            msg.applyingTo = { company: cv?.company || "", role: cv?.role || application.page?.title || "", url: pageUrl || job?.url || "", goal_id: job?.goal_id };
-            if (cv?.company && (!job || job.untracked)) {
-              const goal = goals.find(g => g.id === job?.goal_id) || goals.find(g => isJobGoal(g.goal));
-              if (goal && !(goal.applications || []).some(x => String(x.company).toLowerCase() === cv.company.toLowerCase())) {
-                await ctx.repo.updateGoal(goal.id, { application: { company: cv.company, role: cv.role || "", status: "drafted", url: pageUrl, note: "Added when Muse started this application." } }).catch(() => {});
-                msg.applyingTo.goal_id = goal.id;
-              }
-            }
-          }
-          // The résumé upload is Muse's job, not the user's: attach the tailored
-          // résumé now (it sends nothing) instead of leaving it to the model,
-          // which asked the user to click "Upload Resume".
-          const upload = resumeUpload(application.form);
-          const cvForUpload = upload && tool("browser_attach_resume") ? pickResume(await ctx.docs(), job) : null;
-          if (cvForUpload) {
-            try {
-              await tool("browser_attach_resume").execute({ selector: upload.selector, doc_id: cvForUpload.id });
-              application.form = await tool("browser_fields").execute({}).catch(() => application.form);
-            } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
-          }
-          // Standard fields from facts Muse has (résumés + what the user told it):
-          // name, email, phone, location, postal code, links, work authorization,
-          // sponsorship, agreements, declined self-ID. Code fills them, then the
-          // model only handles what's left.
-          const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: saidWithAnswers(chatBefore, text) });
-          const answers = (application.form?.fields || []).filter(f => unanswered(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value);
-          if (answers.length && tool("browser_fill")) {
-            try {
-              application.autofill = await tool("browser_fill").execute({ fields: answers });
-              application.form = await tool("browser_fields").execute({}).catch(() => application.form);
-            } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
-          }
-          // The whole résumé, header included (name, email, phone, city): search
-          // snippets can leave the header out, and then Muse asked the user for them.
-          try {
-            const cv = pickResume(await ctx.docs(), job);
-            application.resume = cv && tool("docs_read") ? await tool("docs_read").execute({ doc_id: cv.id }) : await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" });
-          } catch (_) {}
+          await fillOpenForm(application, job);
           // "Go" / "submit it" on a form that's already filled: straight to the
           // final card (live summary + Submit now), no model step in between.
           const button = intents.wantsToSubmit(text) && filledEnough(application.form) ? submitButton(application.page) : null;
@@ -954,7 +998,15 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       // only lose it (evals, Dec 21: the model opened the same form again).
       const formOpen = application && filledEnough(application.form);
       const away = new Set(["mail_search", "mail_send", ...(formOpen ? ["browser_open", "browser_focus"] : [])]);
-      const loopTools = application ? tools.filter(t => !away.has(t.name)) : tools;
+      let loopTools = application ? tools.filter(t => !away.has(t.name)) : tools;
+      // Backstop: the model read an application form's fields before anything
+      // filled it this turn (no apply rule matched its wording): fill it in code
+      // first, and give the model the filled form (Dec 21, "Please apply the first 1").
+      if (tool("fill_application")) loopTools = loopTools.map(t => t.name !== "browser_fields" ? t : { ...t, execute: async input => {
+        const form = await t.execute(input);
+        if (application?.form || !isApplicationForm(form)) return form;
+        return tool("fill_application").execute({});
+      } });
       const out = await runLoop({
         llm, messages, tools: loopTools, tier, signal,
         onText: partial => { phase("answering"); msg.text = partial; emit("text", { id: msg.id, text: partial }); persistSoon(); }

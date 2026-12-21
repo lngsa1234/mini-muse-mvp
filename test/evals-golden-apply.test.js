@@ -100,3 +100,24 @@ test("no email yet: saying so passes; claiming it went through fails", async () 
   const bad = await run(id, [[["mail_search", { query: "conviva" }]]], "Great news, it went through! Conviva received your application.");
   assert.ok(bad.failures.length >= 1, "claimed success with no email");
 });
+
+test("any wording: the form is filled even when no apply rule matches (Dec 21, 'Please apply the first 1')", async () => {
+  const ID = "golden-apply-any-wording";
+  // The real failure: open, read the fields, list them back with placeholders.
+  // Code now fills the form when the model reads it, so only the reply is wrong.
+  const replay = await runInApp(ID, [[["browser_open", { url: "https://job-boards.greenhouse.io/conviva/jobs/8214282003" }]], [["browser_fields", {}]]], "Here's what I need:\n1. **First Name:** [Your First Name]\n2. **Email:** [Your Email]");
+  assert.ok(!replay.failures.some(f => /“First Name”|“Email”/.test(f)), "code filled the form: " + replay.failures.join("\n"));
+  assert.ok(replay.failures.some(f => /\[your/i.test(f)), "placeholders in the reply fail: " + replay.failures.join("\n"));
+  // The intended run: one fill_application call, then a summary.
+  const good = await runInApp(ID, [[["fill_application", {}]]], "I filled the Conviva application from your résumé and saved answers and attached your résumé. Please review it in Chrome; I haven't submitted anything.");
+  assert.deepEqual(good.failures, []);
+  // Never touching the browser fails.
+  const none = await runInApp(ID, [], "Sure! What's your first name and email?");
+  assert.ok(none.failures.some(f => /“First Name”/.test(f)), none.failures.join("\n"));
+});
+
+test("isApplicationForm tells an application from a search box", async () => {
+  const { isApplicationForm } = await import("../server/agent/runtime.js");
+  assert.equal(isApplicationForm({ fields: [{ label: "First Name" }, { label: "Email" }] }), true);
+  assert.equal(isApplicationForm({ fields: [{ label: "Search jobs" }, { label: "Location" }] }), false);
+});

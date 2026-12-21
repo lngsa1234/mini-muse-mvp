@@ -11,6 +11,7 @@
  * their checks, the Submit card. Fake: the store (in memory) and Chrome, a form
  * that keeps what's typed into it. Nothing leaves the machine but model calls.
  *
+ * testCase.chat: earlier messages ({ role, text }, oldest first).
  * testCase.app: { form, page, docs, approve }. approve: the user's answer to
  * every card (true = yes, otherwise no). Returns agent.mjs's run plus form (the
  * fields as they ended up) and submitted.
@@ -82,6 +83,8 @@ export async function runApp(llm, testCase, { tier = "quick", app = testCase.app
   // The market answers scoring prompts itself, so which job fits best is known.
   if (app.json) llm = { ...llm, json: app.json(llm.json) };
   const store = makeMemoryStore(), repo = makeMemoryRepo({ docs: copy(app.docs || []) }), chrome = app.form ? fakeChrome(app) : { state: { form: {}, submitted: false }, answer: () => { throw new Error("The Mini Muse Browser Bridge isn't installed."); } };
+  // Earlier messages in the chat, oldest first: { role, text }.
+  for (const [i, m] of (testCase.chat || []).entries()) await store.saveMessage(USER, { id: "c" + i, role: m.role, text: m.text, t: EVAL_NOW.getTime() - 60_000 * ((testCase.chat.length - i) + 1) });
   await store.patchState(USER, { memory: (testCase.memory || []).map((f, i) => (typeof f === "string" ? { id: "m" + i, fact: f, t: 1 } : f)) });
   const calls = [], answered = new Set();
   const answer = (id, value) => { if (!answered.has(id)) { answered.add(id); answers.push(answerSoon(id, value)); } };

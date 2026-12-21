@@ -90,6 +90,30 @@ export const GOLDEN_CASES = [
     }
   },
 
+  // Dec 21, 5:26pm: "Please apply the first 1" matched no apply rule, so code
+  // never filled the form; the model read the fields and listed them all back
+  // with "[Your First Name]" placeholders. Whatever the wording, an application
+  // is filled from the résumé and saved answers.
+  {
+    id: "golden-apply-any-wording",
+    chat: [
+      { role: "user", text: "Find me senior PM jobs in AI and connected vehicles" },
+      { role: "assistant", text: "Here are the best fits:\n1. [Senior AI Product Manager at Conviva](" + APPLY_URL + "): strong fit 86/100 · remote\n2. [Senior PM, Platform at Rivian](https://careers.rivian.com/jobs/1): possible fit 72/100\n\nWhich ones would you like to apply to?" },
+      { role: "user", text: "apply to the first one" },
+      { role: "assistant", text: "It seems that the browser extension needs an update to fill out the application form for Conviva. Once you've updated it, let me know, and I can help you fill it out!" }
+    ],
+    user: "Please apply the first 1",
+    memory: ["User has a green card.", "Application answer — Can you work on-site regularly in Foster City?: Yes"],
+    // No card is approved: filling needs none, and submitting isn't asked for.
+    app: { ...APPLY, form: FORM(), approve: false },
+    expect: {
+      flow: { forbidTools: ["mail_send"] },
+      form: { filled: FILLED, submitted: false },
+      output: { noText: ["[your", "your first name]", "[first name", "i submitted your application", "your application has been submitted"] },
+      asks: { never: ASKED_ALREADY }
+    }
+  },
+
   // Dec 15-16: "Gmail isn't connected" while Gmail worked, and a literal
   // "Conviva application confirmation" search that found nothing.
   {
