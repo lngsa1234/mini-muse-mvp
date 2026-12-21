@@ -55,6 +55,7 @@ with a fictional candidate and Conviva's real form, mocked:
 |---|---|
 | `golden-apply-fills-from-resume-and-memory` | fills name, email, country, work authorization, the acknowledgement and on-site from the résumé and saved answers, asks none of them again, and opens no new tab |
 | `golden-apply-asks-once-numbered` | fills the rest, leaves the salary empty instead of making one up, and asks for it as a numbered question (so the answer is saved) |
+| `golden-apply-any-wording` | fills the form from the résumé and saved answers when the request matches no apply rule ("Please apply the first 1", Dec 21), with no "[Your Name]" placeholders in the reply |
 | `golden-confirm-application-in-gmail` | searches Gmail by the company and reports the confirmation, never "Gmail isn't connected" |
 | `golden-confirm-application-none-yet` | says no confirmation has arrived, without claiming it went through |
 
