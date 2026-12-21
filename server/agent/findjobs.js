@@ -108,6 +108,10 @@ export function prefilter(postings, themes, limit = MAX_SCORE) {
   return { keep: order.slice(0, limit), next: order.slice(limit), offTheme: scored.length - relevant.length, dropped: postings.length - scored.length };
 }
 
+// "1. [Senior PM, Applied AI at engine](url): strong fit 86/100 · $181k–$213k · closes Nov 30 (7 days) · hybrid"
+export const shortlist = ranked => ranked.filter(j => ["strong", "possible"].includes(j.verdict) && !j.dealbreakers).slice(0, 5)
+  .map((j, i) => `${i + 1}. ${j.url ? `[${j.role} at ${j.company}](${j.url})` : `${j.role} at ${j.company}`}: ${j.reason}`).join("\n");
+
 export async function findJobs({ themes, location, days = 30, company = "" }, deps) {
   const { themes: list, problems } = normThemes(themes);
   if (problems.length) throw new Error(problems.join(" "));
@@ -160,12 +164,15 @@ export async function findJobs({ themes, location, days = 30, company = "" }, de
     searched: { postings: first.found + (second?.found || 0), scored: first.scored + (second?.scored || 0), skipped_off_theme: first.offTheme + (second?.offTheme || 0), skipped_not_product: first.dropped + (second?.dropped || 0), ...(startup ? { skipped_not_startup: established.length } : {}) },
     broadened: !!second,
     ranked: ranked.ranked.slice(0, 8),
+    // The shortlist, written in code: the model kept dropping the links or the
+    // company names when it wrote its own (evals, Dec 21).
+    ...(good ? { shortlist: shortlist(ranked.ranked) } : {}),
     closed: ranked.closed,
     good,
     scored,
     ...(errors.length ? { errors: errors.slice(0, 5) } : {}),
     next: good
-      ? `Present the ${Math.min(good, 5)} best fits as a numbered, ranked shortlist with links, one line each (fit, pay, deadline, remote, posting age), the closing-soon ones first, and save them with track_application (status saved). Then ask which ones to apply to ("reply with the numbers") — don't tailor résumés before the user picks: tailoring is a model call and a Library document per job, wasted on jobs they skip. One exception: a strong fit that closes within 7 days — offer to start its tailored résumé right away, and still ask. After they pick, write tailored résumés for those jobs with tailor_resume (pass goal_id), then preview before submitting anything.`
+      ? `Show the user \`shortlist\` exactly as it is (it's numbered, ranked, with each job's link, fit, pay, deadline and work model), and save them with track_application (status saved). Then ask which ones to apply to ("reply with the numbers") — don't tailor résumés before the user picks: tailoring is a model call and a Library document per job, wasted on jobs they skip. One exception: a strong fit that closes within 7 days — offer to start its tailored résumé right away, and still ask. After they pick, write tailored résumés for those jobs with tailor_resume (pass goal_id), then preview before submitting anything.`
 
       : "No good fits even after broadening. Tell the user plainly what you searched (the themes) and why the results were weak (the most common reasons), and propose 1-2 different themes to try — don't list the weak jobs. Keep the same kind of role as the ones you searched and change the domain; never propose another profession (researcher, data scientist, engineer) the user didn't ask for."
   };

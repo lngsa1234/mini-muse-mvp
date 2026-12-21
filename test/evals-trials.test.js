@@ -85,3 +85,17 @@ test("steps that look something up or write something down get their tools; othe
   assert.deepEqual(tools("Find openings for each theme"), ["find_jobs", "track_application"], "a job search isn't a web search");
   assert.deepEqual(tools("Book the flights"), []);
 });
+
+test("an application reply that forgets a required question gets it, numbered after its own list", async () => {
+  const { missingQuestions } = await import("../server/agent/runtime.js");
+  assert.equal(missingQuestions("I filled most fields.", ["What are your base salary expectations for this role?"]), "To finish the application, I need:\n1. What are your base salary expectations for this role?");
+  assert.equal(missingQuestions("Filled:\n1. **Name**: Avery\n2. Email", ["Start date"]), "To finish the application, I need:\n3. Start date?");
+  assert.equal(missingQuestions("One question:\n1. What are your base salary expectations for this role?", ["What are your base salary expectations for this role?"]), "");
+  assert.equal(missingQuestions("All set.", []), "");
+});
+
+test("find_jobs writes the shortlist itself, with links", async () => {
+  const { shortlist } = await import("../server/agent/findjobs.js");
+  const s = shortlist([{ company: "engine", role: "Senior PM", url: "https://e", verdict: "strong", reason: "strong fit 86/100 · closes Nov 30 (7 days)" }, { company: "oura", role: "PM", url: "https://o", verdict: "weak", reason: "weak" }]);
+  assert.equal(s, "1. [Senior PM at engine](https://e): strong fit 86/100 · closes Nov 30 (7 days)");
+});

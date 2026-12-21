@@ -37,7 +37,7 @@ import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksAppl
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
 import { looksLikeResume, isTailored } from "../../public/js/features/library/rank.js";
-import { applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
+import { sameQuestion, applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery, withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
@@ -147,6 +147,15 @@ export function stillEmpty(form) {
   return need.length
     ? `Required fields still empty: ${need.map((q, i) => `${i + 1}. ${q}`).join(" ")}. Fill the ones the résumé or what you remember answers. Ask the user for the rest in one message, as a numbered list with the form's own question on each line. Every other required field is filled: don't ask about those again.`
     : "Every required field is already filled: don't ask the user for any of them again.";
+}
+// The required questions a reply doesn't ask yet, as a numbered list to add to
+// it (numbered after its own list), or "".
+export function missingQuestions(reply, needed) {
+  const numbered = String(reply || "").split("\n").map(l => l.match(/^\s*\**\s*(\d+)[.)]\s*(.*)$/)).filter(Boolean);
+  const left = (needed || []).filter(q => !numbered.some(m => sameQuestion(m[2].replace(/\*/g, ""), q) || m[2].toLowerCase().includes(String(q).toLowerCase().replace(/[?:*\s]+$/, ""))));
+  if (!left.length) return "";
+  const from = numbered.length ? Math.max(...numbered.map(m => Number(m[1]))) : 0;
+  return `To finish the application, I need:\n${left.map((q, i) => `${from + i + 1}. ${String(q).replace(/[\s*:]+$/, "")}${/\?$/.test(String(q).trim()) ? "" : "?"}`).join("\n")}`;
 }
 // Every résumé's text, the original ones first (they hold the contact header
 // the user wrote), then tailored ones ("Résumé — Company · Role").
@@ -952,6 +961,15 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       });
       reply = out.text; truncated = out.truncated;
     }
+    // The form still needs answers only the user has: make sure the reply asks
+    // each one, numbered, so "1. $200k" can be read back. The model sometimes
+    // summed up what it filled and forgot the question (evals, Dec 21).
+    // Read once: the Submit card below uses the same read.
+    const liveForm = application && reply && tool("browser_fields") ? await tool("browser_fields").execute({}).catch(() => null) : undefined;
+    if (liveForm) {
+      const extra = missingQuestions(reply, requiredEmpty(liveForm));
+      if (extra) reply = reply.trim() + "\n\n" + extra;
+    }
     msg.text = reply;
     if (truncated) msg.error = "The reply was cut short. Ask for less at once.";
 
@@ -960,7 +978,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     // Not when a required field is still empty: then the reply is (rightly)
     // asking the user for it, and a Submit card would contradict it.
     if (readyToSubmit(msg.acts, reply) && tool("browser_snapshot") && tool("browser_click") && tool("browser_fields")) {
-      const [page, form] = [await tool("browser_snapshot").execute({}).catch(() => null), await tool("browser_fields").execute({}).catch(() => null)];
+      const form = liveForm !== undefined ? liveForm : await tool("browser_fields").execute({}).catch(() => null);
+      const page = await tool("browser_snapshot").execute({}).catch(() => null);
       const button = form && !requiredEmpty(form).length ? submitButton(page) : null;
       if (button) {
         msg.text = (reply ? reply.trim() + "\n\n" : "") + "When you're ready, press Submit now on the card.";

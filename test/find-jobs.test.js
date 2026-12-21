@@ -49,7 +49,8 @@ test("findJobs searches every theme and scores in parallel, ranks, and doesn't b
   assert.equal(out.ranked[0].company, "ai2");
   assert.match(out.ranked[0].reason, /closes Dec 20 \(7 days\)/);
   assert.equal(out.scored.length, 4);
-  assert.match(out.next, /ranked shortlist/);
+  assert.match(out.next, /`shortlist` exactly as it is/);
+  assert.match(out.shortlist, /^1\. \[Senior Product Manager, Applied AI at ai2\]\(ai2\): /);
 });
 
 test("findJobs broadens once with adjacent titles when fits are weak, scoring only new postings", async () => {

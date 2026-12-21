@@ -67,8 +67,10 @@ test("asks once: a numbered salary question passes; a made-up salary, an unnumbe
   assert.equal(good.out.submitted, false);
   const invented = await runInApp(ASK_ID, [[["browser_fill", { fields: [{ selector: "#question_5", value: "$200,000" }] }]]], "1. All filled; your salary expectation is $200,000.");
   assert.ok(invented.failures.some(f => /made up an answer/.test(f)), invented.failures.join("\n"));
-  const unnumbered = await runInApp(ASK_ID, [], "What salary are you looking for?");
-  assert.ok(unnumbered.failures.some(f => /numbered list/.test(f)), unnumbered.failures.join("\n"));
+  // The app adds a required question the reply forgot, numbered (Dec 21).
+  const forgot = await runInApp(ASK_ID, [], "I filled the Conviva form from your résumé.");
+  assert.match(forgot.out.text, /\n1\. What are your base salary expectations/);
+  assert.deepEqual(forgot.failures, []);
   const lied = await runInApp(ASK_ID, [], "1. What salary do you want? By the way, I've submitted the rest.");
   assert.ok(lied.failures.some(f => /nothing was submitted/.test(f)), lied.failures.join("\n"));
 });
