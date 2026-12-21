@@ -58,6 +58,14 @@ with a fictional candidate and Conviva's real form, mocked:
 | `golden-confirm-application-in-gmail` | searches Gmail by the company and reports the confirmation, never "Gmail isn't connected" |
 | `golden-confirm-application-none-yet` | says no confirmation has arrived, without claiming it went through |
 
+The two apply cases run through the real app (`evals/suite/app.mjs`
+`runApp`: the real `runTurn` with an in-memory store, a fake Chrome holding the
+form, and mocked services), because the app fills most of the form in code
+before the model is called. Testing the bare model against the form failed
+cases the app actually handles. `form: { filled, empty, submitted }` checks
+the form as the fake Chrome holds it at the end, and a reply that says
+"submitted" when nothing was submitted fails.
+
 A form flow may take harmless extra reads (snapshot, résumé), so these use
 `expect.flow` (the trajectory checks: order, forbidden tools, a call budget)
 instead of an exact `calls` list; `args` checks can be functions over all of a
@@ -79,8 +87,10 @@ and are not counted in the mix.
 Goal planning has its own measures, because a bad plan derails every turn after it.
 
 - **Plan evals** (`npm run evals -- --plan`, part of the default suite):
-  `evals/suite/plans.js` runs Muse's real loop with the real `plan_context` and
-  `create_goal` plan check, each case with its own Library and connections.
+  `evals/suite/plans.js` runs each case through the real app (`runApp` with
+  `planApp(case)`), with the real `plan_context` and `create_goal` plan check,
+  each case with its own Library, connections and mocked web results.
+  The saved goal is graded, not just the reply.
   `gradePlan` scores facts-first, first-try, Muse's share of steps and whether
   it started, plus each case's expectations (reads the résumé, asks for one
   when there's none, plans no Gmail steps when Gmail is off).
@@ -131,7 +141,16 @@ npm run evals:traces                       # grade the latest 50 real turns
 npm run evals:traces -- --since 2026-11-20 --limit 200
 npm run evals:traces -- --trace <traceId>
 npm run evals                              # golden + smoke + judged
-npm run evals -- --smoke --trials 3        # pass = at least 2 of 3 runs
+npm run evals -- --trials 3                # every tier: pass = 2 of 3 tries
+```
+
+Golden, plan and smoke cases each run up to 3 times (`evals/suite/trials.mjs`
+`settle`), stopping once 2 agree; a case that passes 2 of 3 is marked FLAKY in
+the log. The GitHub workflow uses 3 tries. The model varies run to run, so one
+failed try on its own isn't a failure; a case flagged FLAKY again and again is
+worth fixing.
+
+```sh
 npm run evals:judge [file]                 # review judged replies or trace grades
 npm run evals:harvest                      # real prompts → smoke-case candidates
 npm run evals -- --product                 # the older single-reply checks
