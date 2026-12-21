@@ -67,7 +67,7 @@ export function checkPlan(steps, facts) {
     if (!PLAN_OWNERS.includes(raw?.owner)) problems.push(`${label}: owner must be "muse" or "user".`);
     if (!s.doneWhen) problems.push(`${label}: add done_when — what has to be true for this step to count as done.`);
     if (s.owner === "muse") {
-      if (!s.tools?.length) problems.push(`${label}: a Muse step must name the tools that do it.`);
+      if (!s.tools?.length) problems.push(`${label}: a Muse step must name the tools that do it, e.g. [\"web_search\"] to look something up or [\"docs_add\"] to write it to the Library. If no tool can do it, make it a user step or leave it out.`);
       else if (s.tools.every(t => PLANNING_TOOLS.has(t)) && !s.tools.some(t => PLAN_ONLY.has(t))) problems.push(`${label}: ${s.tools.join(", ")} only records progress; name the tool that does the work too.`);
       for (const t of s.tools || []) {
         if (!facts.allTools.has(t)) problems.push(`${label}: there is no tool called ${t}.`);
@@ -103,13 +103,18 @@ export function resumeFirstProblem(goal, steps, facts) {
 // instead of the whole plan being refused for "a Muse step must name the tools
 // that do it" (Dec 16 evals: “Set target: Senior Product Manager roles in
 // Detroit, MI or remote” with no tools, refused, then fixed on the retry).
-// Only the job-search steps the playbook spells out, and only tools that are
-// available now; any other step without tools is still refused.
+// Looking something up and writing something down count too (Dec 21 evals:
+// “Summarize total estimated cost” with no tools was refused ten times in one
+// turn). Only tools that are available now; any other step is still refused.
 const OBVIOUS_TOOLS = [
   [/^(?:set|pick|choose|define|confirm)\b.*\b(?:target|themes?)\b|\b(?:target|themes?)\b.*\bfrom (?:the|your|their) r[ée]sum[ée]/i, ["docs_search", "docs_read"]],
   [/^(?:find|search|look for|discover)\b.*\b(?:openings?|jobs?|roles?|positions?|postings?)\b/i, ["find_jobs", "track_application"]],
   // (no \b after "é": it isn't a word character to a JavaScript regex)
-  [/^(?:tailor|write|draft|customi[sz]e|adapt)\b.*\br[ée]sum[ée]s?(?![a-z])/i, ["tailor_resume"]]
+  [/^(?:tailor|write|draft|customi[sz]e|adapt)\b.*\br[ée]sum[ée]s?(?![a-z])/i, ["tailor_resume"]],
+  // Something to write: it goes in the Library.
+  [/^(?:write|draft|create|make|build|prepare|summari[sz]e|outline|compile|finali[sz]e|put together|estimate|calculate|total|add up|tally|organi[sz]e)\b.*\b(?:itinerar(?:y|ies)|budgets?|costs?|expenses?|summar(?:y|ies)|schedules?|check-?lists?|lists?|notes?|guides?|outlines?|reports?|plans?|estimates?)\b/i, ["docs_add"]],
+  // Something to look up.
+  [/^(?:research|look up|look into|find|search|compare|check|explore|gather|identify|investigate)\b/i, ["web_search"]]
 ];
 export function fillObviousTools(steps, facts) {
   if (!Array.isArray(steps)) return { steps, filled: [] };
@@ -293,7 +298,7 @@ Plan in this shape, keeping only steps whose tools are in can_do_now:
 For "land N interviews in D days", also pass target_metric "interviews", target_count N and days D.
 After create_goal, keep working through the Muse steps this turn. End the turn the way a good recruiter would: a numbered, ranked shortlist with links, one line per job (fit, pay, deadline, remote or hybrid, how long it's been posted), deadlines called out first, the good fits saved, and one question: which ones should I apply to? Tailor résumés only after they pick, then preview before anything is submitted. Don't end on a list of weak fits and a question.`;
 
-const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (web_search for facts, docs_search for the user's notes, calendar_list for their time) so the steps are concrete: 1 to 3 searches in all, then call create_goal. You don't need every price or detail first; finding those can be a step. If a search finds nothing, don't keep rewording it: plan with what you know. Then write ${MIN_STEPS}-${MAX_STEPS} steps that Muse's tools can do, with user steps only where the user must decide, approve or act. After create_goal, start on step 1 this turn.`;
+const GENERAL_PLAYBOOK = `Before create_goal, look up what the plan depends on (web_search for facts, docs_search for the user's notes, calendar_list for their time) so the steps are concrete: 1 to 3 searches in all, then call create_goal. You don't need every price or detail first; finding those can be a step. If a search finds nothing, don't keep rewording it: plan with what you know. Then write ${MIN_STEPS}-${MAX_STEPS} steps that Muse's tools can do, with user steps only where the user must decide, approve or act: at least half the steps are Muse's. After create_goal, start on step 1 this turn.`;
 
 // With no résumé, adding one is step 1. On top of JOB_EXAMPLE's six steps that
 // made seven, over the limit, so the plan was refused and redone nearly every
@@ -329,7 +334,9 @@ const JOB_EXAMPLE = {
 const GENERAL_EXAMPLE = {
   good: [
     { text: "Research flights and two-night hotel options in budget", owner: "muse", tools: ["web_search"], done_when: "3 options each with price and link" },
-    { text: "Pick the flight and hotel", owner: "user", tools: [], why: "only_you", done_when: "the user chose one of each" }
+    { text: "Pick the flight and hotel", owner: "user", tools: [], why: "only_you", done_when: "the user chose one of each" },
+    { text: "Find things to do near the hotel", owner: "muse", tools: ["web_search"], done_when: "6-8 ideas with prices and links" },
+    { text: "Write the day-by-day plan with a cost total", owner: "muse", tools: ["docs_add"], done_when: "the plan is in the Library, within budget" }
   ],
   bad: [
     { text: "Think about the budget", owner: "user", tools: [], why: "only_you", problem: "vague; say what decision, or have Muse research it" }

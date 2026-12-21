@@ -35,7 +35,7 @@ import { makeLlm } from "../server/agent/llm.js";
 import { askMuse } from "./muse.mjs";
 import { checkReply } from "./check.mjs";
 import { runAgent } from "./suite/agent.mjs";
-import { runApp } from "./suite/app.mjs";
+import { runApp, planApp } from "./suite/app.mjs";
 import { settle } from "./suite/trials.mjs";
 import { gradeGolden, gradeTrajectory, gradePlan } from "./suite/grade.mjs";
 import { skillOf } from "./suite/agent.mjs";
@@ -115,10 +115,10 @@ if (sets.has("golden")) await runTier("golden", "Golden cases", GOLDEN_CASES, as
 });
 
 if (sets.has("plan")) await runTier("plan", "Plan cases", PLAN_CASES, async c => {
-  const run = await runAgent(llm, withPlanning(c));
+  const run = await runApp(llm, c, { app: planApp(c) });
   const { failures, metrics } = gradePlan(c, run);
   const made = run.calls.find(x => x.name === "create_goal" && !x.error);
-  return { run, failures, extra: { scores: metrics, snapshot: { plan: made?.input?.steps || [] } }, note: Object.entries(metrics).map(([k, v]) => `${k}=${v}`).join(" ") };
+  return { run, failures, extra: { scores: metrics, snapshot: { plan: run.goal?.steps || made?.input?.steps || [] } }, note: Object.entries(metrics).map(([k, v]) => `${k}=${v}`).join(" ") };
 });
 
 if (sets.has("smoke")) await runTier("smoke", "Smoke cases (mocked tools)", SMOKE_CASES, async c => {

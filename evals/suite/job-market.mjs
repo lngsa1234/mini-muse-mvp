@@ -42,6 +42,34 @@ const themeOf = kw => /\b(ai|agent|agents|agentic|llm|ml|platform|mcp|evals?)\b/
   : /\b(vehicle|automotive|telematics|connected|mobility|auto)\b/i.test(kw) ? "auto" : "generic";
 const companyOf = s => String(s || "").toLowerCase().replace(/[^a-z]/g, "").replace(/labs$/, "labs");
 
+// The same market behind the app's real find_jobs (app.mjs): it answers the
+// hiring-site search and the scoring prompt, with ratings that come out at (or
+// next to) FITS' scores. Every other model call goes to the real model.
+const RATINGS = {
+  engine: [5, 5, 4, 4, 3], chainguard: [5, 5, 4, 3, 4], autointegrate: [4, 5, 3, 4, 4], acuitymd: [4, 4, 4, 3, 4], grafanalabs: [3, 4, 2, 1, 4], oura: [2, 4, 2, 1, 4]
+};
+export function marketServices() {
+  const searches = [];
+  return {
+    searches,
+    services: {
+      jobsSearch: async q => { searches.push(String(q.keywords || "")); return { status: 200, json: { mode: "discover", jobs: POSTINGS[themeOf(q.keywords)], errors: [] } }; },
+      jobPosting: async ({ url }) => {
+        const p = Object.values(POSTINGS).flat().find(x => x.url === url);
+        if (!p) return { status: 200, json: { closed: true, text: "", facts: { closed: true } } };
+        const f = Object.fromEntries(Object.entries(FITS[p.company].facts).filter(([, v]) => v != null));
+        return { status: 200, json: { closed: false, text: `${p.title}. ${p.snippet} `.repeat(5), facts: { ...f, posted: p.posted } } };
+      }
+    },
+    json: real => async (prompt, opts) => {
+      const company = opts?.purpose === "Score fit" && Object.keys(RATINGS).find(k => String(opts.about).startsWith(k + " · "));
+      if (!company) return real(prompt, opts);
+      const [role, seniority, skills, domain, logistics] = RATINGS[company];
+      return { scores: { role, seniority, skills, domain, logistics }, reasons: {}, keywords: [], dealbreakers: [], summary: FITS[company].summary, facts: FITS[company].facts };
+    }
+  };
+}
+
 export function jobMarketMocks() {
   const scored = [], seen = [];
   return {

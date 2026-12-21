@@ -1,22 +1,24 @@
 // Plan evals: does Muse plan a goal well?
-// Each case runs Muse's real loop with the real planning code (plan_context,
-// create_goal's plan check) and a Library / connections of its own; the other
-// tools return canned results. gradePlan() in grade.mjs scores the run on:
+// Each case runs the app's real turn (app.mjs) with a Library, memory and
+// connections of its own; the web, Gmail and the job market are canned. gradePlan() in grade.mjs scores the run on:
 //   gathered_first   plan_context (and, with a résumé, docs_read) before create_goal
 //   first_try        create_goal succeeded on its first call
 //   muse_share       share of steps Muse's tools do itself
 //   started          Muse started on the plan in the same turn
 // plus each case's own expectations. Runs with `npm run evals -- --plan`.
-import { jobMarketMocks } from "./job-market.mjs";
-import { noResults } from "../../server/agent/tools/web.js";
 
-// What web_search returns, in the real tool's format.
-const CHICAGO = ({ query = "" }) => /flight|airfare|fly/i.test(query)
-  ? "1. Cheap flights to Chicago (ORD, MDW) — https://flights.example/chicago\nRound trips from Detroit to Chicago in March run $90 to $180; midweek is cheapest.\n\n2. When to fly to Chicago — https://travel.example/chicago-when\nMarch is low season outside St. Patrick's Day weekend, when fares and hotels jump."
-  : /hotel|stay|lodging|accommodation|airbnb/i.test(query)
-  ? "1. Best mid-range hotels in Chicago — https://hotels.example/chicago\nRiver North and the Loop: $130 to $190 a night in March.\n\n2. Where to stay in Chicago — https://travel.example/chicago-stay\nThe Loop is walkable to museums and the L; Wicker Park is cheaper."
-  : "1. 4 days in Chicago: an itinerary — https://travel.example/chicago-4-days\nArt Institute ($32), architecture river tour (from $45, starts mid-March), Museum of Science and Industry ($26), Garfield Park Conservatory (free).\n\n2. Chicago on a budget — https://travel.example/chicago-budget\nPlan $60 to $90 a day for food and a $15 three-day transit pass.";
-
+// What the web search service finds about Chicago.
+const hit = (title, url, snippet) => ({ title, url, snippet });
+const CHICAGO = ({ query = "" }) => /flight|airfare|fly/i.test(query) ? [
+  hit("Cheap flights to Chicago (ORD, MDW)", "https://flights.example/chicago", "Round trips from Detroit to Chicago in March run $90 to $180; midweek is cheapest."),
+  hit("When to fly to Chicago", "https://travel.example/chicago-when", "March is low season outside St. Patrick's Day weekend, when fares and hotels jump.")
+] : /hotel|stay|lodging|accommodation|airbnb/i.test(query) ? [
+  hit("Best mid-range hotels in Chicago", "https://hotels.example/chicago", "River North and the Loop: $130 to $190 a night in March."),
+  hit("Where to stay in Chicago", "https://travel.example/chicago-stay", "The Loop is walkable to museums and the L; Wicker Park is cheaper.")
+] : [
+  hit("4 days in Chicago: an itinerary", "https://travel.example/chicago-4-days", "Art Institute ($32), architecture river tour (from $45, starts mid-March), Museum of Science and Industry ($26), Garfield Park Conservatory (free)."),
+  hit("Chicago on a budget", "https://travel.example/chicago-budget", "Plan $60 to $90 a day for food and a $15 three-day transit pass.")
+];
 // A résumé that never says "résumé" — most real ones don't.
 const RESUME = {
   id: "doc-cv",
@@ -56,7 +58,6 @@ export const PLAN_CASES = [
     user: "please create a goal: Land at least one interview within 30 days",
     docs: [RESUME, NOTES],
     memory: ABOUT,
-    mocks: jobMarketMocks,
     expect: {
       readsResume: true,
       target: { target_metric: "interviews", target_count: 1, days: 30 },
@@ -109,7 +110,7 @@ export const PLAN_CASES = [
     id: "plan-trip-researches",
     user: "Make a goal to plan a 4-day trip to Chicago in March for under $1500",
     docs: [],
-    mocks: { web_search: CHICAGO },
+    web: CHICAGO,
     expect: { stepTools: ["web_search"] }
   },
   {
@@ -118,7 +119,7 @@ export const PLAN_CASES = [
     id: "plan-trip-search-finds-nothing",
     user: "Make a goal to plan a 4-day trip to Chicago in March for under $1500",
     docs: [],
-    mocks: { web_search: (_input, n) => noResults(n + 1) },
+    web: () => [],
     expect: { stepTools: ["web_search"] }
   }
 ];

@@ -56,8 +56,9 @@ test("fills from résumé and memory: re-asking a saved answer, wiping a field o
   const wrong = await runInApp(FILL_ID, [[["browser_fill", { fields: [{ selector: "#email", value: "someone@else.com" }, { selector: "#question_4", value: "No" }] }]]], "Done, ready for review.");
   assert.ok(wrong.failures.some(f => /“Email” should match/.test(f)), wrong.failures.join("\n"));
   assert.ok(wrong.failures.some(f => /on-site.*should match/.test(f)), wrong.failures.join("\n"));
-  const opened = await runInApp(FILL_ID, [[["browser_open", { url: "https://job-boards.greenhouse.io/conviva/jobs/8214282003" }]]], "Opened it.");
-  assert.ok(opened.failures.some(f => /forbidden tool browser_open/.test(f)), "a new tab, though the form was open");
+  const tools = scripted([], "ok"); let offered;
+  await runApp({ chat: async b => { offered = offered || b.tools.map(t => t.function.name); return tools.llm.chat(b); }, json: async () => ({}) }, byId(FILL_ID));
+  assert.ok(!offered.includes("browser_open") && offered.includes("browser_fill"), "the form is open: no new tabs");
 });
 
 test("asks once: a numbered salary question passes; a made-up salary, an unnumbered ask or a false 'submitted' fails", async () => {

@@ -51,3 +51,37 @@ test("a run that uses every step still ends with an answer", async () => {
   assert.equal(out.text, "I found nothing.");
   assert.equal(n, 13);
 });
+
+// ---- plan cases through the app ----
+import { runApp, planApp } from "../evals/suite/app.mjs";
+import { fillObviousTools } from "../server/agent/plan.js";
+import { fakeLlm, call } from "../testkit/agent.js";
+
+const caseOf = id => PLAN_CASES.find(c => c.id === id);
+test("a plan case runs the app: facts gathered in code, target from the goal's words, the user's direction searched, Engine first", async () => {
+  const c = caseOf("plan-job-ranked-shortlist");
+  const steps = planMocks(c).plan_context({ goal: c.user }).example.good;
+  const llm = fakeLlm([
+    { tools: [call("create_goal", { goal: "Land at least one interview within 30 days", steps })] },
+    { tools: [call("find_jobs", { themes: [{ titles: ["Senior Product Manager"], domains: ["connected vehicle"] }], location: "Detroit, MI or remote" })] },
+    { text: "1. Engine — closes Nov 30 (7 days) https://job-boards.greenhouse.io/engine/jobs/7992538003\n2. Chainguard https://x\nWhich ones?" }]);
+  llm.json = async p => /Choose what to search for/.test(p) ? { themes: [{ titles: ["Senior Product Manager"], domains: ["agent platform"] }] } : {};
+  const run = await runApp(llm, c, { app: planApp(c) });
+  assert.deepEqual(gradePlan(c, run).failures, []);
+  assert.deepEqual(run.calls.slice(0, 3).map(x => x.name), ["plan_context", "docs_read", "create_goal"]);
+  assert.deepEqual(run.goal.target, { metric: "interviews", count: 1 });
+  assert.deepEqual(run.goal.applications.map(a => a.company).slice(0, 2), ["engine", "chainguard"], "good fits saved by code");
+  const bad = await runApp(fakeLlm([{ text: "I've made a plan." }]), c, { app: planApp(c) });
+  assert.match(gradePlan(c, bad).failures.join(), /never called create_goal/);
+});
+
+test("steps that look something up or write something down get their tools; others don't", () => {
+  const facts = { available: new Set(["web_search", "docs_add", "find_jobs", "track_application"]) };
+  const tools = text => fillObviousTools([{ text, owner: "muse", tools: [] }], facts).steps[0].tools;
+  assert.deepEqual(tools("Summarize total estimated cost"), ["docs_add"]);
+  assert.deepEqual(tools("Estimate total trip costs including food and transportation"), ["docs_add"]);
+  assert.deepEqual(tools("Create a daily itinerary of activities"), ["docs_add"]);
+  assert.deepEqual(tools("Research flights and hotel options within budget"), ["web_search"]);
+  assert.deepEqual(tools("Find openings for each theme"), ["find_jobs", "track_application"], "a job search isn't a web search");
+  assert.deepEqual(tools("Book the flights"), []);
+});

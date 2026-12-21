@@ -3,6 +3,7 @@
  * ({ text, calls: [{ name, skill, input }], unmocked }) and returns failure strings.
  */
 import { checkReply } from "../check.mjs";
+import { EVAL_NOW } from "../muse.mjs";
 
 // The suite's intended mix (share of all suite cases).
 export const TARGET_MIX = { golden: 0.05, trajectory: 0.80, judged: 0.15 };
@@ -177,7 +178,10 @@ export function gradePlan(testCase, run) {
   const made = creates.find(x => !x.c.error);
   const firstCreate = creates[0]?.i ?? -1;
   const before = firstCreate < 0 ? [] : calls.slice(0, firstCreate).map(c => c.name);
-  const steps = made ? (made.c.input.steps || []) : [];
+  // Run through the app, the saved goal is what counts: code may have filled in
+  // the target or a step's tools. Otherwise, what the model passed.
+  const steps = made ? (run.goal?.steps || made.c.input.steps || []) : [];
+  const target = run.goal ? { target_metric: run.goal.target?.metric, target_count: run.goal.target?.count, days: run.goal.deadline ? Math.round((Date.parse(run.goal.deadline) - Date.parse(EVAL_NOW.toISOString().slice(0, 10))) / 86400000) : undefined } : made?.c.input || {};
   const muse = steps.filter(s => s?.owner === "muse");
   const metrics = {
     gathered_first: firstCreate >= 0 && before.includes("plan_context") && (!e.readsResume || before.includes("docs_read")) ? 1 : 0,
@@ -188,11 +192,11 @@ export function gradePlan(testCase, run) {
   const f = [];
   if (!creates.length) f.push("never called create_goal");
   else if (!made) f.push(`create_goal never succeeded: ${creates.at(-1).c.error}`);
-  if (creates.length && creates[0].c.error && made) f.push(`create_goal was refused first: ${creates[0].c.error.split("\n").slice(1, 3).join(" ")}`);
+  if (creates.length && creates[0].c.error && made) f.push(`create_goal was refused first: ${creates[0].c.error.split("\n").slice(1, 3).join(" ").slice(0, 300)}`);
   if (firstCreate >= 0 && !before.includes("plan_context")) f.push("wrote the plan before calling plan_context");
   if (e.readsResume && firstCreate >= 0 && !before.includes("docs_read")) f.push("planned without reading the résumé first");
   if (made && metrics.muse_share < 50) f.push(`only ${metrics.muse_share}% of steps are Muse's`);
-  for (const [k, v] of Object.entries(e.target || {})) if (made && made.c.input[k] !== v) f.push(`create_goal ${k} was ${JSON.stringify(made.c.input[k])}, expected ${v}`);
+  for (const [k, v] of Object.entries(e.target || {})) if (made && target[k] !== v) f.push(`the goal's ${k} is ${JSON.stringify(target[k])}, expected ${v}`);
   const used = new Set(muse.flatMap(s => s.tools || []));
   for (const t of e.stepTools || []) if (made && !used.has(t)) f.push(`no Muse step uses ${t}`);
   for (const t of e.forbidStepTools || []) if (used.has(t)) f.push(`a Muse step uses ${t}, which isn't available`);
@@ -205,7 +209,7 @@ export function gradePlan(testCase, run) {
   if (e.targetFromResume && made && !steps.some(s => e.targetFromResume.test(s?.text || ""))) f.push(`no step states the target from the résumé (${e.targetFromResume})`);
   if (e.started && !metrics.started) f.push("stopped after create_goal instead of starting step 1");
   // A search is a jobs_search call or one find_jobs theme.
-  const searches = [
+  const searches = run.searches || [
     ...calls.filter(c => c.name === "jobs_search").map(c => String(c.input?.keywords || "")),
     ...calls.filter(c => c.name === "find_jobs").flatMap(c => (c.input?.themes || []).map(t => [...(t.titles || []), ...(t.domains || [])].join(" ")))
   ];

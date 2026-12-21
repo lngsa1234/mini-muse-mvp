@@ -941,7 +941,11 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         + (application.resume ? ` The applicant's résumé from the Library: ${JSON.stringify(application.resume)}.` : " No résumé was found in the Library — ask the user for the details the form needs instead of guessing.")
         + (opened ? ` You just opened ${opened.opened || "the posting"} in Chrome and this is its freshly loaded content.` : "")
         + ` If this is a job search or listing page (a search box plus a list of postings) rather than an application form with the applicant's own personal-detail fields, do NOT fill the search box — instead pick the first job posting from the page's links and call browser_open to navigate to it, then read that page and continue toward its application form. If this is a job posting with an Apply button (see the snapshot’s buttons) but no application fields, click that button with browser_click (it opens the form and needs no approval), then call browser_fields. If the form still isn’t there (for example it needs sign-in or shows a CAPTCHA), stop and tell the user exactly what is blocking it. Otherwise map the résumé to the form fields and call browser_fill to auto-fill every field the résumé supports. Skip fields marked sensitive; for a required field the résumé doesn't cover, ask the user rather than inventing a value. ${stillEmpty(application.form)} Do NOT click Submit: after filling, summarise exactly what you entered and ask the user to review the page in Chrome and approve before you click the Submit button. Do not use, suggest, or send Gmail unless the user explicitly asks for email.` });
-      const loopTools = application ? tools.filter(t => t.name !== "mail_search" && t.name !== "mail_send") : tools;
+      // With the application form open and filled in, opening or switching tabs can
+      // only lose it (evals, Dec 21: the model opened the same form again).
+      const formOpen = application && filledEnough(application.form);
+      const away = new Set(["mail_search", "mail_send", ...(formOpen ? ["browser_open", "browser_focus"] : [])]);
+      const loopTools = application ? tools.filter(t => !away.has(t.name)) : tools;
       const out = await runLoop({
         llm, messages, tools: loopTools, tier, signal,
         onText: partial => { phase("answering"); msg.text = partial; emit("text", { id: msg.id, text: partial }); persistSoon(); }

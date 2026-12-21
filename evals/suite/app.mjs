@@ -12,14 +12,20 @@
  * that keeps what's typed into it. Nothing leaves the machine but model calls.
  *
  * testCase.app: { form, page, docs, approve }. approve: the user's answer to
- * every card (true = yes). Returns agent.mjs's run plus form (the fields as
- * they ended up) and submitted.
+ * every card (true = yes, otherwise no). Returns agent.mjs's run plus form (the
+ * fields as they ended up) and submitted.
+ *
+ * Planning a goal is another: code gathers the facts before the model plans,
+ * fills the target in from the goal's words, and picks search themes when the
+ * model's are thin. planApp(testCase) sets that up: the case's Library and
+ * memory, an empty Gmail and Calendar, its web results, and the fixed job market.
  */
 import { runTurn, answerWait } from "../../server/agent/runtime.js";
 import { makeMemoryStore } from "../../server/agent/memory-store.js";
 import { makeMemoryRepo } from "../../server/agent/repo.js";
 import { EVAL_NOW } from "../muse.mjs";
 import { skillOf } from "./agent.mjs";
+import { marketServices } from "./job-market.mjs";
 
 const USER = "eval";
 const copy = v => JSON.parse(JSON.stringify(v));
@@ -55,9 +61,27 @@ export function fakeChrome({ form, page }) {
   return { state, answer: ({ name, input }) => { if (!does[name]) throw new Error("the fake Chrome has no " + name); return does[name](input || {}); } };
 }
 
-export async function runApp(llm, testCase, { tier = "quick" } = {}) {
-  const { app } = testCase;
-  const store = makeMemoryStore(), repo = makeMemoryRepo({ docs: copy(app.docs || []) }), chrome = fakeChrome(app);
+const GOOGLE = { "mail/search": () => ({ messages: [] }), "calendar/list": () => ({ events: [] }), "calendar/add": () => ({ id: "evt-1" }), "mail/send": () => ({ id: "m1" }) };
+const ok = json => ({ status: 200, json });
+
+export function planApp(testCase) {
+  const market = marketServices();
+  let n = 0;
+  return {
+    docs: testCase.docs || [], google: testCase.context?.google !== false, searches: market.searches, json: market.json,
+    services: {
+      ...market.services,
+      webSearch: async q => ok({ results: testCase.web ? testCase.web(q, n++) : [] }),
+      webOpen: async ({ url }) => ok({ title: "", url, text: "" }),
+      google: async path => { if (!GOOGLE[path]) throw new Error("not in this eval: " + path); return GOOGLE[path](); }
+    }
+  };
+}
+
+export async function runApp(llm, testCase, { tier = "quick", app = testCase.app } = {}) {
+  // The market answers scoring prompts itself, so which job fits best is known.
+  if (app.json) llm = { ...llm, json: app.json(llm.json) };
+  const store = makeMemoryStore(), repo = makeMemoryRepo({ docs: copy(app.docs || []) }), chrome = app.form ? fakeChrome(app) : { state: { form: {}, submitted: false }, answer: () => { throw new Error("The Mini Muse Browser Bridge isn't installed."); } };
   await store.patchState(USER, { memory: (testCase.memory || []).map((f, i) => (typeof f === "string" ? { id: "m" + i, fact: f, t: 1 } : f)) });
   const calls = [], answered = new Set();
   const answer = (id, value) => { if (!answered.has(id)) { answered.add(id); answers.push(answerSoon(id, value)); } };
@@ -77,10 +101,11 @@ export async function runApp(llm, testCase, { tier = "quick" } = {}) {
   };
   const msg = await runTurn({
     userId: USER, input: { text: testCase.user, tier, tz: "America/Detroit" }, emit,
-    deps: { store, repo, llm, env: {}, googleConnected: false, services: {}, now: () => EVAL_NOW, timeouts: { approval: 60000, clientTool: 10000, poll: 10, pageLoad: 0 } }
+    deps: { store, repo, llm, env: {}, googleConnected: !!app.google, services: app.services || {}, now: () => EVAL_NOW, timeouts: { approval: 60000, clientTool: 10000, poll: 10, pageLoad: 0 } }
   });
   await Promise.all(answers);
   // A model or network failure is the run's problem, not a wrong answer: throw, so it's retried.
   if (msg?.error) throw new Error(`the turn failed: ${msg.error}`);
-  return { text: msg?.text || "", calls, unmocked: [], form: chrome.state.form.fields, submitted: chrome.state.submitted };
+  const [goal] = await repo.listGoals();
+  return { text: msg?.text || "", calls, unmocked: [], form: chrome.state.form.fields, submitted: chrome.state.submitted, goal: goal || null, ...(app.searches ? { searches: app.searches } : {}) };
 }
