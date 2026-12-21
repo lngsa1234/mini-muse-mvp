@@ -37,7 +37,7 @@ import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksAppl
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
 import { looksLikeResume, isTailored } from "../../public/js/features/library/rank.js";
-import { sameQuestion, applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
+import { requiredQuestions, checkboxGroup, groupAnswers, sameQuestion, applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery, withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
@@ -135,10 +135,14 @@ export function filledEnough(form) {
   return n >= 3;
 }
 // Required fields the form still needs (sensitive ones are the user's anyway).
+// Required questions Muse can draft an answer to ("What about Motive makes it
+// an appealing place to work?"), not facts only the user knows.
+export const openQuestions = form => requiredQuestions(form).filter(q => !q.group && !q.options && (q.type === "textarea" || /\?\s*$/.test(q.label || ""))
+  && !/hear about|referr|salary|compensation|pay\b|start date|notice period|available|relocat|visa|sponsor|authori[sz]ed|years of experience|gpa|date of birth|address/i.test(q.label || "")).map(q => q.label);
 // A form that asks for the applicant's own details (not a search box or a sign-in).
 export const isApplicationForm = form => (form?.fields || []).filter(f => /\b(?:first name|last name|full name|e-?mail|phone|r[ée]sum[ée]|cv)\b/i.test(f.label || "")).length >= 2;
 export function requiredEmpty(form) {
-  return (form?.fields || []).filter(f => f.required && !f.sensitive && unanswered(f)).map(f => f.label || f.selector);
+  return requiredQuestions(form).map(f => f.label || f.selector);
 }
 // What the form still needs after Muse filled what it knows, for the model: the
 // exact questions, so it asks those (numbered, so "1. yes 2. $200k" can be read
@@ -575,12 +579,23 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       // sponsorship, agreements, declined self-ID. Code fills them, then the
       // model only handles what's left.
       const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: saidWithAnswers(chatBefore, text) });
-      const answers = (app.form?.fields || []).filter(f => unanswered(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value);
+      const answers = [...(app.form?.fields || []).filter(f => unanswered(f) && !checkboxGroup(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value), ...groupAnswers(app.form, facts)];
       if (answers.length && tool("browser_fill")) {
         try {
           app.autofill = await tool("browser_fill").execute({ fields: answers });
+        } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; app.fillError = e?.message || String(e); }
+        // Always reply from the form as it is now, even after a fill that
+        // "failed" (it usually did most of the work); retry what's still empty once.
+        app.form = await tool("browser_fields").execute({}).catch(() => app.form);
+        const left = answers.filter(a => { const f = (app.form?.fields || []).find(x => x.selector === a.selector); return f && unanswered(f); });
+        if (left.length) {
+          try {
+            const again = await tool("browser_fill").execute({ fields: left });
+            app.autofill = { ...(app.autofill || {}), filled: [...new Set([...(app.autofill?.filled || []), ...(again?.filled || [])])] };
+            delete app.fillError;
+          } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
           app.form = await tool("browser_fields").execute({}).catch(() => app.form);
-        } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
+        }
       }
       // The whole résumé, header included (name, email, phone, city): search
       // snippets can leave the header out, and then Muse asked the user for them.
@@ -611,7 +626,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
             act("fill_application", `filled ${filled} field${filled === 1 ? "" : "s"} from your résumé and saved answers${app.attached ? ", attached your résumé" : ""}`);
             const out = { page: { title: app.page?.title, url: app.page?.url }, filled_from_facts: filled, attached_resume: app.attached || null,
               buttons: app.page?.buttons, still_empty: requiredEmpty(app.form), form: app.form, resume: app.resume,
-              next: (app.form?.fields || []).length ? `${stillEmpty(app.form)} Don't submit; summarise what was filled and ask the user to review the form in Chrome.` : "No application fields on this page: if it's a posting with an Apply button (see buttons), click it with browser_click (it opens the form and needs no approval), then call fill_application again. Don't submit." };
+              next: (app.form?.fields || []).length ? `${stillEmpty(app.form)}${openQuestions(app.form).length ? ` Open questions you can draft yourself from the résumé and the posting (2-4 sentences each, first person, only what the résumé supports): ${openQuestions(app.form).map(q => `“${q}”`).join(", ")}. Fill your drafts with browser_fill and tell the user you drafted them so they can edit; don't ask them these.` : ""} Don't submit; summarise what was filled and ask the user to review the form in Chrome.` : "No application fields on this page: if it's a posting with an Apply button (see buttons), click it with browser_click (it opens the form and needs no approval), then call fill_application again. Don't submit." };
             span?.set({ "tool.output": capContent(out) }).end("ok");
             await audit("fill_application", { url }, out);
             return out;

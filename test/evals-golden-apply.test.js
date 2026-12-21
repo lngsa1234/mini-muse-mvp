@@ -121,3 +121,10 @@ test("isApplicationForm tells an application from a search box", async () => {
   assert.equal(isApplicationForm({ fields: [{ label: "First Name" }, { label: "Email" }] }), true);
   assert.equal(isApplicationForm({ fields: [{ label: "Search jobs" }, { label: "Location" }] }), false);
 });
+
+test("slow form with a checkbox group (Motive, Dec 21): filled as on the page, and asked as a few questions", async () => {
+  const ID = "golden-apply-slow-form-checkbox-group";
+  const good = await runInApp(ID, [[["fill_application", {}]]], "I filled the Motive application from your résumé and saved answers and attached your résumé. I drafted the answer to “What about Motive makes it an appealing place to work?”: please check it in Chrome.\n\nTwo questions:\n1. What matters most to you at Motive? Pick any: Career Growth, Work-life Balance, Remote Work, Leadership, Compensation, Benefits, PTO, Career Stability, Culture, Company Outlook\n2. How did you hear about this opportunity?");
+  assert.deepEqual(good.failures, []);
+  assert.doesNotMatch(good.out.text, /\n\d+\. Career Growth\?/, "the app added no question per checkbox");
+});

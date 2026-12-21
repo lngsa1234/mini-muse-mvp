@@ -6,7 +6,7 @@ import { S } from "./schema.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
-import { isPlaceholder, unanswered, tidyFields } from "../applicant.js";
+import { isPlaceholder, unanswered, tidyFields, requiredQuestions } from "../applicant.js";
 import { isCodeStep, codeField } from "../confirm.js";
 
 // Once per turn, before any browser action: back to the tab of the application
@@ -108,7 +108,18 @@ export default {
         // Never type a placeholder ("[Your Email]") into a real application.
         const fake = resolved.filter(f => isPlaceholder(f.value));
         const list = resolved.filter(f => !isPlaceholder(f.value));
-        const out = list.length ? await relay(ctx, "browser_fill", { fields: list.map(({ selector, value }) => ({ selector, value })) }) : { filled: [], skipped: [], failed: [] };
+        let out;
+        try { out = list.length ? await relay(ctx, "browser_fill", { fields: list.map(({ selector, value }) => ({ selector, value })) }) : { filled: [], skipped: [], failed: [] }; }
+        catch (e) {
+          // The page stopped waiting, but the extension usually kept going
+          // (Motive, Dec 21: name, email and phone were in, the reply said
+          // they weren't). Read the form and report what's really there.
+          if (!/did not respond/i.test(e?.message || "")) throw e;
+          const now = await relay(ctx, "browser_fields", {}).catch(() => null);
+          if (!now) throw e;
+          const there = sel => { const f = now.fields.find(x => x.selector === sel); return f && !unanswered(f); };
+          out = { filled: list.filter(f => there(f.selector)).map(f => f.selector), skipped: [], failed: list.filter(f => !there(f.selector)).map(f => ({ selector: f.selector, error: "the page stopped waiting before this one was filled: call browser_fill again with just these" })), timedOut: true };
+        }
         // Check the site kept each value: read the form again.
         const after = (out?.filled || []).length ? await relay(ctx, "browser_fields", {}).catch(() => null) : null;
         const dropped = after ? (out.filled || []).filter(sel => { const f = after.fields.find(x => x.selector === sel); return f && unanswered(f); }) : [];
@@ -199,7 +210,7 @@ export default {
           throw new Error(`Not submitting: ${pageName(form)} ${filledCount(form) ? "isn't a job application" : "has nothing filled in, so it isn't an application ready to send"}. Tell the user which page you see; don't click anything there.`);
         }
         // No Submit card while a required field is empty or holds a placeholder.
-        const notReady = submits && form ? form.fields.filter(f => f.required && !f.sensitive && unanswered(f)) : [];
+        const notReady = submits && form ? requiredQuestions(form) : [];
         if (notReady.length) throw new Error(`Not ready to submit: these required fields are empty or hold a placeholder: ${notReady.map(f => f.label || f.selector).join("; ")}. Fill them with browser_fill from the résumé and memory; ask the user only for what neither says, in one message as a numbered list with the form's own question on each line.`);
         // The verification code after an approved Submit (entered by the runtime,
         // never by the model) finishes that same application: no second card.

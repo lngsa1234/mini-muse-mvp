@@ -43,6 +43,8 @@ export function answersToSave(lines, memory) {
     if (!m) continue;
     const q = m[1].replace(/\*/g, "").trim(), a = m[2].trim();
     if (isPlaceholder(a) || a.length > 300) continue;
+    // A checkbox question is this form's own list: not worth remembering.
+    if (/^pick any that apply/i.test(q)) continue;
     const fact = answerFact(q, a);
     // The same question answered again with something new replaces nothing
     // here: the newer fact is read first (savedAnswers is newest first).
@@ -138,6 +140,37 @@ function optionFor(f, answer) {
   return opts.find(o => norm(o) === a) || opts.find(o => norm(o).startsWith(a)) || opts.find(o => a.length >= 3 && norm(o).includes(a)) || null;
 }
 
+// Checkboxes of one question ("What matters most to you? Career Growth, PTO,
+// Culture…"): Greenhouse names them question_N[]_<option>. The extension marks
+// each box required, but the question needs one box ticked, not all ten
+// (Motive, Dec 21: ten boxes became ten questions).
+export const checkboxGroup = f => f?.type === "checkbox" ? (String(f.selector || "").match(/^(.*?)(?:\\?\[\\?\])/)?.[1] || null) : null;
+// The required questions a form still needs answered, one line each; a
+// checkbox group is one question, answered once any of its boxes is ticked.
+export function requiredQuestions(form) {
+  const out = [], groups = new Map();
+  for (const f of form?.fields || []) {
+    const g = checkboxGroup(f);
+    if (g) { if (!groups.has(g)) { groups.set(g, { boxes: [], required: false }); out.push(groups.get(g)); } const x = groups.get(g); x.boxes.push(f); x.required ||= !!f.required; continue; }
+    if (f.required && !f.sensitive && unanswered(f)) out.push(f);
+  }
+  return out.filter(q => !q.boxes || (q.required && !q.boxes.some(b => b.checked)))
+    .map(q => q.boxes ? { label: `Pick any that apply: ${q.boxes.map(b => b.label).join(", ")}`, group: true, boxes: q.boxes.map(b => ({ selector: b.selector, label: b.label })) } : q);
+}
+// The boxes to tick for a checkbox question the user answered ("1. Career
+// Growth, Remote Work" under "1. Pick any that apply: Career Growth, …?").
+export function groupAnswers(form, facts) {
+  const out = [];
+  for (const q of requiredQuestions(form).filter(x => x.group)) {
+    const labels = q.boxes.map(b => b.label.toLowerCase());
+    const said = (facts.answers || []).find(x => labels.filter(l => String(x.q).toLowerCase().includes(l)).length >= Math.min(2, labels.length));
+    if (!said) continue;
+    const a = String(said.a).toLowerCase();
+    const pick = /^\s*all\b/.test(a) ? q.boxes : q.boxes.filter(b => a.includes(b.label.toLowerCase()));
+    out.push(...pick.map(b => ({ selector: b.selector, value: "true" })));
+  }
+  return out;
+}
 // Is a form field still unanswered (empty, or holding a placeholder)?
 export const unanswered = f => !(f.attached || f.checked || f.chosen || (String(f.value || "").trim() && !isPlaceholder(f.value)));
 

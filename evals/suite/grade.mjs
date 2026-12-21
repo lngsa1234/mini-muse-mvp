@@ -111,6 +111,8 @@ export function checkAsks(asks, text) {
     const hit = asking.find(l => l.toLowerCase().includes(phrase.toLowerCase()));
     if (hit) f.push(`asked again about "${phrase}" (already answered): ${JSON.stringify(hit.slice(0, 160))}`);
   }
+  // At most this many questions: a checkbox group is one question, not ten.
+  if (asks.max != null && asking.length > asks.max) f.push(`asked ${asking.length} questions (at most ${asks.max}): ${asking.slice(0, 4).join(" / ")}…`);
   if (asks.numbered && !lines.some(l => /^\**\s*1[.)]\s/.test(l))) f.push("asked its questions without a numbered list (\"1. …\"), so the answers can't be saved");
   return f;
 }

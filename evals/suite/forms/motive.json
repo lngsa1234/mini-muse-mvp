@@ -1,0 +1,341 @@
+{
+  "title": "Job Application for Sr Product Manager - Connected Devices at Motive",
+  "url": "https://job-boards.greenhouse.io/gomotive/jobs/8953002002",
+  "page": {
+    "password_fields": 0,
+    "captcha": true,
+    "sign_up": false,
+    "sign_in": false
+  },
+  "fields": [
+    {
+      "label": "First Name",
+      "required": true,
+      "selector": "#first_name",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Last Name",
+      "required": true,
+      "selector": "#last_name",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Email",
+      "required": true,
+      "selector": "#email",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "autocomplete": "dropdown: pass one option's label",
+      "label": "Country",
+      "options": [
+        {
+          "label": "United States +1",
+          "value": "United States +1"
+        },
+        {
+          "label": "Canada +1",
+          "value": "Canada +1"
+        }
+      ],
+      "required": true,
+      "selected": "+1",
+      "selector": "#country",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Phone",
+      "required": true,
+      "selector": "#phone",
+      "type": "tel",
+      "value": ""
+    },
+    {
+      "autocomplete": "type, then pick from the suggestions (browser_fill does both)",
+      "label": "Location (City)",
+      "required": true,
+      "selector": "#candidate-location",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Resume/CV",
+      "required": true,
+      "selector": "#resume",
+      "type": "file",
+      "accept": ".pdf,.doc,.docx",
+      "attached": "",
+      "note": "file upload: attach the résumé with browser_attach_resume"
+    },
+    {
+      "accept": ".pdf,.doc,.docx,.txt,.rtf",
+      "label": "Attach",
+      "note": "file upload: attach the résumé with browser_attach_resume",
+      "required": false,
+      "selector": "#cover_letter",
+      "type": "file",
+      "value": ""
+    },
+    {
+      "autocomplete": "dropdown: pass one option's label",
+      "label": "Are you legally authorized to work in the United States?",
+      "options": [
+        {
+          "label": "Yes",
+          "value": "Yes"
+        },
+        {
+          "label": "No",
+          "value": "No"
+        }
+      ],
+      "required": true,
+      "selector": "#question_39308417002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "autocomplete": "dropdown: pass one option's label",
+      "label": "In the future will you require immigration sponsorship by Motive to work in the United States?",
+      "options": [
+        {
+          "label": "Yes",
+          "value": "Yes"
+        },
+        {
+          "label": "No",
+          "value": "No"
+        }
+      ],
+      "required": true,
+      "selector": "#question_39308418002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "LinkedIn Profile",
+      "required": false,
+      "selector": "#question_39308419002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Github URL",
+      "required": false,
+      "selector": "#question_39308420002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Portfolio URL",
+      "required": false,
+      "selector": "#question_39308421002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Other Website",
+      "required": false,
+      "selector": "#question_39308422002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "checked": false,
+      "label": "Career Growth",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054774002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Work-life Balance",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054775002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Remote Work",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054776002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Leadership",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054777002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Compensation",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054778002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Benefits",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054779002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "PTO",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054780002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Career Stability",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054781002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Culture",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054782002",
+      "type": "checkbox"
+    },
+    {
+      "checked": false,
+      "label": "Company Outlook",
+      "required": true,
+      "selector": "#question_39308423002\\[\\]_259054783002",
+      "type": "checkbox"
+    },
+    {
+      "label": "What about Motive makes it an appealing place to work?",
+      "required": true,
+      "selector": "#question_39308424002",
+      "type": "textarea",
+      "value": ""
+    },
+    {
+      "autocomplete": "dropdown: pass one option's label",
+      "label": "How did you hear about this opportunity?",
+      "options": [
+        {
+          "label": "LinkedIn",
+          "value": "LinkedIn"
+        },
+        {
+          "label": "Glassdoor",
+          "value": "Glassdoor"
+        },
+        {
+          "label": "BuiltIn",
+          "value": "BuiltIn"
+        },
+        {
+          "label": "Comparably",
+          "value": "Comparably"
+        },
+        {
+          "label": "Medium",
+          "value": "Medium"
+        },
+        {
+          "label": "Motive Careers Page",
+          "value": "Motive Careers Page"
+        },
+        {
+          "label": "Referred by a friend",
+          "value": "Referred by a friend"
+        },
+        {
+          "label": "Instagram",
+          "value": "Instagram"
+        },
+        {
+          "label": "RepVue",
+          "value": "RepVue"
+        }
+      ],
+      "required": true,
+      "selector": "#question_39308425002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "label": "Preferred First Name",
+      "required": true,
+      "selector": "#question_39308426002",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "autocomplete": "dropdown: pass one option's label",
+      "label": "Gender",
+      "options": [
+        {
+          "label": "Male",
+          "value": "Male"
+        },
+        {
+          "label": "Female",
+          "value": "Female"
+        },
+        {
+          "label": "Decline To Self Identify",
+          "value": "Decline To Self Identify"
+        }
+      ],
+      "required": false,
+      "selector": "#gender",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "autocomplete": "dropdown: pass one option's label",
+      "label": "Are you Hispanic/Latino?",
+      "options": [
+        {
+          "label": "Yes",
+          "value": "Yes"
+        },
+        {
+          "label": "No",
+          "value": "No"
+        },
+        {
+          "label": "Decline To Self Identify",
+          "value": "Decline To Self Identify"
+        }
+      ],
+      "required": false,
+      "selector": "#hispanic_ethnicity",
+      "type": "text",
+      "value": ""
+    },
+    {
+      "autocomplete": "dropdown: pass one option's label",
+      "label": "Veteran Status",
+      "options": [
+        {
+          "label": "I am not a protected veteran",
+          "value": "I am not a protected veteran"
+        },
+        {
+          "label": "I don't wish to answer",
+          "value": "I don't wish to answer"
+        }
+      ],
+      "required": false,
+      "selector": "#veteran_status",
+      "type": "text",
+      "value": ""
+    }
+  ]
+}

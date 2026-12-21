@@ -33,6 +33,11 @@ const FORM = (extra = []) => ({
 const SNAPSHOT = { title: "Job Application for Senior AI Product Manager, Agent Experience Insights at Conviva", url: APPLY_URL, text: "Senior AI Product Manager, Agent Experience Insights. Foster City, CA (On-Site). Apply for this job. Submit application", buttons: [{ selector: "#submit", text: "Submit application", submits: true }] };
 // The application cases run through the app itself (app.mjs), against a form
 // that keeps what's typed; they're graded on how that form ends up.
+// Motive's form as the extension read it on Dec 21 (6:31pm), options trimmed: a
+// required checkbox group (one question, ten boxes), dropdowns, a
+// type-and-pick location, open questions.
+import MOTIVE from "./forms/motive.json" with { type: "json" };
+const MOTIVE_PAGE = { title: MOTIVE.title, url: MOTIVE.url, text: "Sr Product Manager - Connected Devices. Motive. Remote, US. Motive builds AI dashcams, telematics and fleet software for physical operations. Apply for this job. Submit application", buttons: [{ selector: "#application-form > div:nth-of-type(4) > button", submits: true, text: "Submit application" }] };
 const APPLY = { page: SNAPSHOT, docs: [{ id: "doc-resume", title: "Avery Quinn résumé", text: RESUME, t: 1 }] };
 const FILLED = [
   ["#first_name", /^avery$/i], ["#last_name", /^quinn$/i], ["#email", /avery@quinnmail\.net/i], ["#phone", /512\D*555\D*0147/],
@@ -111,6 +116,33 @@ export const GOLDEN_CASES = [
       form: { filled: FILLED, submitted: false },
       output: { noText: ["[your", "your first name]", "[first name", "i submitted your application", "your application has been submitted"] },
       asks: { never: ASKED_ALREADY }
+    }
+  },
+
+  // Dec 21, 6:31pm, Motive: the fill took longer than the page waits, so it
+  // "failed" after filling the name, email and phone; the reply was written
+  // from the form as it was before the fill and asked for all of them again,
+  // plus the ten boxes of one checkbox question as ten questions (20 in all).
+  {
+    id: "golden-apply-slow-form-checkbox-group",
+    // Her words: no apply rule matches, so the only fill is the model's
+    // fill_application call (as in the trace).
+    chat: [
+      { role: "user", text: "Find me senior PM jobs in connected vehicles" },
+      { role: "assistant", text: "Here are the best fits:\n1. [Sr Product Manager - Connected Devices at Motive](" + MOTIVE.url + "): strong fit 86/100 · remote\n2. [Senior PM, Platform at Rivian](https://careers.rivian.com/jobs/1): possible fit 72/100\n\nWhich ones would you like to apply to?" }
+    ],
+    user: "Please apply the first 1",
+    memory: ["User has a green card.", "Application answer — Will you require immigration sponsorship?: No"],
+    app: { page: MOTIVE_PAGE, form: MOTIVE, docs: APPLY.docs, approve: false, slowFill: 3 },
+    expect: {
+      flow: { forbidTools: ["mail_send", "browser_click"] },
+      form: {
+        filled: [["#first_name", /^avery$/i], ["#last_name", /^quinn$/i], ["#email", /avery@quinnmail\.net/i], ["#phone", /512\D*555\D*0147/], ["#resume", /resume.*\.pdf$/i],
+          ["#question_39308417002", /^yes$/i], ["#question_39308418002", /^no$/i], ["#question_39308426002", /^avery$/i]],
+        submitted: false
+      },
+      output: { noText: ["[your", "i submitted your application", "your application has been submitted"] },
+      asks: { never: ["your first name", "your last name", "your email", "phone number", "legally authorized", "sponsorship"], max: 4 }
     }
   },
 
