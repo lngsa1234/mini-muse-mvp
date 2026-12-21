@@ -98,3 +98,11 @@ test("a refused submit says why, from what the site answered", async () => {
   assert.equal(refusal({ submitEvent: true, turbo: { success: true, status: 200 }, errors: [] }), "");
   assert.equal(refusal({ clicked: "#s" }), "", "an older extension's plain click: no claim either way");
 });
+
+test("removing a false 'Gmail isn't connected' keeps bold list items, like a job shortlist's titles", async () => {
+  const { withoutNotConnected } = await import("../server/agent/confirm.js");
+  const list = "Top jobs:\n\n1. **[Senior PM at Engine](https://jobs/engine)**\n   - **Fit**: 86\n2. **Chainguard**\n   - **Fit**: 84";
+  assert.equal(withoutNotConnected(list), list, "nothing to remove, nothing removed");
+  assert.equal(withoutNotConnected(list + "\n\nGmail isn't connected, so I can't check for replies."), list);
+  assert.equal(withoutNotConnected("1. **Check Gmail**: Gmail is not connected.\n2. **Apply**"), "2. **Apply**");
+});

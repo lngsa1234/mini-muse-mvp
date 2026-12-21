@@ -289,7 +289,7 @@ const JOB_PLAYBOOK = `Job-search goal. Before create_goal:
 3. If there's no résumé, step 1 is a user step (why missing_info): add a résumé to the Library. Never invent a target.
 4. Then call create_goal right away. Don't call find_jobs or any other step's tools before it: they run after the goal is saved.
 Plan in this shape, keeping only steps whose tools are in can_do_now:
-- Set the target and themes from the résumé and what you know (muse; docs_search, docs_read) — mark it done right after create_goal, since docs_read already ran, and state the themes in one line inviting changes.
+- Set the target and themes from the résumé and what you know (muse; docs_search, docs_read) — write the actual titles, domains and location into the step's text ("Set target: <title> in <domains>, <city> or remote"), so the user sees what you'll search for; mark it done right after create_goal, since docs_read already ran, and state the themes in one line inviting changes.
 - Find, score and rank openings for the themes (muse; find_jobs, track_application) — one find_jobs call with the 2-3 themes and the location: it searches every theme, scores in parallel, ranks (open only, fits first, deadlines within two weeks first, then score, then pay) and broadens once by itself. Save only the good fits it ranks, at most 5. Muse can't search general job boards like Indeed or LinkedIn.
 - The user picks which jobs to apply to (user, why only_you) — don't tailor before they pick (a strong fit closing within 7 days: offer to start it now).
 - Write tailored résumés for the jobs they picked (muse; tailor_resume) — then the user reviews them (user, why review).

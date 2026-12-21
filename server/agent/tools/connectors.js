@@ -60,7 +60,7 @@ const mail = [
 const calendar = [
   { name: "calendar_list", parallel: true, connector: "calendar", writes: false, description: "Google Calendar connector. List primary-calendar events, optionally on or after from_date (YYYY-MM-DD).", inputSchema: { type: "object", properties: { from_date: S } },
     run: async ({ from_date }, ctx, h) => { const out = await ctx.services.google("calendar/list", { from_date: from_date || "" }); h.act(`${out.events.length} calendar events`); return out.events; } },
-  { name: "calendar_add", connector: "calendar", writes: true, description: "Google Calendar connector. Add an event to the user's primary calendar. start and end are ISO times.", inputSchema: { type: "object", properties: { title: S, start: S, end: S, notes: S }, required: ["title", "start"] },
+  { name: "calendar_add", connector: "calendar", writes: true, description: "Google Calendar connector. Add an event to the user's primary calendar. title: name who it's with (\"Interview with Acme: Senior PM\", \"Lunch with Priya\"). start and end are ISO times.", inputSchema: { type: "object", properties: { title: S, start: S, end: S, notes: S }, required: ["title", "start"] },
     run: async (input, ctx, h) => {
       const when = fmtWhen(input.start, ctx.tz);
       if (h.needsAsk("calendar")) {
