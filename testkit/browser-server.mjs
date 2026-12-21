@@ -109,7 +109,7 @@ app.all("/api/trace", (req, res) => {
   if (req.query.view === "turns") return ok(res, { turns: traces.map(t => toTurn({
     ...t.trace,
     rootAttributes: (t.spans.find(s => s.name === "agent.turn" && !s.parentSpanId) || t.spans.find(s => s.name === "agent.turn") || {}).attributes || {},
-    tools: t.spans.filter(s => s.name.startsWith("tool.")).map(s => ({ name: s.attributes?.["tool.name"] || s.name.slice(5), status: s.status })),
+    tools: t.spans.filter(s => s.name.startsWith("tool.")).map(s => ({ name: s.attributes?.["tool.name"] || s.name.slice(5), status: s.status, llm: t.spans.filter(j => j.name === "gen_ai.json" && j.parentSpanId === s.spanId).length })),
     grade: t.grade || null
   })) });
   if (req.query.id) { const t = traces.find(x => x.trace.traceId === req.query.id); return t ? ok(res, t) : ok(res, { error: "trace not found" }, 404); }

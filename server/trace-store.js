@@ -99,7 +99,8 @@ export async function listTurnRows(userId, limit = 50) {
     select t.*,
       (select sp.attributes from spans sp where sp.trace_id = t.trace_id and sp.name = 'agent.turn'
         order by sp.parent_span_id nulls first, sp.started_at limit 1) as root_attributes,
-      (select coalesce(json_agg(json_build_object('name', coalesce(sp.attributes->>'tool.name', substr(sp.name, 6)), 'status', sp.status)
+      (select coalesce(json_agg(json_build_object('name', coalesce(sp.attributes->>'tool.name', substr(sp.name, 6)), 'status', sp.status,
+                                  'llm', (select count(*) from spans j where j.trace_id = sp.trace_id and j.parent_span_id = sp.span_id and j.name = 'gen_ai.json'))
                                 order by sp.started_at), '[]'::json)
          from spans sp where sp.trace_id = t.trace_id and sp.name like 'tool.%') as tools,
       (select sp.attributes->'gen_ai.response.content' from spans sp where sp.trace_id = t.trace_id and sp.name = 'gen_ai.chat'

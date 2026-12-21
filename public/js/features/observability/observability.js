@@ -6,7 +6,8 @@
  * prompt, the tools called in order, the reply, and flags worth a look (an
  * error, a failed tool, a reply that claims an action no tool backs, the eval
  * judge's grade). Opening a row shows the turn as a story: prompt, each tool
- * with its real input and output, then the reply. "Show timing" adds the span
+ * with its real input and output and the model calls it made inside (scoring a
+ * job, writing a résumé), then the reply. "Show timing" adds the span
  * waterfall with the full LLM prompt/response and token usage.
  * The claim flag is what would have exposed the "résumé — done" hallucination:
  * the claim appears in the reply while no tool.* span ran.
@@ -43,7 +44,7 @@ function attrValue(v) {
 
 /* ---------- the table ---------- */
 const toolChips = tools => tools.length
-  ? tools.map(t => `<span class="obs-tool${t.ok ? "" : " bad"}" title="${t.ok ? "" : "failed"}">${esc(t.name)}</span>`).join(`<span class="obs-arrow">→</span>`)
+  ? tools.map(t => `<span class="obs-tool${t.ok ? "" : " bad"}" title="${t.ok ? "" : "failed"}">${esc(t.name)}</span>${t.llm ? `<span class="obs-llm" title="Model calls made inside this tool">+${t.llm} LLM</span>` : ""}`).join(`<span class="obs-arrow">→</span>`)
   : `<span class="muted">no tools</span>`;
 
 function flagChips(t) {
@@ -100,11 +101,47 @@ async function loadList() {
   }
 }
 
+/* ---------- model calls made inside a tool (gen_ai.json spans) ---------- */
+const tokens = at => (at["gen_ai.usage.input_tokens"] != null ? `${Number(at["gen_ai.usage.input_tokens"]).toLocaleString()} in / ${at["gen_ai.usage.output_tokens"] != null ? Number(at["gen_ai.usage.output_tokens"]).toLocaleString() : "?"} out tokens` : "");
+// The answer in one line: its summary, or the first ratings, or its start.
+function gist(answer) {
+  try {
+    const j = JSON.parse(String(answer).replace(/^\s*```(?:json)?|```\s*$/g, ""));
+    const ratings = j.scores && Object.entries(j.scores).map(([k, v]) => `${k} ${v}`).join(" · ");
+    if (ratings || j.summary) return [ratings, j.summary].filter(Boolean).join(" — ");
+    if (Array.isArray(j.themes)) return j.themes.map(t => `${[].concat(t.titles || []).join(" / ")}: ${[].concat(t.domains || []).join(", ")}`).join("; ");
+    if (Array.isArray(j.facts)) return j.facts.length ? j.facts.join("; ") : "nothing new";
+  } catch (_) { /* not JSON (or cut off): show its start */ }
+  return clip(answer, 160);
+}
+function llmCall(s) {
+  const at = s.attributes || {}, bad = s.status === "error";
+  const meta = [at["gen_ai.request.model"], ms(s.durationMs), tokens(at)].filter(Boolean).join(" · ");
+  const answer = attrValue(at["gen_ai.response.content"]);
+  return `<details class="obs-call${bad ? " bad" : ""}">
+    <summary><b>${esc(attrValue(at["gen_ai.purpose"]) || "Model call")}</b>${at["gen_ai.about"] ? ` ${esc(attrValue(at["gen_ai.about"]))}` : ""} <span class="muted">${esc(meta)}</span>${bad ? ` <span class="obs-flag error">failed${s.statusMessage ? ": " + esc(clip(s.statusMessage, 120)) : ""}</span>` : ""}
+      ${answer ? `<div class="obs-gist">${esc(gist(answer))}</div>` : ""}</summary>
+    ${at["gen_ai.using"] ? `<p class="note">Read: ${esc(attrValue(at["gen_ai.using"]))}</p>` : ""}
+    <div class="obs-io"><div class="ak">Prompt</div><pre>${esc(attrValue(at["gen_ai.prompt"]) || "—")}</pre></div>
+    <div class="obs-io"><div class="ak">Answer</div><pre>${esc(answer || "—")}</pre></div>
+  </details>`;
+}
+function llmCalls(calls) {
+  if (!calls.length) return "";
+  const sum = k => calls.reduce((n, s) => n + (Number(s.attributes?.[k]) || 0), 0);
+  const total = sum("gen_ai.usage.input_tokens") ? ` · ${tokens({ "gen_ai.usage.input_tokens": sum("gen_ai.usage.input_tokens"), "gen_ai.usage.output_tokens": sum("gen_ai.usage.output_tokens") })} in total` : "";
+  return `<div class="obs-calls"><div class="ak">${calls.length} LLM call${calls.length === 1 ? "" : "s"} inside this tool<span class="muted">${esc(total)}</span></div>${calls.map(llmCall).join("")}</div>`;
+}
+
 /* ---------- the open turn: story first, timing on request ---------- */
 function story(spans) {
   const root = spans.find(s => s.name === "agent.turn" && !s.parentSpanId) || spans.find(s => s.name === "agent.turn") || {};
   const a = root.attributes || {};
-  const steps = [...spans].filter(s => s.name === "gen_ai.chat" || String(s.name).startsWith("tool.")).sort((x, y) => x.startedAt - y.startedAt);
+  const byTime = (x, y) => x.startedAt - y.startedAt;
+  const toolIds = new Set(spans.filter(s => String(s.name).startsWith("tool.")).map(s => s.spanId));
+  const inner = [...spans].filter(s => s.name === "gen_ai.json").sort(byTime);
+  // A model call no tool made (the memory pass after the reply) is its own step.
+  const steps = [...spans].filter(s => s.name === "gen_ai.chat" || String(s.name).startsWith("tool.") || (s.name === "gen_ai.json" && !toolIds.has(s.parentSpanId))).sort(byTime);
   const row = turns.find(t => t.traceId === root.traceId);
   const prompt = a["agent.input.text"] != null ? attrValue(a["agent.input.text"]) : row?.prompt ?? null;
   const reply = a["agent.output.text"] != null ? attrValue(a["agent.output.text"])
@@ -116,11 +153,13 @@ function story(spans) {
       const tok = at["gen_ai.usage.input_tokens"] != null ? ` · ${at["gen_ai.usage.input_tokens"]} in / ${at["gen_ai.usage.output_tokens"] ?? "?"} out tokens` : "";
       return `<li class="obs-step model">Muse thinks${n ? ` and calls ${n} tool${n > 1 ? "s" : ""}` : " and answers"} <span class="muted">${ms(s.durationMs)}${esc(tok)}</span></li>`;
     }
+    if (s.name === "gen_ai.json") return `<li class="obs-step">${llmCall(s)}</li>`;
     const name = at["tool.name"] || s.name.slice(5);
     const bad = s.status === "error";
     return `<li class="obs-step tool${bad ? " bad" : ""}">
       <div class="obs-step-h"><span class="obs-tool${bad ? " bad" : ""}">${esc(name)}</span>${bad ? `<span class="obs-flag error">failed${s.statusMessage ? ": " + esc(clip(s.statusMessage, 120)) : ""}</span>` : ""}<span class="muted">${ms(s.durationMs)}</span></div>
       <div class="obs-io"><div class="ak">Input</div><pre>${esc(attrValue(at["tool.input"]) || "—")}</pre></div>
+      ${llmCalls(inner.filter(j => j.parentSpanId === s.spanId))}
       <div class="obs-io"><div class="ak">Output</div><pre>${esc(attrValue(at["tool.output"]) || "—")}</pre></div>
     </li>`;
   }).join("");

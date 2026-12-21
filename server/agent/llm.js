@@ -84,6 +84,13 @@ export async function readStream(body, onText) {
   return { text, toolUses, assistantMessage, stopReason, usage };
 }
 
+function parseJson(text) {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+  let raw = (fenced ? fenced[1] : text).trim();
+  if (raw[0] !== "[" && raw[0] !== "{") { const m = raw.match(/[\[{][\s\S]*[\]}]/); if (m) raw = m[0]; }
+  try { return JSON.parse(raw); } catch (_) { throw new LlmError("The model didn't return valid JSON.", "invalid_json"); }
+}
+
 export function makeLlm({ env = process.env, fetchImpl = fetch } = {}) {
   async function post(body, signal) {
     const up = buildUpstreamRequest(body, env);
@@ -124,15 +131,32 @@ export function makeLlm({ env = process.env, fetchImpl = fetch } = {}) {
       }
     },
 
-    // One-shot JSON (score_fit). Returns the parsed object.
-    async json(prompt, { tier = "default", signal } = {}) {
-      const res = await post({ tier, stream: false, max_tokens: 1024, messages: [{ role: "user", content: String(prompt) }] }, signal);
-      const data = await res.json();
-      const text = data.choices?.[0]?.message?.content || "";
-      const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-      let raw = (fenced ? fenced[1] : text).trim();
-      if (raw[0] !== "[" && raw[0] !== "{") { const m = raw.match(/[\[{][\s\S]*[\]}]/); if (m) raw = m[0]; }
-      try { return JSON.parse(raw); } catch (_) { throw new LlmError("The model didn't return valid JSON.", "invalid_json"); }
+    // One-shot JSON: a single question a tool (or the memory pass) asks, outside
+    // the chat. Returns the parsed object. Recorded as a gen_ai.json span under
+    // the tool that asked. purpose: what it's for ("Score fit"); about: what it's
+    // on ("Acme · Senior PM"); using: the document it read (the résumé's title).
+    async json(prompt, { tier = "default", signal, purpose, about, using } = {}) {
+      const body = { tier, stream: false, max_tokens: 1024, messages: [{ role: "user", content: String(prompt) }] };
+      const span = startChildSpan("gen_ai.json", { kind: SPAN_KIND.LLM });
+      span?.set({
+        "gen_ai.system": "openai", "gen_ai.request.model": routeModel(body, env), "gen_ai.request.tier": tier,
+        "gen_ai.purpose": purpose || "One-shot question", "gen_ai.about": capContent(about), "gen_ai.using": capContent(using),
+        "gen_ai.prompt": capContent(String(prompt))
+      });
+      try {
+        const res = await post(body, signal);
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content || "";
+        const u = data.usage;
+        // Set before parsing, so an answer that isn't valid JSON can be read too.
+        span?.set({
+          "gen_ai.response.content": capContent(text), "gen_ai.response.finish_reason": data.choices?.[0]?.finish_reason || null,
+          ...(u ? { "gen_ai.usage.input_tokens": u.prompt_tokens, "gen_ai.usage.output_tokens": u.completion_tokens, "gen_ai.usage.total_tokens": u.total_tokens } : {})
+        });
+        const out = parseJson(text);
+        span?.end("ok");
+        return out;
+      } catch (e) { span?.fail(e); throw e; }
     }
   };
 }

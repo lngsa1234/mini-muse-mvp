@@ -48,6 +48,14 @@ export function startChildSpan(name, opts = {}) {
     : startSpan(ctx.collector, name, opts);
 }
 
+// Run fn with `span` as the active one, so what it does (model calls, web
+// requests, database queries) is recorded under it. Without this, everything a
+// tool did hung off the turn itself and nobody could tell which tool did it.
+export function runInSpan(span, fn) {
+  const ctx = als.getStore();
+  return ctx && span ? als.run({ ...ctx, span }, fn) : fn();
+}
+
 // Register startChildSpan as trace-core's ambient hook so runtime-neutral
 // modules (server/web.js) can open child spans without importing this file.
 setActiveSpanHook(startChildSpan);

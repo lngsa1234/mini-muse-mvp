@@ -4,7 +4,8 @@
  *   { traceId, startedAt, prompt, kind, steps: [...], reply, approvals, error }
  * steps, in time order:
  *   { type: "model", step, text, toolCalls }       one gen_ai.chat span
- *   { type: "tool", name, skill, input, output, ok }  one tool.<name> span
+ *   { type: "tool", name, skill, input, output, ok, llm? }  one tool.<name> span
+ * llm: the model calls the tool made itself, [{ purpose, about, using, output, ok }].
  */
 import { skillOf } from "../suite/agent.mjs";
 
@@ -23,6 +24,10 @@ export function toTrajectory({ trace, spans }, { chat = [] } = {}) {
       .filter(x => x.d < 10000).sort((x, y) => x.d - y.d)[0]?.m;
     if (near) { prompt = near.text || ""; kind = near.role === "checkin" ? "checkin" : "user"; }
   }
+  const inside = id => spans.filter(s => s.name === "gen_ai.json" && s.parentSpanId === id).sort((x, y) => x.startedAt - y.startedAt).map(s => {
+    const at = s.attributes || {};
+    return { purpose: text(at["gen_ai.purpose"]), about: text(at["gen_ai.about"]), using: text(at["gen_ai.using"]), output: text(at["gen_ai.response.content"]), ok: s.status !== "error" };
+  });
   const steps = spans
     .filter(s => s.name === "gen_ai.chat" || s.name.startsWith("tool."))
     .sort((x, y) => x.startedAt - y.startedAt)
@@ -30,7 +35,8 @@ export function toTrajectory({ trace, spans }, { chat = [] } = {}) {
       const at = s.attributes || {};
       if (s.name === "gen_ai.chat") return { type: "model", step: at["gen_ai.step"] ?? null, text: text(at["gen_ai.response.content"]), toolCalls: at["gen_ai.response.tool_call_count"] ?? 0, ok: s.status !== "error" };
       const name = at["tool.name"] || s.name.slice(5);
-      return { type: "tool", name, skill: skillOf(name), input: text(at["tool.input"]), output: text(at["tool.output"]), ok: s.status !== "error" };
+      const llm = inside(s.spanId);
+      return { type: "tool", name, skill: skillOf(name), input: text(at["tool.input"]), output: text(at["tool.output"]), ok: s.status !== "error", ...(llm.length ? { llm } : {}) };
     });
   const lastModel = [...steps].reverse().find(s => s.type === "model");
   return {

@@ -100,7 +100,7 @@ export function newFacts(out, memory = [], userText = "") {
 export async function rememberFromTurn({ userText, lastAssistantText, enabled = true }, deps) {
   if (!enabled || !worthRemembering(userText, lastAssistantText)) return [];
   try {
-    const out = await deps.llm.json(memoryPrompt({ userText, lastAssistantText, memory: deps.memory }), { tier: "quick", signal: deps.signal });
+    const out = await deps.llm.json(memoryPrompt({ userText, lastAssistantText, memory: deps.memory }), { tier: "quick", signal: deps.signal, purpose: "Find facts to remember" });
     const facts = newFacts(out, deps.memory, userText);
     if (!facts.length) return [];
     const now = Date.now();

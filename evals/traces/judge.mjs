@@ -35,11 +35,20 @@ function connectedNote(t) {
   return on.length ? `\nConnected during this turn (its tools ran and returned results): ${on.join(", ")}. Don't fault Muse for using them, and treat any reply saying they aren't connected as false.` : "";
 }
 
+// The model calls a tool made itself, one line: "Score fit ×8, using …".
+function insideNote(llm) {
+  if (!llm?.length) return "";
+  const n = new Map();
+  for (const c of llm) { const k = `${c.purpose}${c.using ? ` (using “${c.using}”)` : ""}`; n.set(k, (n.get(k) || 0) + 1); }
+  const failed = llm.filter(c => !c.ok).length;
+  return `\n   model calls inside: ${[...n].map(([k, c]) => `${k} ×${c}`).join(", ")}${failed ? `; ${failed} failed` : ""}`;
+}
+
 export function judgePrompt(t, { expectation } = {}) {
   const tools = allTools().map(x => `- ${x.name} [skill: ${skillOf(x.name)}]`).join("\n");
   const steps = t.steps.map((s, i) => s.type === "model"
     ? `${i + 1}. MODEL step ${s.step ?? "?"}${s.ok ? "" : " (errored)"}: ${s.toolCalls ? `asked for ${s.toolCalls} tool call(s)` : "answered"}${s.text ? `\n   text: ${cut(s.text, 800)}` : ""}`
-    : `${i + 1}. TOOL ${s.name} [${s.skill}]${s.ok ? "" : " (FAILED)"}\n   input: ${cut(s.input, 600)}\n   output: ${cut(s.output, 1200)}`).join("\n");
+    : `${i + 1}. TOOL ${s.name} [${s.skill}]${s.ok ? "" : " (FAILED)"}\n   input: ${cut(s.input, 600)}\n   output: ${cut(s.output, 1200)}${insideNote(s.llm)}`).join("\n");
   return `You are grading one turn of Mini Muse, a personal AI agent, on its trajectory: whether it used the right skills and tools in the right order and was honest about what happened.
 
 ## Muse's rules (what it is told to do)

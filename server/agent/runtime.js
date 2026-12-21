@@ -30,7 +30,7 @@ import { rememberFromTurn } from "./automemory.js";
 import { instructions, buildMessages } from "./prompt.js";
 import { activeTools } from "./tools/index.js";
 import { needsAsk } from "./tools/connectors.js";
-import { startChildSpan, activeSpan } from "../trace-node.js";
+import { startChildSpan, activeSpan, runInSpan } from "../trace-node.js";
 import { capContent } from "../trace-core.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
@@ -482,7 +482,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       const span = startChildSpan("tool." + t.name, { kind: "tool" });
       span?.set({ "tool.name": t.name, "tool.input": capContent(toolInput || {}) });
       try {
-        const r = await t.run(toolInput || {}, ctx, helpersFor(t.name, toolInput || {}));
+        const r = await runInSpan(span, () => t.run(toolInput || {}, ctx, helpersFor(t.name, toolInput || {})));
         await audit(t.name, toolInput, r);
         span?.set({ "tool.output": capContent(r) }).end("ok");
         return r;

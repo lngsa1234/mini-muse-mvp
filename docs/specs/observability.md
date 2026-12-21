@@ -58,6 +58,7 @@ The Observability page lists the 50 latest traces. Opening one shows a timeline 
 | AC6 | a trace is open | its spans load | the header says whether any tool ran | web | ✓ | ✓ passes |
 | AC7 | no traces exist yet | the page loads | it says to send a chat message and refresh | web | ✓ | ✓ passes |
 | AC8 | an unknown trace id is requested | the server reads it | it returns 404 | API | ✓ | ✓ passes |
+| AC9 | a tool asked the LLM something itself (scoring a job, writing a résumé) | its turn is opened | each of those calls shows under the tool, with what it was for, the model, tokens, prompt and answer | web | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
 
@@ -89,6 +90,7 @@ The browser tracer (core/trace.js) and the server send spans and logs to /api/tr
 | AC6 | `public/js/features/observability/observability.js:105` | `<div class="obs-flags">${statusDot(trace.status)} ${spans.length} spans · ${hasTools ? "ran tools" : "no tool calls"}</d` |
 | AC7 | `public/js/features/observability/observability.js:53` | `'<p class="empty">No traces yet. Send a chat message, then refresh.</p>';` |
 | AC8 | `server/trace.js:95` | `if (!trace) return { status: 404, json: { error: "trace not found" } };` |
+| AC9 | `public/js/features/observability/observability.js:129` | `function llmCalls(calls)` |
 
 ## Tests
 
@@ -102,6 +104,7 @@ The browser tracer (core/trace.js) and the server send spans and logs to /api/tr
 | AC6 | observability AC6: an open trace's header says whether any tool ran | `e2e/observability.spec.mjs` |
 | AC7 | observability AC7: with no traces yet, it says to send a chat message and refresh | `e2e/observability.spec.mjs` |
 | AC8 | observability AC8: an unknown trace id returns 404 | `test/accept-observability.test.js` |
+| AC9 | observability AC9: a tool's own model calls show under it, with the model, tokens, prompt and answer | `e2e/observability.spec.mjs` |
 
 ## Not confirmed from the code
 

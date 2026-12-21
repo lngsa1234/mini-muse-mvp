@@ -21,7 +21,7 @@ async function scoreJob(ctx, { company, role, url, posting_text, preferences }) 
   if (!resume) throw new Error("No résumé in the Library. Ask the user to add their résumé on the Library page first.");
   const { text: posting, facts: official } = await readPosting(ctx, url, posting_text);
   if (official.closed) return { resume, fit: { ...buildFit({ summary: "This posting is closed." }, resume.text), facts: { ...buildFit({}, "").facts, closed: true } } };
-  const out = await ctx.llm.json(fitPrompt({ company, role, preferences, resume: resume.text, posting }), { tier: "default", signal: ctx.signal });
+  const out = await ctx.llm.json(fitPrompt({ company, role, preferences, resume: resume.text, posting }), { tier: "default", signal: ctx.signal, purpose: "Score fit", about: `${company} · ${role}`, using: resume.title });
   // What the board itself says (pay, posting date, deadline, remote) beats what the model read.
   const fit = buildFit(out, resume.text, posting);
   return { resume, fit: { ...fit, facts: { ...fit.facts, ...official } } };
@@ -68,7 +68,7 @@ export default {
         if (sharp.vague || few) {
           const resume = findResume(await ctx.docs());
           if (resume) ({ themes: sharp.themes, planned } = await planThemes({ request: ctx.userText, themes: sharp.themes, resume: resume.text, memory: ctx.data?.memory || [] },
-            prompt => ctx.llm.json(prompt, { tier: "default", signal: ctx.signal }), { keep: few }));
+            prompt => ctx.llm.json(prompt, { tier: "default", signal: ctx.signal, purpose: "Choose search themes", using: resume.title }), { keep: few }));
         }
         const startup = company === "startup" || wantsStartup(ctx.userText);
         const out = await findJobs({ themes: sharp.themes, location, days: days || 30, company: startup ? "startup" : "" }, {
@@ -96,11 +96,12 @@ export default {
         if (!resume) throw new Error("No résumé in the Library. Ask the user to add their résumé on the Library page first.");
         const { text: posting, facts: official } = await readPosting(ctx, url, posting_text);
         if (official.closed) throw new Error("This posting is closed, so there's nothing to tailor for. Tell the user, and suggest another job from the tracker.");
-        let out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }), { tier: "default", signal: ctx.signal });
+        const ask = { tier: "default", signal: ctx.signal, purpose: "Write tailored résumé", about: `${company} · ${role}`, using: resume.title };
+        let out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }), ask);
         let problems = checkTailored(out?.resume, resume.text);
         if (problems.length) {
           // One more try, told what was wrong.
-          out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }) + `\n\nYour last attempt was rejected: ${problems.join("; ")}. Write the complete résumé.`, { tier: "default", signal: ctx.signal });
+          out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }) + `\n\nYour last attempt was rejected: ${problems.join("; ")}. Write the complete résumé.`, { ...ask, purpose: "Rewrite tailored résumé" });
           problems = checkTailored(out?.resume, resume.text);
           if (problems.length) throw new Error(`Couldn't write a usable tailored résumé (${problems.join("; ")}). Tell the user, and don't save a placeholder.`);
         }

@@ -23,10 +23,10 @@ export const claimsGoalCreated = reply => GOAL_CREATED.test(String(reply || ""))
 const text = v => (v == null ? "" : typeof v === "string" ? v : v.redacted ? `(not captured, ${v.length} chars)` : JSON.stringify(v));
 
 // row: a traces row (camelCase, from trace-store) plus rootAttributes and
-// tools [{ name, status }] in the order they ran.
+// tools [{ name, status, llm }] in the order they ran (llm: model calls made inside).
 export function toTurn(row) {
   const a = row.rootAttributes || {};
-  const tools = (row.tools || []).map(t => ({ name: t.name, ok: t.status !== "error" }));
+  const tools = (row.tools || []).map(t => ({ name: t.name, ok: t.status !== "error", ...(Number(t.llm) ? { llm: Number(t.llm) } : {}) }));
   const isTurn = row.name === "agent.turn";
   const reply = a["agent.output.text"] != null ? text(a["agent.output.text"]) : text(row.lastModelText) || row.chatReply || "";
   let prompt = isTurn ? (a["agent.input.text"] != null ? text(a["agent.input.text"]) : row.chatPrompt ?? null) : null;

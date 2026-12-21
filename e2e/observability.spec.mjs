@@ -72,3 +72,32 @@ test("observability: search narrows the table", async ({ page }) => {
   await expect(page.locator("tr[data-obs-trace]")).toHaveCount(1);
   await expect(page.locator("tr[data-obs-trace]")).toContainText("Plan my week");
 });
+
+test("observability AC9: a tool's own model calls show under it, with the model, tokens, prompt and answer", async ({ page }, info) => {
+  const t = turn("a", "Recommend AI startup jobs", ["find_jobs", "mail_search"], "Two good fits.");
+  const t0 = Date.now();
+  const ask = (id, parent, purpose, about, answer, extra = {}) => ({ spanId: id, parentSpanId: parent, name: "gen_ai.json", kind: "llm", status: "ok", startedAt: t0 + 20 + t.spans.length, durationMs: 2300,
+    attributes: { "gen_ai.request.model": "gpt-4o", "gen_ai.purpose": purpose, "gen_ai.about": about, "gen_ai.using": "Avery_General_PM", "gen_ai.prompt": "PROMPT for " + id, "gen_ai.response.content": answer, "gen_ai.usage.input_tokens": 4100, "gen_ai.usage.output_tokens": 310 }, ...extra });
+  t.spans.push(ask("j1", "a0", "Choose search themes", "", JSON.stringify({ themes: [{ titles: ["Senior Product Manager"], domains: ["agent platform", "LLM evaluation"] }] })));
+  t.spans.push(ask("j2", "a0", "Score fit", "Arize · Senior AI PM, Evals", JSON.stringify({ scores: { role: 4, seniority: 4, skills: 5 }, summary: "Strong evals match." })));
+  t.spans.push(ask("j3", "a0", "Score fit", "LiveKit · Staff PM", "not json", { status: "error", statusMessage: "The model didn't return valid JSON." }));
+  t.spans.push(ask("j4", "ar", "Find facts to remember", "", '{"facts":[]}', { startedAt: t0 + 3000 }));
+  await open(page, { traces: [t] });
+  await goTo(page, "observability");
+  await expect(page.locator('tr[data-obs-trace="a"] .obs-llm')).toHaveText("+3 LLM");
+  await page.locator('tr[data-obs-trace="a"]').click();
+  const tools = page.locator("#obsDetail .obs-step.tool");
+  await expect(tools.first().locator(".obs-calls > .ak")).toContainText("3 LLM calls inside this tool · 12,300 in / 930 out tokens in total");
+  await expect(tools.first().locator(".obs-call")).toHaveCount(3);
+  await expect(tools.nth(1).locator(".obs-call")).toHaveCount(0);
+  const score = tools.first().locator(".obs-call").nth(1);
+  await expect(score).toContainText("Arize · Senior AI PM, Evals");
+  await expect(score.locator(".obs-gist")).toHaveText("role 4 · seniority 4 · skills 5 — Strong evals match.");
+  await expect(score.getByText("PROMPT for j2")).toBeHidden();
+  await score.locator("summary").click();
+  await expect(score.getByText("PROMPT for j2")).toBeVisible();
+  await expect(score).toContainText("Read: Avery_General_PM");
+  await expect(tools.first().locator(".obs-call.bad")).toContainText("failed: The model didn't return valid JSON.");
+  await expect(page.locator("#obsDetail .obs-steps > .obs-step").last()).toContainText("Find facts to remember");
+  await page.locator("#obsDetail").screenshot({ path: info.outputPath("detail.png") });
+});
