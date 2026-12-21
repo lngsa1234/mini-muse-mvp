@@ -965,7 +965,9 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     // each one, numbered, so "1. $200k" can be read back. The model sometimes
     // summed up what it filled and forgot the question (evals, Dec 21).
     // Read once: the Submit card below uses the same read.
-    const liveForm = application && reply && tool("browser_fields") ? await tool("browser_fields").execute({}).catch(() => null) : undefined;
+    // Not after a Submit click: that turn is about whether it went through.
+    const clicked = (msg.acts || []).some(a => a.tool === "browser_click" && /submit|site confirmed|didn't accept/i.test(a.label || ""));
+    const liveForm = application && reply && !clicked && tool("browser_fields") ? await tool("browser_fields").execute({}).catch(() => null) : undefined;
     if (liveForm) {
       const extra = missingQuestions(reply, requiredEmpty(liveForm));
       if (extra) reply = reply.trim() + "\n\n" + extra;
