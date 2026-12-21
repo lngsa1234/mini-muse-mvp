@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { masterResume, isTailored } from "../public/js/features/library/rank.js";
 import { findResume } from "../server/agent/tools/jobs.js";
 import { pickResume, resumeTexts } from "../server/agent/runtime.js";
-import { isBroad, sharpen, wantsStartup, themesPrompt } from "../server/agent/themes.js";
+import { isBroad, sharpen, tooFew, wantsStartup, themesPrompt } from "../server/agent/themes.js";
 import { findJobs, prefilter, themeKeywords } from "../server/agent/findjobs.js";
 import { fitPrompt, normFacts } from "../public/js/features/jobs/fit.js";
 import { handlePosting, handleSearch } from "../server/jobs.js";
@@ -74,20 +74,24 @@ test("Dec 21 replay: broad themes are replaced from the résumé, big companies 
   assert.equal(out.searched.skipped_not_startup, 1);
   assert.equal(out.ranked[0].salary, "$200k–$250k");
   assert.equal(out.ranked[0].age_days, 11);
-  assert.match(out.themes_note, /too broad/);
+  assert.match(out.themes_note, /too few or too broad/);
 });
 
 test("specific themes are searched as given, and a failed plan falls back to the model's themes", async () => {
-  const run = async (themes, json) => {
+  const run = async (themes, json, text = "find me jobs") => {
     const kw = [];
     const t = setup({ repoSeed: { docs: [base] }, services: { jobsSearch: async q => { kw.push(q.keywords); return { status: 200, json: { jobs: [] } }; } }, script: [{ tools: [call("find_jobs", { themes, location: "remote" })] }, { text: "ok" }] });
     let planned = 0; t.llm.json = async p => { if (/Choose what to search for/.test(p)) planned++; return json(); };
-    await t.turn({ text: "find me jobs" });
+    await t.turn({ text });
     return { kw, planned, out: JSON.parse(toolReply(t.llm, 1)) };
   };
-  const own = await run([{ titles: ["Senior Product Manager"], domains: ["connected vehicle"] }], () => good);
+  const own = await run([{ titles: ["Senior Product Manager"], domains: ["connected vehicle"] }], () => good, "find me connected vehicle jobs");
   assert.equal(own.planned, 0);
   assert.equal(own.kw[0], "Senior Product Manager connected vehicle");
+  const few = await run([{ titles: ["Senior Product Manager"], domains: ["connected vehicle"] }], () => good);
+  assert.equal(few.planned, 1, "the user didn't ask for only that");
+  assert.deepEqual(few.kw.slice(0, 3), ["Senior Product Manager connected vehicle", "Senior Product Manager agent platform, Senior Product Manager LLM evaluation", "Senior Product Manager real-time video"]);
+  assert.equal(tooFew(good.themes, "find me jobs"), false);
   for (const bad of [() => ({}), () => ({ themes: broad }), () => { throw new Error("bad json"); }]) {
     const f = await run(broad, bad);
     assert.equal(f.planned, 1);

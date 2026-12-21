@@ -29,6 +29,16 @@ export function sharpen(themes) {
   return specific.length ? { themes: specific, vague: false } : { themes: list, vague: true };
 }
 
+// One theme when the request doesn't name its domain: the model picked one side
+// of the user and dropped the rest (evals Dec 18 and 21: only "connected
+// vehicle" for someone who said they're moving to applied AI). It's kept, and
+// planThemes adds the others.
+export function tooFew(themes, request) {
+  if (themes.length !== 1) return false;
+  const asked = new Set(words(request));
+  return !themes[0].domains.some(d => words(d).some(w => !BROAD.has(w) && asked.has(w)));
+}
+
 // Did the user ask for startups? ("not a startup" doesn't count.)
 export const wantsStartup = text => /\b(?:start-?ups?|start ups)\b/i.test(String(text || "")) && !/\b(?:not|no|except|avoid|besides|other than|don'?t want)\b[^.!?]{0,30}\b(?:start-?ups?|start ups)\b/i.test(String(text || ""));
 
@@ -49,7 +59,7 @@ Reply with only JSON:
 {"themes": [{"titles": [""], "domains": ["", ""]}]}
 
 Request: ${String(request || "").slice(0, 500) || "(find jobs for the candidate)"}
-First guess, too broad: ${JSON.stringify(themes || [])}
+First guess, not good enough on its own: ${JSON.stringify(themes || [])}
 What the candidate has told us:
 ${about.map(f => `- ${f}`).join("\n") || "(nothing yet)"}
 
@@ -59,13 +69,18 @@ ${String(resume || "").slice(0, 8000)}
 }
 
 // -> { themes, planned }. Falls back to the model's own themes if this fails.
-export async function planThemes(input, json) {
+// keep: the model's own theme goes first, and the plan fills in around it.
+export async function planThemes(input, json, { keep = false } = {}) {
   try {
     const out = await json(themesPrompt(input));
     const list = (Array.isArray(out?.themes) ? out.themes : []).slice(0, 3);
     if (list.length) {
       const s = sharpen(list);
-      if (!s.vague && !normThemes(s.themes).problems.length) return { themes: s.themes, planned: true };
+      if (!s.vague && !normThemes(s.themes).problems.length) {
+        const key = t => t.domains.map(d => d.toLowerCase()).sort().join();
+        const own = keep ? input.themes : [];
+        return { themes: [...own, ...s.themes.filter(t => !own.some(o => key(o) === key(t)))].slice(0, 3), planned: true };
+      }
     }
   } catch (e) { if (e?.code === "cancelled") throw e; }
   return { themes: input.themes, planned: false };

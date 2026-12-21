@@ -130,7 +130,7 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 | AC2 | `server/agent/plan.js:53` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
 | AC3 | `server/agent/tools/goals.js:152` | `no tool did any work this turn` |
 | AC4 | `server/agent/tools/goals.js:166` | `set "evidence" to the tool you used this turn for THIS step` |
-| AC5 | `server/agent/tools/jobs.js:123` | `give keywords (the job title) to search the hiring sites, or name company boards` |
+| AC5 | `server/agent/tools/jobs.js:125` | `give keywords (the job title) to search the hiring sites, or name company boards` |
 | AC6 | `server/agent/tools/jobs.js:21` | `No résumé in the Library.` |
 | AC7 | `server/agent/tools/goals.js:223` | `there's no proof it was submitted this turn` |
 | AC8 | `server/agent/tools/goals.js:229` | `Count this as ${app.status === "offer" ? "an offer" : "an interview"}?` |
@@ -148,15 +148,15 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 | AC20 | `server/agent/tools/goals.js:96` | `A goal like this already exists` |
 | AC21 | `server/agent/tools/goals.js:116` | `You hadn't read the résumé` |
 | AC22 | `server/agent/plan.js:235` | `function directionNote(` |
-| AC23 | `server/agent/tools/jobs.js:90` | `name: "tailor_resume"` |
+| AC23 | `server/agent/tools/jobs.js:92` | `name: "tailor_resume"` |
 | AC24 | `public/js/features/jobs/tailor.js:36` | `export function checkTailored(` |
 | AC25 | `server/agent/tools/goals.js:41` | `async function resolveGoal(` |
 | AC26 | `server/agent/tools/goals.js:50` | `"goal_id is missing"` |
 | AC27 | `server/agent/runtime.js:927` | `Muse already gathered the facts for planning the goal` |
 | AC28 | `server/agent/runtime.js:319` | `function planningRequest(text)` |
 | AC29 | `public/js/features/library/rank.js:40` | `export function masterResume(` |
-| AC30 | `server/agent/themes.js:62` | `export async function planThemes(` |
-| AC31 | `server/agent/themes.js:33` | `export const wantsStartup` |
+| AC30 | `server/agent/themes.js:73` | `export async function planThemes(` |
+| AC31 | `server/agent/themes.js:43` | `export const wantsStartup` |
 | AC32 | `server/jobs.js:262` | `export async function handlePosting(` |
 
 ## Tests
