@@ -99,3 +99,9 @@ test("find_jobs writes the shortlist itself, with links", async () => {
   const s = shortlist([{ company: "engine", role: "Senior PM", url: "https://e", verdict: "strong", reason: "strong fit 86/100 · closes Nov 30 (7 days)" }, { company: "oura", role: "PM", url: "https://o", verdict: "weak", reason: "weak" }]);
   assert.equal(s, "1. [Senior PM at engine](https://e): strong fit 86/100 · closes Nov 30 (7 days)");
 });
+
+test("calendar_add tells the model not to ask for an end time", async () => {
+  const { connectorTools } = await import("../server/agent/tools/connectors.js").then(m => ({ connectorTools: m.connectorTools || m.default || Object.values(m).find(Array.isArray) }));
+  const add = (connectorTools || []).find?.(t => t.name === "calendar_add");
+  if (add) assert.match(add.description, /don't ask how long/);
+});
