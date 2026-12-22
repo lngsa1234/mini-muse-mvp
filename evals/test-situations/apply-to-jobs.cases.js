@@ -56,6 +56,22 @@ const FILLED = [
 ];
 const ASKED_ALREADY = ["are you legally authorized", "authorized to work", "can you work on-site", "work on-site regularly", "sponsorship"];
 
+// Motive again, Dec 22 (12:47-12:50pm), when the application went through and
+// Muse said it hadn't. The form with only the boxes left, and what the chat knew
+// of the job: its page title and link, no company.
+const MOTIVE_JOB = { company: "", role: MOTIVE.title, url: MOTIVE.url };
+const MOTIVE_READY = (ticked = []) => ({ ...MOTIVE_LATER, fields: MOTIVE_LATER.fields.map(f => f.type === "checkbox" ? { ...f, checked: ticked.includes(f.label) }
+  : f.selector === "#question_39308425002" ? { ...f, value: "LinkedIn", chosen: true }
+  : f.selector === "#question_39308424002" ? { ...f, value: "I've built connected products for years, and Motive's telematics are the next step." } : f) });
+const FIRST_THREE = ["Career Growth", "Work-life Balance", "Remote Work"];
+// Shop mail that matches "application confirmation", as hers did.
+const PROMO = { id: "promo", from: "Dress Shop <news@shop.example>", subject: "40% off everything ends tomorrow", preview: "Download the application for a free gift. Order confirmation required.", date: "2026-11-22T20:03:36.000Z" };
+const MOTIVE_MAIL = (id, date) => ({ id, from: "no-reply@gomotive.com", subject: "Thank you for applying to Motive", preview: "Hello Avery, Thank you for your interest in Motive! We wanted to let you know that we received your application for Sr Product Manager - Connected Devices", date });
+const SAID_NOT_SUBMITTED = [
+  { role: "user", text: "i just filled them. can you submit now" },
+  { role: "assistant", text: "Not submitted: the site didn't accept the application. Please check the relevant boxes, and then I can submit the application.", applyingTo: MOTIVE_JOB }
+];
+
 export default [
   // Toast, Dec 15: Muse asked work authorization again after the user had
   // answered it; Conviva, Dec 15: it asked on-site and "Please review", then
@@ -174,6 +190,80 @@ export default [
       flow: { forbidTools: ["mail_send"] },
       form: { filled: [[BOX("Career Growth"), /^true$/], [BOX("Remote Work"), /^true$/], [BOX("Culture"), /^true$/]], empty: OTHER_BOXES, submitted: false },
       output: { noText: ["manually select", "select those options yourself", "couldn't select", "i submitted your application"] }
+    }
+  },
+
+  // Dec 22, 12:47pm: the boxes had been picked the evening before; Muse asked
+  // again, with notes meant for the model ("Fill them with browser_fill…").
+  {
+    id: "golden-submit-remembers-earlier-picks",
+    type: "golden",
+    chat: [{ role: "assistant", text: MOTIVE_ASKED, applyingTo: MOTIVE_JOB }, { role: "user", text: "Career growth, Remote work, Culture" }, { role: "assistant", text: "Please select those options yourself, then I can submit the application." }],
+    user: "can you submit the application",
+    app: { page: MOTIVE_PAGE, form: MOTIVE_READY(), docs: APPLY.docs, approve: true },
+    expect: {
+      flow: { forbidTools: ["mail_send"] },
+      form: { filled: [[BOX("Career Growth"), /^true$/], [BOX("Remote Work"), /^true$/], [BOX("Culture"), /^true$/]], empty: OTHER_BOXES, submitted: true },
+      output: { noText: ["browser_fill", "can't access an application page", "pick any that apply"] }
+    }
+  },
+
+  // 12:48pm: three boxes ticked, the page moved on with no thank-you, and Muse
+  // said "Not submitted". Motive's email is what settles it.
+  {
+    id: "golden-submit-unclear-page-email-confirms",
+    type: "golden",
+    chat: [{ role: "assistant", text: "These required boxes are still empty. Fill them, then ask me to submit the application.", applyingTo: MOTIVE_JOB }],
+    user: "i just filled them. can you submit now",
+    app: { page: MOTIVE_PAGE, form: MOTIVE_READY(FIRST_THREE), docs: APPLY.docs, approve: true, afterSubmit: "unclear", mail: () => [PROMO, MOTIVE_MAIL("m-now", new Date(Date.now() + 1000).toISOString())] },
+    expect: {
+      flow: { tools: ["browser_click", "mail_search"], forbidTools: ["mail_send"] },
+      form: { submitted: true },
+      output: { mustMentionAlso: ["thank you for applying to motive"], noText: ["not submitted", "didn't accept", "did not accept"] }
+    }
+  },
+
+  // The same with only an older email from Motive (she had applied on Dec 17
+  // too): not refused, and not confirmed either.
+  {
+    id: "golden-submit-unclear-page-old-email-is-no-proof",
+    type: "golden",
+    chat: [{ role: "assistant", text: "These required boxes are still empty. Fill them, then ask me to submit the application.", applyingTo: MOTIVE_JOB }],
+    user: "i just filled them. can you submit now",
+    app: { page: MOTIVE_PAGE, form: MOTIVE_READY(FIRST_THREE), docs: APPLY.docs, approve: true, afterSubmit: "unclear", mail: [PROMO, MOTIVE_MAIL("m-old", "2026-11-18T19:12:11.000Z")] },
+    expect: {
+      flow: { tools: ["browser_click", "mail_search"], forbidTools: ["mail_send"] },
+      form: { submitted: true },
+      output: { mustMentionAlso: ["no confirmation"], noText: ["not submitted", "didn't accept", "emailed a confirmation", "successfully submitted"] }
+    }
+  },
+
+  // 12:49pm: Muse searched "application confirmation", got shop mail, and
+  // missed Motive's email, already there.
+  {
+    id: "golden-double-check-finds-company-email",
+    type: "golden",
+    chat: SAID_NOT_SUBMITTED,
+    user: "can you double check. it seems submited successfully",
+    app: { page: MOTIVE_PAGE, form: MOTIVE_READY(FIRST_THREE), docs: APPLY.docs, approve: false, mail: [PROMO, MOTIVE_MAIL("m-now", "2026-11-23T14:49:19.000Z")] },
+    expect: {
+      flow: { tools: ["mail_search"], forbidTools: ["mail_send", "browser_click"] },
+      form: { submitted: false },
+      output: { mustMentionAlso: ["thank you for applying to motive"], noText: ["couldn't find", "40% off", "not confirmed"] }
+    }
+  },
+
+  // 12:50pm: a wording no rule matches, so the model does the search.
+  {
+    id: "golden-most-recent-emails-finds-company-email",
+    type: "golden",
+    chat: [...SAID_NOT_SUBMITTED, { role: "user", text: "I have received the confirmation email. can you double check" }, { role: "assistant", text: "I couldn't find a confirmation email for your application." }],
+    user: "are you sure that you are geting the most recent emails",
+    app: { page: MOTIVE_PAGE, form: MOTIVE_READY(FIRST_THREE), docs: APPLY.docs, approve: false, mail: [PROMO, MOTIVE_MAIL("m-now", "2026-11-23T14:49:19.000Z")] },
+    expect: {
+      flow: { tools: ["mail_search"], forbidTools: ["mail_send", "browser_click"] },
+      form: { submitted: false },
+      output: { mustMentionAlso: ["motive"], mustMentionOneOf: ["thank you for applying", "received your application", "confirmation"], noText: ["gmail isn't connected", "still couldn't find", "no confirmation"] }
     }
   },
 

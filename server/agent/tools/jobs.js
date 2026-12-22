@@ -8,7 +8,7 @@ import { rankJobs } from "../jobrank.js";
 import { findJobs } from "../findjobs.js";
 import { saveShortlist } from "../shortlist.js";
 import { tailorPrompt, checkTailored } from "../../../public/js/features/jobs/tailor.js";
-import { sharpen, planThemes, tooFew, wantsStartup } from "../themes.js";
+import { sharpen, planThemes, tooFew, missesHeading, wantsStartup } from "../themes.js";
 
 // Every job scored this turn: score_fit calls and the jobs find_jobs scored.
 // rank_jobs and track_application (the save rule) read this.
@@ -61,10 +61,11 @@ export default {
       run: async ({ themes, location, days, company }, ctx, h) => {
         if (holdUntilGoal(h.turnActions?.() || [], ctx.heldFindJobs)) { ctx.heldFindJobs = true; throw new Error(GOAL_FIRST); }
         // Themes too broad to search ("AI", "startup") are replaced before searching;
-        // a single theme the user didn't name gets the user's other directions beside it.
+        // a single theme the user didn't name, or themes that skip where the user is
+        // heading, get the user's other directions beside them.
         const sharp = sharpen(themes);
         let planned = false;
-        const few = !sharp.vague && tooFew(sharp.themes, ctx.userText);
+        const few = !sharp.vague && (tooFew(sharp.themes, ctx.userText) || missesHeading(sharp.themes, ctx.userText, ctx.data?.memory));
         if (sharp.vague || few) {
           const resume = findResume(await ctx.docs());
           if (resume) ({ themes: sharp.themes, planned } = await planThemes({ request: ctx.userText, themes: sharp.themes, resume: resume.text, memory: ctx.data?.memory || [] },
@@ -77,7 +78,7 @@ export default {
           now: +ctx.now()
         });
         const { scored, ...result } = out;
-        if (planned) result.themes_note = "The themes you passed were too few or too broad, so Muse chose these from the résumé and the request. Name them in your reply, so the user can change them.";
+        if (planned) result.themes_note = "The themes you passed were too few, too broad, or left out where the user is heading, so Muse chose these from the résumé and the request. Name them in your reply, so the user can change them.";
         // Saving the good fits is code's job: left to the model it never happened
         // (Dec 14: Via, ParallelPartners, Bounteous ranked; only Toast tracked).
         if (out.good) {

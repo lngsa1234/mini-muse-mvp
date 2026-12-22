@@ -32,7 +32,7 @@ evals/
     trials.mjs                    best 2 of 3 tries
     muse.mjs                      the real prompt and tools, for a case
     job-search-standard.js        what a good job shortlist looks like
-    simulated/                    fake tools, job market and application form
+    simulated/                    fake tools, Gmail, job market and application form
   older-checks/             76 single-reply phrase checks, not run automatically
   out/                      results of local runs (not committed)
 ```
@@ -71,9 +71,10 @@ its trace, but use a made-up person: this repository is public.
 Cases without `app` skip the steps Muse does in code before the model runs, so
 they can pass while the app fails. Prefer `app` for anything about applying.
 
-Known gaps: the simulated Chrome always shows a thank-you page after Submit, and
-the two `golden-confirm-*` cases don't run Muse's own code. The Motive failures
-of Dec 22 are covered by `test/trace-motive-submit.test.js`, not here yet.
+The simulated Chrome shows a thank-you page after Submit unless the case sets
+`app.afterSubmit: "unclear"`, and `app.mail` fills a simulated Gmail that searches
+the way Gmail does. Known gap: the two `golden-confirm-*` cases don't run Muse's
+own code yet.
 
 ## Running
 

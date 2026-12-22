@@ -81,3 +81,27 @@ test("'Please apply the first 1' after a numbered shortlist picks that posting's
   assert.equal(nthPosting("should I apply to the first one?", list), null);
   assert.equal(nthPosting("apply to the first one", "No list here."), null);
 });
+
+// Dec 22: these four are settled in code, so they pass whatever the model says.
+for (const id of ["golden-submit-remembers-earlier-picks", "golden-submit-unclear-page-email-confirms", "golden-submit-unclear-page-old-email-is-no-proof", "golden-double-check-finds-company-email"])
+  test(`Dec 22 replay: ${id}`, async () => assert.deepEqual((await runCase(id, async () => ({}))).failures, []));
+
+test("Dec 22 replay: the model's vague Gmail search still turns up Motive's email", async () => {
+  const c = GOLDEN_CASES.find(x => x.id === "golden-most-recent-emails-finds-company-email");
+  let step = 0, saw = "";
+  const llm = { async json() { return {}; }, async chat(body) {
+    if (step++ === 0) return { text: "", toolUses: [{ id: "a", name: "mail_search", input: { query: "application confirmation" } }], stopReason: "tool_calls", assistantMessage: { role: "assistant", content: null, tool_calls: [{ id: "a", type: "function", function: { name: "mail_search", arguments: "{}" } }] } };
+    saw = body.messages.at(-1).content; const text = /Motive/.test(saw) ? "Yes: “Thank you for applying to Motive” arrived today." : "I still couldn't find it.";
+    return { text, toolUses: [], stopReason: "stop", assistantMessage: { role: "assistant", content: text } };
+  } };
+  assert.deepEqual(gradeGolden(c, await runApp(llm, c)), []);
+  assert.match(saw, /40% off/, "the shop mail is there too, as in her inbox");
+});
+
+test("the simulated Gmail searches the way Gmail does", async () => {
+  const { searchMail } = await import("../evals/engine/simulated/gmail.js");
+  const mail = [{ id: "old", from: "a@gomotive.com", subject: "Thank you for applying", preview: "", date: "2026-11-01" }, { id: "new", from: "a@gomotive.com", subject: "Thank you for applying", preview: "", date: "2026-11-20" }, { id: "shop", from: "shop", subject: "confirmation", preview: "application", date: "2026-11-21" }];
+  assert.deepEqual(searchMail(mail, "application confirmation").map(m => m.id), ["shop"]);
+  assert.deepEqual(searchMail(mail, 'newer_than:14d ("motive" OR "gomotive")').map(m => m.id), ["new", "old"]);
+  assert.equal(searchMail(mail, "").length, 3);
+});

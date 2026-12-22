@@ -74,7 +74,7 @@ test("Dec 21 replay: broad themes are replaced from the résumé, big companies 
   assert.equal(out.searched.skipped_not_startup, 1);
   assert.equal(out.ranked[0].salary, "$200k–$250k");
   assert.equal(out.ranked[0].age_days, 11);
-  assert.match(out.themes_note, /too few or too broad/);
+  assert.match(out.themes_note, /too few, too broad/);
 });
 
 test("specific themes are searched as given, and a failed plan falls back to the model's themes", async () => {

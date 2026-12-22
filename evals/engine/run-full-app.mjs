@@ -12,7 +12,8 @@
  * that keeps what's typed into it. Nothing leaves the machine but model calls.
  *
  * testCase.chat: earlier messages ({ role, text }, oldest first).
- * testCase.app: { form, page, docs, approve }. approve: the user's answer to
+ * testCase.app: { form, page, docs, approve, afterSubmit, mail }. mail: the
+ * messages in the simulated Gmail (simulated/gmail.js). approve: the user's answer to
  * every card (true = yes, otherwise no). Returns run-model-only.mjs's run plus form (the
  * fields as they ended up) and submitted.
  *
@@ -27,6 +28,7 @@ import { makeMemoryRepo } from "../../server/agent/repo.js";
 import { EVAL_NOW } from "./muse.mjs";
 import { skillOf } from "./run-model-only.mjs";
 import { marketServices } from "./simulated/job-market.mjs";
+import { gmailWith } from "./simulated/gmail.js";
 
 const USER = "eval";
 const copy = v => JSON.parse(JSON.stringify(v));
@@ -34,14 +36,17 @@ const copy = v => JSON.parse(JSON.stringify(v));
 // A tab showing one job application, answering the extension's requests.
 // slowFill: n — like Motive's form on Dec 21: the first fill gets through n
 // fields, then the page stops waiting for the extension (which still did them).
-export function fakeChrome({ form, page, slowFill }) {
+// afterSubmit: "unclear" — like Motive's on Dec 22: the page moves on with no
+// thank-you, and the browser's own check, read before the click, still wants
+// every box of a "pick any" question ticked.
+export function fakeChrome({ form, page, slowFill, afterSubmit }) {
   const state = { form: copy(form), submitted: false, fills: 0 };
   const field = sel => state.form.fields.find(f => f.selector === sel);
   const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const does = {
     browser_focus: () => ({ focused: page.url, tabId: 7, opened: false }),
     browser_open: ({ url }) => ({ opened: url, reused: true }),
-    browser_snapshot: () => state.submitted ? { title: page.title, url: page.url + "/confirmation", text: "Thank you for applying. Your application has been received.", buttons: [] } : copy(page),
+    browser_snapshot: () => state.submitted && afterSubmit === "unclear" ? { title: page.title, url: page.url, text: "", buttons: [] } : state.submitted ? { title: page.title, url: page.url + "/confirmation", text: "Thank you for applying. Your application has been received.", buttons: [] } : copy(page),
     browser_fields: () => state.submitted ? { ...copy(state.form), fields: [] } : copy(state.form),
     browser_describe: ({ selector }) => { const b = (page.buttons || []).find(x => x.selector === selector); return b ? { text: b.text, tag: "button", submits: !!b.submits, opensApplication: false } : { missing: `No element matches ${selector}` }; },
     browser_upload: ({ selector, name }) => { const f = field(selector); if (!f) throw new Error(`No element matches ${selector}`); f.attached = name; return { attached: name, bytes: 48000 }; },
@@ -62,7 +67,10 @@ export function fakeChrome({ form, page, slowFill }) {
       }
       return out;
     },
-    browser_click: ({ selector }) => { state.submitted = !!(page.buttons || []).find(b => b.selector === selector)?.submits; return { clicked: selector }; }
+    browser_click: ({ selector }) => { state.submitted = !!(page.buttons || []).find(b => b.selector === selector)?.submits;
+      if (!state.submitted || afterSubmit !== "unclear") return { clicked: selector };
+      const invalid = state.form.fields.filter(f => f.type === "checkbox" && f.required && !f.checked).map(f => ({ field: f.label, message: "Please check this box if you want to proceed." }));
+      return { clicked: selector, ended: "navigated", submitEvent: false, errors: [], invalid, urlBefore: page.url, urlAfter: page.url }; }
   };
   return { state, answer: ({ name, input }) => { if (!does[name]) throw new Error("the fake Chrome has no " + name); return does[name](input || {}); } };
 }
@@ -88,8 +96,8 @@ export async function runApp(llm, testCase, { tier = "quick", app = testCase.app
   // The market answers scoring prompts itself, so which job fits best is known.
   if (app.json) llm = { ...llm, json: app.json(llm.json) };
   const store = makeMemoryStore(), repo = makeMemoryRepo({ docs: copy(app.docs || []) }), chrome = app.form ? fakeChrome(app) : { state: { form: {}, submitted: false }, answer: () => { throw new Error("The Mini Muse Browser Bridge isn't installed."); } };
-  // Earlier messages in the chat, oldest first: { role, text }.
-  for (const [i, m] of (testCase.chat || []).entries()) await store.saveMessage(USER, { id: "c" + i, role: m.role, text: m.text, t: EVAL_NOW.getTime() - 60_000 * ((testCase.chat.length - i) + 1) });
+  // Earlier messages in the chat, oldest first: { role, text, applyingTo? }.
+  for (const [i, m] of (testCase.chat || []).entries()) await store.saveMessage(USER, { id: "c" + i, role: m.role, text: m.text, acts: [], ...(m.applyingTo ? { applyingTo: m.applyingTo } : {}), t: EVAL_NOW.getTime() - 60_000 * ((testCase.chat.length - i) + 1) });
   await store.patchState(USER, { memory: (testCase.memory || []).map((f, i) => (typeof f === "string" ? { id: "m" + i, fact: f, t: 1 } : f)) });
   const calls = [], answered = new Set();
   const answer = (id, value) => { if (!answered.has(id)) { answered.add(id); answers.push(answerSoon(id, value)); } };
@@ -109,7 +117,7 @@ export async function runApp(llm, testCase, { tier = "quick", app = testCase.app
   };
   const msg = await runTurn({
     userId: USER, input: { text: testCase.user, tier, tz: "America/Detroit" }, emit,
-    deps: { store, repo, llm, env: {}, googleConnected: !!app.google, services: app.services || {}, now: () => EVAL_NOW, timeouts: { approval: 60000, clientTool: 10000, poll: 10, pageLoad: 0 } }
+    deps: { store, repo, llm, env: {}, googleConnected: !!app.google || !!app.mail, services: { ...(app.services || {}), ...(app.mail ? { google: gmailWith(app.mail) } : {}) }, now: () => EVAL_NOW, timeouts: { approval: 60000, clientTool: 10000, poll: 10, pageLoad: 0 } }
   });
   await Promise.all(answers);
   // A model or network failure is the run's problem, not a wrong answer: throw, so it's retried.
