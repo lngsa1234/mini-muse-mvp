@@ -110,12 +110,21 @@ test("marking an application with no job goal doesn't send the model off to crea
   const { setup, call, toolReply } = await import("../testkit/agent.js");
   const track = call("track_application", { goal_id: "", company: "Motive", role: "Sr PM", status: "applied" });
   const t = setup({ script: [{ tools: [track] }, { text: "Motive confirmed it." }] });
-  const msg = await t.turn({ text: "are you sure these are my most recent emails" });
+  const msg = await t.turn({ text: "save the Motive application" });
   assert.match(toolReply(t.llm), /^Not saved: there's no job goal .*Don't create a goal/);
   assert.equal(msg.text, "Motive confirmed it.");
   const asked = setup({ script: [{ tools: [track] }, { text: "ok" }] });
   await asked.turn({ text: "add Motive to my job goal" });
   assert.match(toolReply(asked.llm), /create one first/, "asked about a goal: the model may offer one");
+});
+
+test("the tracker tool is offered only when there's something to track on, or the user asks", async () => {
+  const { setup } = await import("../testkit/agent.js");
+  const offered = async (text, repoSeed = {}) => { const t = setup({ repoSeed, script: [{ text: "ok" }] }); await t.turn({ text }); return t.llm.seen[0].tools.some(x => x.function.name === "track_application"); };
+  assert.equal(await offered("are you sure these are my most recent emails"), false);
+  assert.equal(await offered("save the Motive job"), true);
+  assert.equal(await offered("Create a goal: land 3 interviews in 30 days"), true);
+  assert.equal(await offered("are you sure these are my most recent emails", { goals: [{ id: "g1", goal: "Land 3 interviews", t: 1, steps: [], applications: [] }] }), true);
 });
 
 test("the grader accepts 'submitted' about an application that already went out, and only then", () => {

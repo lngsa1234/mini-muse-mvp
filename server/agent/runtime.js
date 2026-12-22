@@ -1097,6 +1097,12 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       const formOpen = application && filledEnough(application.form);
       const away = new Set(["mail_search", "mail_send", ...(formOpen ? ["browser_open", "browser_focus"] : [])]);
       let loopTools = application ? tools.filter(t => !away.has(t.name)) : tools;
+      // Nothing to track on: with no job goal, track_application can only fail, and
+      // the model then talked about the missing goal instead of the email it had
+      // just found (golden eval, Dec 22). Kept when the user asks for a goal or to
+      // save or track something.
+      const canTrack = freshGoals.some(g => isJobGoal(g.goal) || (g.applications || []).length);
+      if (!canTrack && !planning && !research && !intents.planningRequest(text) && !/\b(?:goals?|track|tracker|save|add|log)\b/i.test(text)) loopTools = loopTools.filter(t => t.name !== "track_application");
       // Backstop: the model read an application form's fields before anything
       // filled it this turn (no apply rule matched its wording): fill it in code
       // first, and give the model the filled form (Dec 21, "Please apply the first 1").
