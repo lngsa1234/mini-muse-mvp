@@ -360,7 +360,7 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
       priorWeek: { passed: passOf(prior), total: prior.length, rate: rate(passOf(prior), prior.length) }
     },
     trend, dimensions, skills, tiers, agreement, worst, pendingReview, planning,
-    failures: failureGroups(results, { now, runs }), modes: failureModes(results, { now }), tests: testHealth(runs, results),
+    failures: failureGroups(results, { now }), modes: failureModes(results, { now }), tests: testHealth(runs, results),
     runs: runs.slice(0, 40)
   };
 }

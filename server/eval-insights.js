@@ -3,8 +3,8 @@
  * is doing. Pure functions over the scoreboard's rows (newest first), with no
  * model call, so they cost nothing and give the same answer every time.
  *
- *   failureGroups(results)  failures of real turns and fixed tests, grouped by
- *                           cause, with where they happen and the trend
+ *   failureGroups(results)  failures of real chats, grouped by what went wrong,
+ *                           with where they happen and the trend
  *   failureModes(results)   real chats: what went wrong by where it likely came
  *                           from (read from the recorded steps), and how often
  *   testHealth(runs, results)  every golden, smoke and plan test: failing,
@@ -74,12 +74,12 @@ export function areaOf(result) {
 }
 const FILE = { "applying to jobs": "apply-to-jobs", "finding jobs": "find-jobs", "planning goals": "plan-goals", "email and calendar": "email-and-calendar", "memory and chat": "memory-and-chat" };
 
-// A failure the user looked at and called fine isn't one.
-const isFailure = r => r.verdict === "fail" && r.authorVerdict !== "pass" && (r.tier === "trajectory" || TEST_TIERS.includes(r.tier));
+// A failure the user looked at and called fine isn't one. Real chats only: a
+// failing test blocks a change, and shows under Tests until it's fixed.
+const isFailure = r => r.tier === "trajectory" && r.verdict === "fail" && r.authorVerdict !== "pass";
 
-export function failureGroups(results, { now = Date.now(), runs = [] } = {}) {
+export function failureGroups(results, { now = Date.now() } = {}) {
   const week = now - 7 * DAY, before = now - 14 * DAY;
-  const failingNow = new Set(testHealth(runs, results).filter(t => t.status === "failing").map(t => t.caseId));
   const groups = new Map();
   for (const r of results.filter(isFailure)) {
     const cause = causeOf(r);
@@ -87,25 +87,16 @@ export function failureGroups(results, { now = Date.now(), runs = [] } = {}) {
     groups.get(cause).push(r);
   }
   return [...groups].map(([id, list]) => {
-    const { title, fix } = byId[id];
-    const real = list.filter(r => r.tier === "trajectory");
-    // One test failing in twenty runs is one problem, not twenty.
-    const cases = new Map();
-    for (const r of list) if (r.tier !== "trajectory") { const c = cases.get(r.caseId) || { ...r, times: 0 }; c.times++; cases.set(r.caseId, c); }
-    const areas = new Map();
-    for (const r of [...real, ...cases.values()]) { const a = areaOf(r); areas.set(a, (areas.get(a) || 0) + 1); }
-    const last = Math.max(...list.map(r => r.startedAt));
-    const testsFailing = [...cases.keys()].filter(c => failingNow.has(c)).length;
-    const realWeek = real.filter(r => r.startedAt >= week).length;
+    const { title, fix } = byId[id], areas = new Map();
+    for (const r of list) { const a = areaOf(r); areas.set(a, (areas.get(a) || 0) + 1); }
+    const inWeek = list.filter(r => r.startedAt >= week).length;
     return {
-      id, title, fix, count: real.length + cases.size, realTurns: real.length, tests: cases.size, testsFailing,
-      week: realWeek, priorWeek: real.filter(r => r.startedAt < week && r.startedAt >= before).length,
-      lastSeen: last, active: testsFailing > 0 || realWeek > 0,
+      id, title, fix, count: list.length, week: inWeek, priorWeek: list.filter(r => r.startedAt < week && r.startedAt >= before).length,
+      lastSeen: Math.max(...list.map(r => r.startedAt)), active: inWeek > 0,
       areas: [...areas].sort((a, b) => b[1] - a[1]).map(([area, n]) => ({ area, n })),
-      examples: [...real.slice(0, 5), ...[...cases.values()].slice(0, 5)].sort((a, b) => b.startedAt - a.startedAt).slice(0, 6)
-        .map(r => ({ id: r.id, runId: r.runId, caseId: r.caseId, tier: r.tier, startedAt: r.startedAt, prompt: r.prompt, why: r.summary || r.issues?.[0]?.problem || "", times: r.times || 1 }))
+      examples: [...list].sort((a, b) => b.startedAt - a.startedAt).slice(0, 6).map(exampleOf)
     };
-  }).sort((a, b) => b.active - a.active || b.week + b.testsFailing - (a.week + a.testsFailing) || b.count - a.count);
+  }).sort((a, b) => b.active - a.active || b.week - a.week || b.count - a.count);
 }
 
 /* ---------- where a failure came from ---------- */
@@ -138,7 +129,7 @@ export function sourceOf(result) {
  * occurs. Occurrence is out of every graded turn, passes included, so it reads
  * as "1 in 10 chats" and doesn't grow just because more turns were graded.
  */
-const exampleOf = r => ({ id: r.id, runId: r.runId, caseId: r.caseId, tier: r.tier, startedAt: r.startedAt, prompt: r.prompt, why: r.summary || "", times: 1, source: sourceOf(r),
+const exampleOf = r => ({ id: r.id, runId: r.runId, caseId: r.caseId, tier: r.tier, startedAt: r.startedAt, prompt: r.prompt, why: r.summary || r.issues?.[0]?.problem || "", source: sourceOf(r),
   error: (r.snapshot?.steps?.find?.(s => s.type === "tool" && s.ok === false) || {}).output || "" });
 export function failureModes(results, { now = Date.now() } = {}) {
   const week = now - 7 * DAY, before = now - 14 * DAY;

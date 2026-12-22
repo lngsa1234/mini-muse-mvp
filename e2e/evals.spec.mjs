@@ -187,6 +187,7 @@ test("evals: the two failure charts sit above the grid, and a bar opens its plac
   await open(page, { evals: seedEvals() });
   await goTo(page, "evals");
   await evTab(page, "Failures");
+  await expect(page.locator("#evPanel")).not.toContainText("golden-interview");   // tests live under Tests
   const totals = (await page.locator("#evModeChart .ev-bar b").allTextContents()).map(Number);
   expect(totals).toEqual([...totals].sort((a, b) => b - a));
   const bar = page.locator("#evModeChart .ev-bar").last(), mode = (await bar.getAttribute("data-ev-bar")).split("|")[0];

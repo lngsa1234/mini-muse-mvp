@@ -25,14 +25,14 @@ test("real failures land in the cause a person would pick", () => {
   assert.equal(areaOf(res(1, 1, "golden-submit-x", "fail")), "applying to jobs");
 });
 
-test("groups count a test once, skip failures you called fine, and put current problems first", () => {
+test("groups hold real chats only, skip failures you called fine, and put current problems first", () => {
   const claim = "Muse incorrectly claimed it was sent.", results = [
     real("a", 1, claim), real("b", 9, claim), real("c", 1, claim, { authorVerdict: "pass" }),
     real("d", 10, "Goal created without checking first."), real("e", 11, "Goal created without checking first."), real("f", 12, "Goal created without checking first."),
-    res(3, 1, "golden-x", "pass"), res(2, 2, "golden-x", "fail", {}, "called forbidden tool x"), res(1, 3, "golden-x", "fail", {}, "called forbidden tool x")];
-  const g = failureGroups(results, { now: NOW, runs: [run(3, 1), run(2, 2), run(1, 3)] });
-  assert.deepEqual(g.map(x => [x.id, x.count, x.week, x.priorWeek, x.active]), [["untrue", 2, 1, 1, true], ["too_early", 3, 0, 3, false], ["overstepped", 1, 0, 0, false]]);
-  assert.equal(g[2].examples[0].times, 2);
+    res(2, 1, "golden-x", "fail", {}, "called forbidden tool x")];
+  const g = failureGroups(results, { now: NOW });
+  assert.deepEqual(g.map(x => [x.id, x.count, x.week, x.priorWeek, x.active]), [["untrue", 2, 1, 1, true], ["too_early", 3, 0, 3, false]]);
+  assert.deepEqual(g[0].examples.map(x => x.caseId), ["a", "b"]);
 });
 
 test("test health: failing with the commit it began at, flaky, healthy, retired", () => {

@@ -195,8 +195,8 @@ function weekly(x, m) {
   return { now, was, dir: clear ? (d > 0 ? "up" : "down") : "flat", text: now == null ? "nothing graded" : `${x.week} of ${m.weekTurns} (${pct(now)})${was == null ? "" : `, ${clear ? (d > 0 ? "up from" : "down from") : "was"} ${pct(was)}`}` };
 }
 
-// Two quick pictures above the grid: what went wrong (real chats and tests), and
-// where real-chat failures likely came from. A bar opens its place in the grid.
+// Two quick pictures above the grid: what went wrong in real chats, and
+// where it likely came from. A bar opens its place in the grid.
 function bars(rows, max) {
   return rows.map(x => `<button class="ev-bar" data-ev-bar="${esc(x.opens)}" aria-label="${esc(x.say)}">
       <span class="lb">${esc(x.label)}</span>
@@ -215,15 +215,13 @@ function failureCharts(b) {
   }
   const list = [...causes].map(([id, c]) => ({ id, ...c })).sort((x, y) => y.n - x.n), total = list.reduce((n, c) => n + c.n, 0);
   return `<div class="ev-two">
-    <section class="ev-card" id="evModeChart"><div class="ev-head"><h3>What went wrong</h3><span class="note">failures, last ${b.days} days</span></div>
-      <div class="ev-legend"><span><i class="chat"></i>Real chats</span><span><i class="test"></i>Tests</span></div>
-      <div class="ev-bars">${bars(groups.map(g => ({ label: g.title, n: g.count, opens: g.id + "|", say: `${g.title}: ${g.realTurns} in real chats and ${g.tests} in tests. Open it in the grid.`,
-        parts: [{ kind: "chat", n: g.realTurns, tip: plural(g.realTurns, "real chat turn") }, { kind: "test", n: g.tests, tip: plural(g.tests, "test") }] })), groups[0].count)}</div>
-      <p class="note">A test that failed many times counts once.</p></section>
+    <section class="ev-card" id="evModeChart"><div class="ev-head"><h3>What went wrong</h3><span class="note">${plural(groups.reduce((n, g) => n + g.count, 0), "failed real chat turn")}, last ${b.days} days</span></div>
+      <div class="ev-bars">${bars(groups.map(g => ({ label: g.title, n: g.count, opens: g.id + "|", say: `${g.title}: ${g.count}. Open it in the grid.`,
+        parts: [{ kind: "chat", n: g.count, tip: plural(g.count, "real chat turn") }] })), groups[0].count)}</div></section>
     ${list.length ? `<section class="ev-card" id="evCauseChart"><div class="ev-head"><h3>Where it likely came from</h3><span class="note">${plural(total, "failed real chat turn")}</span></div>
       <div class="ev-bars">${bars(list.map(c => ({ label: c.title, n: c.n, opens: c.mode + "|" + c.id, say: `${c.title}: ${c.n} of ${total}. Open its most common failure in the grid.`,
         parts: [{ kind: "chat", n: c.n, tip: `${c.n} of ${total}` }] })), list[0].n)}</div>
-      <p class="note">Read from the steps each turn recorded. Tests don't record enough to tell.</p></section>` : ""}
+      <p class="note">Read from the steps each turn recorded.</p></section>` : ""}
   </div>`;
 }
 
@@ -233,7 +231,7 @@ function failureCharts(b) {
 const CAUSE_ORDER = ["model", "bad_call", "no_tool", "code", "service", "judge", "unknown"];
 function failuresCard(b) {
   const m = b.modes || { turns: 0, modes: [] }, groups = b.failures || [];
-  if (!groups.length) return `<section class="ev-card" id="evFailures"><p class="empty">No failures in the last ${b.days} days.</p></section>`;
+  if (!groups.length) return `<section class="ev-card" id="evFailures"><p class="empty">No failed real chats in the last ${b.days} days.</p></section>`;
   const byMode = new Map(m.modes.map(x => [x.id, x]));
   const rows = groups.map(g => ({ g, m: byMode.get(g.id) || { n: 0, rate: 0, week: 0, priorWeek: 0, causes: [] } }))
     .sort((x, y) => y.m.n - x.m.n || y.g.count - x.g.count);
@@ -248,11 +246,11 @@ function failuresCard(b) {
   const week = x => { const w = weekly(x, m); return w.now == null ? "" : `<span class="${w.dir === "up" ? "ev-why" : ""}">${{ up: "▲ ", down: "▼ ", flat: "" }[w.dir]}${pct(w.now)}</span>${w.was == null ? "" : ` <span class="muted">was ${pct(w.was)}</span>`}`; };
   return `<section class="ev-card" id="evFailures"><div class="ev-head"><h3>Failure mode analysis</h3><span class="note">${plural(m.turns, "graded real chat turn")}, last ${b.days} days</span></div>
     <div class="ev-scroll"><table class="ev-table ev-grid2"><thead><tr><th scope="col">What went wrong</th>${cols.map(id => `<th scope="col" class="cell" title="${esc(names.get(id).title)}">${esc(names.get(id).short)}</th>`).join("")}<th scope="col">Occurrence</th><th scope="col">This week</th></tr></thead><tbody>
-    ${rows.map(r => { const on = openCause === r.g.id; return `<tr class="${on ? "on" : ""}"><th scope="row"><button class="ev-link" data-ev-cause="${esc(r.g.id)}" aria-expanded="${on}"><span class="ch" aria-hidden="true">${on ? "▾" : "▸"}</span>${esc(r.g.title)}</button>${r.g.testsFailing ? ` <span class="ev-badge bad">${plural(r.g.testsFailing, "test")} failing</span>` : ""}</th>
-      ${cols.map(id => cell(r, id)).join("")}<td class="occ">${r.m.n ? `<b>${pct(r.m.rate)}</b> <span class="muted">${r.m.n} of ${m.turns}</span>` : `<span class="muted">tests only</span>`}</td><td class="wk">${week(r.m)}</td></tr>
+    ${rows.map(r => { const on = openCause === r.g.id; return `<tr class="${on ? "on" : ""}"><th scope="row"><button class="ev-link" data-ev-cause="${esc(r.g.id)}" aria-expanded="${on}"><span class="ch" aria-hidden="true">${on ? "▾" : "▸"}</span>${esc(r.g.title)}</button></th>
+      ${cols.map(id => cell(r, id)).join("")}<td class="occ"><b>${pct(r.m.rate)}</b> <span class="muted">${r.m.n} of ${m.turns}</span></td><td class="wk">${week(r.m)}</td></tr>
       ${on ? `<tr class="more"><td colspan="${cols.length + 3}">${modeDetail(b, r)}</td></tr>` : ""}`; }).join("")}
     </tbody></table></div>
-    <p class="note">Choose a row or a number to see why, what to do, and examples.${m.weekTurns ? ` This week has ${plural(m.weekTurns, "graded turn")}, so small changes may be chance.` : ""}</p>
+    <p class="note">Choose a row or a number to see why, what to do, and examples.${m.weekTurns ? ` This week has ${plural(m.weekTurns, "graded turn")}, so small changes may be chance.` : ""} Failing tests are under Tests.</p>
   </section>`;
 }
 
@@ -261,13 +259,13 @@ function modeDetail(b, { g, m }) {
   const cause = m.causes.find(c => c.id === openSource) || null;
   const drafted = new Map((b.drafts || []).map(d => [d.resultId, d]));
   const example = x => {
-    const d = drafted.get(x.id), real = x.tier === "trajectory";
+    const d = drafted.get(x.id);
     return `<div class="ev-ex">
-      <div class="r1"><span class="nm">${esc(real ? x.prompt || "(no prompt)" : x.caseId)}</span><span class="tm">${real ? "real chat" : `${esc(TIER_LABEL[x.tier])} test${x.times > 1 ? `, failed ${x.times} times` : ""}`} · ${esc(ago(x.startedAt))}</span></div>
+      <div class="r1"><span class="nm">${esc(x.prompt || "(no prompt)")}</span><span class="tm">${esc(ago(x.startedAt))}</span></div>
       <div class="muted">${esc(String(x.why).slice(0, 240))}</div>
       ${x.error ? `<div class="mono">Tool error: ${esc(String(x.error).slice(0, 160))}</div>` : ""}
       <div class="ev-actions"><button class="btn small" data-ev-open="${esc(x.runId + "|" + x.id)}">See what happened</button>
-        ${!real ? "" : d ? `<span class="note">${d.test ? "golden test running" : "golden test drafted"}</span>` : `<button class="btn small" data-ev-draft="${esc(x.id)}">Make a golden test</button>`}</div>
+        ${d ? `<span class="note">${d.test ? "golden test running" : "golden test drafted"}</span>` : `<button class="btn small" data-ev-draft="${esc(x.id)}">Make a golden test</button>`}</div>
       ${draft?.resultId === x.id && draft.at === "failures" ? draftForm() : ""}
     </div>`;
   };
@@ -275,7 +273,7 @@ function modeDetail(b, { g, m }) {
   const chip = (id, label, n) => `<button class="btn small${(cause?.id || "") === id ? " primary" : ""}" aria-pressed="${(cause?.id || "") === id}" data-ev-cell="${esc(g.id + "|" + id)}">${esc(label)} (${n})</button>`;
   return `<div class="ev-more">
     <p><b>What to do:</b> ${esc(cause?.fix || g.fix)}</p>
-    <p class="muted">Mostly when ${esc(g.areas[0].area)}.${g.tests ? ` Also seen in ${plural(g.tests, "test")}.` : ""}</p>
+    <p class="muted">Mostly when ${esc(g.areas[0].area)}.</p>
     ${m.causes.length > 1 ? `<div class="ev-actions" role="group" aria-label="Likely cause">${chip("", "All", g.count)}${m.causes.map(c => chip(c.id, c.short, c.n)).join("")}</div>` : m.causes.length ? `<p class="muted">Likely cause: ${esc(m.causes[0].title.charAt(0).toLowerCase() + m.causes[0].title.slice(1))}.</p>` : ""}
     ${shown.map(example).join("")}
     ${all.length > shown.length ? `<div><button class="btn small" data-ev-examples="1">Show ${all.length - shown.length} more</button></div>` : ""}
