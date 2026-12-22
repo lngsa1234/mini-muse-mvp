@@ -21,6 +21,7 @@ import { fakeLlm } from "./agent.js";
 import { currentUserId } from "../server/auth.js";
 import { handleCreate } from "../server/docs.js";
 import { scoreboard, withChanges } from "../server/eval-store.js";
+import { draftFrom, cleanDraft, coveredBy, requestFor } from "../server/eval-insights.js";
 import { toTurn } from "../server/trace-turns.js";
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
@@ -118,6 +119,19 @@ app.all("/api/trace", (req, res) => {
 // Eval scoreboard: the same aggregation as server/eval-store.js over seeded rows.
 function evals(req, res) {
   const e = world.seed.evals || (world.seed.evals = { runs: [], results: [] });
+  const drafts = (e.drafts ||= []);
+  if (req.method === "POST" && req.query.action === "draft") {
+    const b = req.body || {};
+    if (b.remove) { e.drafts = drafts.filter(d => d.id !== b.remove); return ok(res, { removed: true }); }
+    const r = e.results.find(x => x.id === b.resultId);
+    if (!r) return ok(res, { error: "graded turn not found" }, 404);
+    if (!b.draft) return ok(res, { draft: draftFrom(r) });
+    const c = cleanDraft(b.draft);
+    if (c.error) return ok(res, { error: c.error }, 400);
+    const full = { id: "draft:" + r.id, ...draftFrom(r), ...c.draft };
+    e.drafts = [{ ...full, request: requestFor(full) }, ...drafts.filter(d => d.id !== full.id)];
+    return ok(res, { draft: e.drafts[0] });
+  }
   if (req.method === "POST") {
     const r = e.results.find(x => x.id === req.body?.id);
     if (!r) return ok(res, { error: "eval result not found" }, 404);
@@ -132,7 +146,8 @@ function evals(req, res) {
     const of = id => e.results.filter(x => x.runId === id);
     return ok(res, { run, results: withChanges(of(run.runId), prev && of(prev.runId)), previousRunId: prev?.runId || null });
   }
-  ok(res, scoreboard(e.runs, e.results, { tz: req.query.tz }));
+  const board = scoreboard(e.runs, e.results, { tz: req.query.tz });
+  ok(res, { ...board, drafts: coveredBy(drafts, board.tests) });
 }
 app.get(["/healthz", "/api/healthz"], (_q, res) => ok(res, { ok: true }));
 

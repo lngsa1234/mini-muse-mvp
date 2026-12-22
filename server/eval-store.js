@@ -19,6 +19,7 @@
  * is unit-tested without a database.
  */
 import { neon } from "@neondatabase/serverless";
+import { failureGroups, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "./eval-insights.js";
 
 let _raw = null;
 function raw() {
@@ -78,6 +79,17 @@ export function ensureSchema() {
       await s`create index if not exists eval_results_run on eval_results (run_id)`;
       await s`create index if not exists eval_results_tier_started on eval_results (tier, started_at desc)`;
       await s`create index if not exists eval_results_case on eval_results (tier, case_id)`;
+      // Golden tests being written from failed real turns (server/eval-insights.js).
+      await s`
+        create table if not exists eval_drafts (
+          id         text primary key,
+          user_id    text not null,
+          case_id    text not null,
+          result_id  text,
+          trace_id   text,
+          draft      jsonb not null default '{}'::jsonb,
+          created_at timestamptz not null default now()
+        )`;
     })().catch(e => { ready = null; throw e; });
   }
   return ready;
@@ -151,6 +163,35 @@ export async function setAuthorVerdict(id, verdict, note = "") {
   return { id, verdict };
 }
 
+/* ---------- golden test drafts ---------- */
+
+// A failed real turn, turned into a starting point (nothing is saved yet).
+export async function suggestDraft(resultId) {
+  await ensureSchema();
+  const [row] = await raw()`select * from eval_results where id = ${resultId} and tier = 'trajectory'`;
+  return row ? draftFrom(toResult(row)) : null;
+}
+export async function saveDraft(userId, resultId, input) {
+  const { draft, error } = cleanDraft(input);
+  if (error) return { error };
+  const from = await suggestDraft(resultId);
+  if (!from) return { error: "That graded turn is gone." };
+  const full = { ...from, ...draft }, id = "draft:" + resultId;
+  await raw()`
+    insert into eval_drafts (id, user_id, case_id, result_id, trace_id, draft)
+    values (${id}, ${userId}, ${full.caseId}, ${resultId}, ${full.traceId}, ${jsonb(full)}::jsonb)
+    on conflict (id) do update set case_id = excluded.case_id, draft = excluded.draft where eval_drafts.user_id = ${userId}`;
+  return { draft: { id, ...full, request: requestFor(full) } };
+}
+export async function deleteDraft(userId, id) {
+  await ensureSchema();
+  return (await raw()`delete from eval_drafts where id = ${id} and user_id = ${userId} returning id`).length > 0;
+}
+async function listDrafts(userId) {
+  const rows = await raw()`select id, draft from eval_drafts where user_id = ${userId} order by created_at desc limit 100`;
+  return rows.map(r => ({ id: r.id, ...r.draft, request: requestFor(r.draft) }));
+}
+
 /* ---------- reads ---------- */
 
 // The judge's latest grade for each of these traces: { [traceId]: { verdict, summary, authorVerdict } }.
@@ -164,16 +205,17 @@ export async function gradesForTraces(traceIds) {
   return Object.fromEntries(rows.map(r => [r.case_id, { verdict: r.verdict, summary: r.summary || "", authorVerdict: r.author_verdict || null }]));
 }
 
-export async function loadScoreboard({ days = 30, tz } = {}) {
+export async function loadScoreboard({ days = 30, tz, userId = null } = {}) {
   await ensureSchema();
   const s = raw();
   const cutoff = new Date(Date.now() - days * 86400000).toISOString();
   const runs = await s`select * from eval_runs where started_at >= ${cutoff} order by started_at desc limit 300`;
   const results = await s`
     select id, run_id, tier, case_id, started_at, prompt, verdict, scores, skills, tool_path, summary,
-           author_verdict
+           author_verdict, issues, jsonb_build_object('trials', snapshot->'trials', 'passes', snapshot->'passes', 'flaky_failures', snapshot->'flaky_failures') as snapshot
     from eval_results where started_at >= ${cutoff} order by started_at desc limit 5000`;
-  return scoreboard(runs.map(toRun), results.map(toResult), { days, tz });
+  const board = scoreboard(runs.map(toRun), results.map(toResult), { days, tz });
+  return { ...board, drafts: coveredBy(await listDrafts(userId), board.tests) };
 }
 
 export async function loadRun(runId) {
@@ -313,6 +355,7 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
       priorWeek: { passed: passOf(prior), total: prior.length, rate: rate(passOf(prior), prior.length) }
     },
     trend, dimensions, skills, tiers, agreement, worst, pendingReview, planning,
+    failures: failureGroups(results, { now, runs }), tests: testHealth(runs, results),
     runs: runs.slice(0, 40)
   };
 }

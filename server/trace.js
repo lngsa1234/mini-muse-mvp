@@ -15,7 +15,7 @@ import { writeBatch, listTraces, listTurnRows, getTrace, listLogs } from "./trac
 import { toTurn, fromChat } from "./trace-turns.js";
 import { makeDbStore } from "./userdata.js";
 import { obsConfig } from "./trace-config.js";
-import { loadScoreboard, loadRun, setAuthorVerdict, gradesForTraces } from "./eval-store.js";
+import { loadScoreboard, loadRun, setAuthorVerdict, gradesForTraces, suggestDraft, saveDraft, deleteDraft } from "./eval-store.js";
 
 export { obsConfig };
 
@@ -33,15 +33,18 @@ export { obsConfig };
  *   GET  /api/trace?view=evals&run=<runId>  -> one eval run's results
  *   POST /api/trace?view=evals      -> the author's verdict on a result { id, verdict, note }
  *   POST /api/trace?view=evals&action=grade -> grade a batch of real turns { runId, days }
+ *   POST /api/trace?view=evals&action=draft -> a golden test from a failed turn:
+ *        { resultId } suggests one · { resultId, draft } saves it · { remove: id } deletes it
  * (Evals share this function rather than adding a Vercel function of their own.)
  */
 export async function dispatch({ method, userId, query = {}, body } = {}, env = {}) {
   if (method === "POST" && query.view === "evals" && query.action === "grade") return handleEvalGrade(userId, body, env);
+  if (method === "POST" && query.view === "evals" && query.action === "draft") return handleEvalDraft(userId, body);
   if (method === "POST" && query.view === "evals") return handleEvalVerdict(body);
   if (method === "POST") return handleIngest(userId, body, env);
   if (method !== "GET") return { status: 405, json: { error: "method not allowed" } };
   if (query.view === "config") return handleConfig(env);
-  if (query.view === "evals") return query.run ? handleEvalRun(query.run) : handleScoreboard(query);
+  if (query.view === "evals") return query.run ? handleEvalRun(query.run) : handleScoreboard(query, userId);
   if (query.view === "logs") return handleListLogs(userId, query);
   if (query.view === "turns") return handleListTurns(userId, query);
   if (query.id) return handleGetTrace(query.id);
@@ -131,10 +134,23 @@ export async function handleListLogs(userId, query = {}) {
 }
 
 /* ---------- eval scoreboard ---------- */
-export async function handleScoreboard(query = {}) {
+export async function handleEvalDraft(userId, body = {}, deps = { suggestDraft, saveDraft, deleteDraft }) {
+  try {
+    if (body?.remove) return (await deps.deleteDraft(userId, String(body.remove))) ? { status: 200, json: { removed: true } } : { status: 404, json: { error: "draft not found" } };
+    const resultId = String(body?.resultId || "");
+    if (!resultId) return { status: 400, json: { error: "resultId is required" } };
+    if (!body.draft) { const draft = await deps.suggestDraft(resultId); return draft ? { status: 200, json: { draft } } : { status: 404, json: { error: "graded turn not found" } }; }
+    const out = await deps.saveDraft(userId, resultId, body.draft);
+    return out.error ? { status: 400, json: { error: out.error } } : { status: 200, json: out };
+  } catch (e) {
+    return { status: 500, json: { error: e?.message || "couldn't save the draft" } };
+  }
+}
+
+export async function handleScoreboard(query = {}, userId = null) {
   try {
     const days = Math.min(90, clampInt(query.days, 30));
-    return { status: 200, json: await loadScoreboard({ days, tz: query.tz ? String(query.tz).slice(0, 64) : undefined }) };
+    return { status: 200, json: await loadScoreboard({ days, userId, tz: query.tz ? String(query.tz).slice(0, 64) : undefined }) };
   } catch (e) {
     return { status: 500, json: { error: e?.message || "failed to load the scoreboard" } };
   }

@@ -230,3 +230,14 @@ create table if not exists agent_waits (
 
 create index if not exists agent_waits_message
   on agent_waits (message_id);
+
+-- Golden tests being written from failed real turns (Evals page).
+create table if not exists eval_drafts (
+  id         text primary key,
+  user_id    text not null,
+  case_id    text not null,
+  result_id  text,
+  trace_id   text,
+  draft      jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);

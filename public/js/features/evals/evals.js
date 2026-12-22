@@ -10,16 +10,22 @@
  *     latest pass rate per tier, and per run what newly failed or got fixed
  *   - the judge checked against you: give your own pass/fail on any result
  *     and the agreement rate updates
+ *   - why Muse fails: every failure grouped by cause (server/eval-insights.js)
+ *   - its fixed tests: failing, flaky or healthy, and golden tests drafted from
+ *     failed real turns
  * Each result keeps a snapshot of the trajectory, so it still opens after the
  * trace itself is purged.
  */
 import { $, esc } from "../../core/dom.js";
 import { defineFeature, onClick } from "../../core/registry.js";
-import { evalScoreboard, evalRun, evalVerdict, evalGrade } from "../../core/api.js";
+import { evalScoreboard, evalRun, evalVerdict, evalGrade, evalDraft } from "../../core/api.js";
 
 let board = null;       // last scoreboard
 let run = null;         // open run { run, results, previousRunId }
 let openResult = null;  // id of the expanded result
+let openCause = null;   // expanded failure group
+let testFilter = "golden", showRetired = false;
+let draft = null;       // the golden test being written { resultId, …fields, error?, saved? }
 let allRuns = false;    // show every run, not just the latest
 
 const TIER_LABEL = { trajectory: "Trajectory", golden: "Golden", smoke: "Smoke", plan: "Plan evals", planning: "Planning (real goals)", judged: "Author-judged", product: "Product checks", general: "General checks" };
@@ -146,6 +152,93 @@ function runRows(runs) {
   </tbody></table>${more}`;
 }
 
+/* ---------- why Muse fails ---------- */
+const ago = t => { const midnight = x => new Date(x).setHours(0, 0, 0, 0), d = Math.round((midnight(Date.now()) - midnight(t)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+function causeTrend(g) {
+  if (g.testsFailing) return `<span class="ev-badge bad">${plural(g.testsFailing, "test")} failing now</span>`;
+  if (!g.week) return `<span class="ev-badge good">not in real chats this week</span>`;
+  if (g.week > g.priorWeek) return `<span class="ev-badge bad">${g.week} in chats this week, up from ${g.priorWeek}</span>`;
+  return `<span class="ev-badge">${g.week} in chats this week, ${g.week < g.priorWeek ? "down from" : "same as"} ${g.priorWeek}</span>`;
+}
+
+function failuresCard(b) {
+  const groups = b.failures || [];
+  if (!groups.length) return `<section class="ev-card"><div class="ev-head"><h3>Why Muse fails</h3></div><p class="empty">No failures in the last ${b.days} days.</p></section>`;
+  const max = Math.max(...groups.map(g => g.count));
+  const drafted = new Map((b.drafts || []).map(d => [d.resultId, d]));
+  const example = x => {
+    const d = drafted.get(x.id);
+    return `<div class="ev-ex">
+      <div class="r1"><span class="nm">${esc(x.tier === "trajectory" ? x.prompt || "(no prompt)" : x.caseId)}</span><span class="tm">${x.tier === "trajectory" ? "real chat" : `${esc(TIER_LABEL[x.tier])} test${x.times > 1 ? `, failed ${x.times} times` : ""}`} · ${esc(ago(x.startedAt))}</span></div>
+      <div class="muted">${esc(String(x.why).slice(0, 240))}</div>
+      <div class="ev-actions"><button class="btn small" data-ev-open="${esc(x.runId + "|" + x.id)}">See what happened</button>
+        ${x.tier !== "trajectory" ? "" : d ? `<span class="note">${d.test ? "golden test running" : "golden test drafted"}</span>` : `<button class="btn small" data-ev-draft="${esc(x.id)}">Make a golden test</button>`}</div>
+      ${draft?.resultId === x.id && draft.at === "failures" ? draftForm() : ""}
+    </div>`;
+  };
+  return `<section class="ev-card" id="evFailures"><div class="ev-head"><h3>Why Muse fails</h3><span class="note">real chats and tests, last ${b.days} days, biggest current problems first</span></div>
+    ${groups.map(g => { const on = openCause === g.id; return `<div class="ev-cause${on ? " open" : ""}">
+      <button class="ev-row" data-ev-cause="${esc(g.id)}" aria-expanded="${on}">
+        <div class="r1"><span class="nm">${esc(g.title)}</span>${causeTrend(g)}<span class="tm">last seen ${esc(ago(g.lastSeen))}</span></div>
+        <span class="ev-track"><span class="ev-fill low" style="width:${(g.count / max) * 100}%"></span></span>
+        <div class="r2">${[g.realTurns && plural(g.realTurns, "real chat turn"), g.tests && plural(g.tests, "test")].filter(Boolean).join(" and ")} · mostly ${esc(g.areas[0].area)}</div>
+      </button>
+      ${on ? `<div class="ev-detail"><p><b>What usually fixes it:</b> ${esc(g.fix)}</p>
+        <p class="muted">Where: ${g.areas.map(a => `${esc(a.area)} (${a.n})`).join(", ")}</p>
+        ${g.examples.map(example).join("")}</div>` : ""}
+    </div>`; }).join("")}
+  </section>`;
+}
+
+/* ---------- fixed tests ---------- */
+const HEALTH = { failing: ["failing", "bad"], flaky: ["flaky", "warn"], healthy: ["healthy", "good"], retired: ["no longer run", ""] };
+function strip(history) {
+  const mark = h => (h.verdict === "fail" ? ["f", "failed"] : h.wobbled ? ["w", "passed after a retry"] : ["p", "passed"]);
+  return `<span class="ev-strip" role="img" aria-label="Last ${history.length} runs, newest last: ${[...history].reverse().map(h => mark(h)[1]).join(", ")}">${[...history].reverse().map(h => `<i class="${mark(h)[0]}" title="${esc(when(h.startedAt))}: ${mark(h)[1]}"></i>`).join("")}</span>`;
+}
+
+function testsCard(b) {
+  const all = b.tests || [], drafts = b.drafts || [];
+  const live = all.filter(t => t.status !== "retired"), attention = live.filter(t => t.status !== "healthy");
+  const pick = { attention: () => attention, golden: () => live.filter(t => t.tier === "golden"), smoke: () => live.filter(t => t.tier === "smoke"), plan: () => live.filter(t => t.tier === "plan") };
+  const tab = (id, label) => `<button class="btn small${testFilter === id ? " primary" : ""}" aria-pressed="${testFilter === id}" data-ev-tests="${id}">${label} (${pick[id]().length})</button>`;
+  const retired = all.filter(t => t.status === "retired" && (testFilter === "attention" || t.tier === testFilter));
+  const row = t => `<tr><td><button class="ev-link" data-ev-open="${esc(t.latest.runId + "|" + t.latest.id)}">${esc(t.caseId)}</button>
+      <div class="muted">${esc(String(t.prompt || "").slice(0, 110))}</div>
+      ${t.status === "failing" ? `<div class="ev-why">${esc(String(t.latest.why || "").slice(0, 220))} <span class="muted">Failing since ${esc(when(t.since.startedAt))}${t.since.gitSha ? `, commit ${esc(short(t.since.gitSha))}` : ""}.</span></div>` : ""}</td>
+    <td><span class="ev-badge ${HEALTH[t.status][1]}">${HEALTH[t.status][0]}</span></td>
+    <td>${strip(t.history)}<div class="muted">${t.clean} of ${t.runs} clean</div></td></tr>`;
+  const rows = pick[testFilter]();
+  const pending = drafts.filter(d => !d.test);
+  return `<section class="ev-card" id="evTests"><div class="ev-head"><h3>Golden tests</h3><span class="note">${live.length} tests run, ${attention.length ? plural(attention.length, "test") + " need" + (attention.length === 1 ? "s" : "") + " attention" : "all healthy"}</span></div>
+    <div class="ev-actions">${tab("golden", "Golden")}${tab("smoke", "Smoke")}${tab("plan", "Plan")}${tab("attention", "Needs attention")}</div>
+    ${rows.length ? `<div class="ev-scroll"><table class="ev-table ev-tests"><thead><tr><th>Test</th><th>Health</th><th>Recent runs</th></tr></thead><tbody>${rows.map(row).join("")}${showRetired ? retired.map(row).join("") : ""}</tbody></table></div>`
+      : `<p class="empty">${testFilter === "attention" ? "Nothing needs attention." : "No runs of these tests yet."}</p>`}
+    <p class="note"><span class="ev-strip"><i class="p"></i></span> passed <span class="ev-strip"><i class="w"></i></span> passed after a retry <span class="ev-strip"><i class="f"></i></span> failed. Flaky means 2 or more of the last 10 runs weren't clean.
+      ${retired.length ? `<button class="ev-link" data-ev-retired="1">${showRetired ? "Hide" : "Show"} ${plural(retired.length, "test")} no longer run</button>` : ""}</p>
+    ${drafts.length ? `<div class="ev-k">Drafts from real chats</div>${pending.length ? `<p class="note">A draft doesn't run yet. Copy its request to Claude, which writes the test; it's marked running once results come in.</p>` : ""}
+      ${drafts.map(d => `<div class="ev-ex"><div class="r1"><span class="nm">${esc(d.caseId)}</span>${d.test ? `<span class="ev-badge ${HEALTH[d.test.status][1]}">running: ${HEALTH[d.test.status][0]}</span>` : `<span class="ev-badge">draft</span>`}</div>
+        <div class="muted">“${esc(String(d.prompt).slice(0, 160))}”</div>
+        ${d.must ? `<div><b>Must:</b> ${esc(d.must)}</div>` : ""}${d.mustNot ? `<div><b>Must not:</b> ${esc(d.mustNot)}</div>` : ""}
+        <div class="ev-actions">${d.test ? "" : `<button class="btn small" data-ev-copy="${esc(d.id)}">Copy request for Claude</button><button class="btn small" data-ev-edit="${esc(d.id)}">Edit</button>`}<button class="btn small" data-ev-remove="${esc(d.id)}">Remove</button></div>
+        ${draft?.resultId === d.resultId && draft.at === "tests" ? draftForm() : ""}</div>`).join("")}` : `<p class="note">To add one, open a cause above and choose “Make a golden test” on a real chat.</p>`}
+  </section>`;
+}
+
+function draftForm() {
+  const d = draft, field = (id, label, value, rows) => `<label for="${id}">${label}</label>${rows ? `<textarea id="${id}" rows="${rows}">${esc(value)}</textarea>` : `<input id="${id}" value="${esc(value)}">`}`;
+  return `<div class="ev-form">
+    ${field("evdPrompt", "What you say to Muse", d.prompt, 2)}
+    ${field("evdMust", "Muse must", d.must, 2)}
+    ${field("evdMustNot", "Muse must not", d.mustNot, 2)}
+    ${field("evdName", "Test name", d.caseId)}
+    ${d.error ? `<p class="ev-why" role="alert">${esc(d.error)}</p>` : ""}
+    <div class="ev-actions"><button class="btn small primary" data-ev-draft-save="1">Save draft</button><button class="btn small" data-ev-draft-cancel="1">Cancel</button></div>
+  </div>`;
+}
+
 /* ---------- one run ---------- */
 const CHANGE = { new_fail: ["newly failing", "bad"], fixed: ["fixed", "good"], new: ["new case", ""] };
 
@@ -215,6 +308,8 @@ function render() {
   const el = $("evBoard");
   if (!el || !board) return;
   el.innerHTML = `${tiles(board)}
+    ${failuresCard(board)}
+    ${testsCard(board)}
     <section class="ev-card"><div class="ev-head"><h3>Trajectory pass rate by day</h3><span class="note">real turns graded by the LLM judge, last ${board.days} days</span></div>${trendChart(board.trend)}</section>
     <div class="ev-two">
       <section class="ev-card"><div class="ev-head"><h3>Judge scores</h3><span class="note">1–5, last 7 days vs the week before</span></div>${dimensionRows(board.dimensions)}</section>
@@ -285,6 +380,40 @@ async function gradeNow() {
   }
 }
 
+async function startDraft(resultId) {
+  try { draft = { ...(await evalDraft({ resultId })).draft, at: "failures" }; render(); $("evdMust")?.focus(); }
+  catch (e) { $("evNote").textContent = "Couldn't start a test from that turn: " + e.message; }
+}
+async function saveDraft() {
+  Object.assign(draft, { prompt: $("evdPrompt").value, must: $("evdMust").value, mustNot: $("evdMustNot").value, caseId: $("evdName").value, error: null });
+  try {
+    await evalDraft({ resultId: draft.resultId, draft: { caseId: draft.caseId, area: draft.area, prompt: draft.prompt, must: draft.must, mustNot: draft.mustNot } });
+    draft = null;
+    board = await evalScoreboard(30).catch(() => board);
+    render();
+    $("evNote").textContent = "Draft saved under Golden tests.";
+  } catch (e) { draft.error = e.message; render(); }
+}
+async function removeDraft(id) {
+  if (!confirm("Remove this draft? A test that's already in the code keeps running.")) return;
+  try { await evalDraft({ remove: id }); board = await evalScoreboard(30).catch(() => board); render(); }
+  catch (e) { $("evNote").textContent = "Couldn't remove it: " + e.message; }
+}
+async function copyRequest(id, btn) {
+  const d = board.drafts.find(x => x.id === id);
+  try { await navigator.clipboard.writeText(d.request); btn.textContent = "Copied"; }
+  catch { prompt("Copy this request:", d.request); }
+}
+
+onClick("evCause", id => { openCause = openCause === id ? null : id; draft = null; render(); });
+onClick("evTests", id => { testFilter = id; showRetired = false; render(); });
+onClick("evRetired", () => { showRetired = !showRetired; render(); });
+onClick("evDraft", id => startDraft(id));
+onClick("evEdit", id => { const d = board.drafts.find(x => x.id === id); draft = { ...d, at: "tests" }; render(); $("evdMust")?.focus(); });
+onClick("evDraftSave", () => saveDraft());
+onClick("evDraftCancel", () => { draft = null; render(); });
+onClick("evRemove", id => removeDraft(id));
+onClick("evCopy", (id, _d, btn) => copyRequest(id, btn));
 onClick("evRefresh", () => load());
 onClick("evGrade", () => gradeNow());
 onClick("evAllRuns", () => { allRuns = true; render(); });

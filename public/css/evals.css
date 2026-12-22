@@ -67,3 +67,35 @@
 .ev-steps li{margin:3px 0}
 .ev-steps pre,.ev-reply{margin:3px 0 0;padding:6px 8px;background:var(--sunk);border-radius:8px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.5 var(--f-mono)}
 .ev-verdict{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--line)}
+
+/* why Muse fails, golden tests, drafts */
+.ev-cause{display:flex;flex-direction:column}
+.ev-cause.open .ev-row{border-color:var(--accent);border-bottom-left-radius:0;border-bottom-right-radius:0}
+.ev-cause .r1{flex-wrap:wrap}
+.ev-badge.warn{background:var(--sunk);color:var(--ink)}
+.ev-ex{display:flex;flex-direction:column;gap:5px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+.ev-ex .r1{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ev-ex .nm{font-weight:600;overflow-wrap:anywhere}
+.ev-ex .tm{margin-left:auto;color:var(--muted);font-size:12px}
+.ev-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ev-scroll{overflow-x:auto}
+.ev-tests td{vertical-align:top}
+.ev-tests td:last-child,.ev-tests th:last-child{text-align:left;white-space:nowrap}
+.ev-link{border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--accent);cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.ev-link:hover{text-decoration:underline}
+.ev-why{color:var(--bad)}
+.ev-strip{display:inline-flex;gap:3px;vertical-align:middle}
+.ev-strip i{width:9px;height:14px;border-radius:2px;background:var(--accent);box-sizing:border-box}
+.ev-strip i.w{background:none;border:2px solid var(--wait)}
+.ev-strip i.f{background:var(--bad);height:9px;align-self:flex-end}
+.ev-form{display:flex;flex-direction:column;gap:5px;padding:10px 12px;background:var(--sunk);border-radius:var(--r)}
+.ev-form label{font-weight:600;font-size:12.5px}
+.ev-form input,.ev-form textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%;box-sizing:border-box;resize:vertical}
+@media(max-width:700px){
+  .ev-tests,.ev-tests tbody,.ev-tests tr,.ev-tests td{display:block}
+  .ev-tests thead{display:none}
+  .ev-tests tr{padding:9px 0;border-bottom:1px solid var(--line)}
+  .ev-tests td{border:0;padding:2px 0}
+  .ev-tests td:last-child .muted{display:inline;margin-left:8px}
+  .ev-ex .tm{margin-left:0;width:100%}
+}

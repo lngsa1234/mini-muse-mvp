@@ -84,3 +84,44 @@ test("evals: with nothing saved yet, it says how runs get saved", async ({ page 
   await goTo(page, "evals");
   await expect(page.locator("#evBoard")).toContainText("No eval runs saved yet");
 });
+
+test("evals: failures are grouped by cause, and a real chat's failure becomes a golden test draft", async ({ page }) => {
+  await open(page, { evals: seedEvals() });
+  await goTo(page, "evals");
+  const card = page.locator("#evFailures");
+  await expect(card).toContainText("Why Muse fails");
+  await card.locator("[data-ev-cause]").first().click();
+  await expect(card).toContainText("What usually fixes it");
+  await card.locator("[data-ev-draft]").first().click();
+  await page.locator("#evdPrompt").fill("");
+  await page.locator("[data-ev-draft-save]").click();
+  await expect(card.getByRole("alert")).toContainText("Add what you said");
+  await page.locator("#evdPrompt").fill("Put my interview on the calendar");
+  await page.locator("#evdName").fill("reads the email first");
+  await page.locator("[data-ev-draft-save]").click();
+  const tests = page.locator("#evTests");
+  await expect(tests).toContainText("golden-reads-the-email-first");
+  await expect(card).toContainText("golden test drafted");
+  await tests.locator("[data-ev-edit]").click();
+  await page.locator("#evdMust").fill("Read the email before adding the event");
+  await page.locator("[data-ev-draft-save]").click();
+  await expect(tests).toContainText("Read the email before adding the event");
+  page.on("dialog", d => d.accept());
+  await tests.locator("[data-ev-remove]").click();
+  await expect(tests).not.toContainText("golden-reads-the-email-first");
+});
+
+test("evals: each golden test shows its health, history and why it fails", async ({ page }) => {
+  await open(page, { evals: seedEvals() });
+  await goTo(page, "evals");
+  const tests = page.locator("#evTests");
+  await expect(tests.locator("tbody tr")).toHaveCount(1);
+  await expect(tests).toContainText("failing");
+  await expect(tests).toContainText("commit a7e5f00");
+  await tests.locator('[data-ev-tests="smoke"]').click();
+  await expect(tests.locator("tbody tr")).toHaveCount(5);
+  await tests.locator('[data-ev-tests="attention"]').click();
+  await expect(tests.locator("tbody tr")).toHaveCount(2);
+  await tests.locator("tbody .ev-link").first().click();
+  await expect(page.locator("#evRunDetail .ev-detail")).toBeVisible();
+});

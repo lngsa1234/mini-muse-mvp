@@ -189,6 +189,10 @@ export async function evalRun(runId) {
 export async function evalGrade(runId, days = 7) {
   return jcall("/api/trace?view=evals&action=grade", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ runId, days }) });
 }
+// A golden test from a failed turn: { resultId } suggests, { resultId, draft } saves, { remove } deletes.
+export async function evalDraft(body) {
+  return jcall("/api/trace?view=evals&action=draft", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
 export async function evalVerdict(id, verdict, note = "") {
   return jcall("/api/trace?view=evals", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, verdict, note }) });
 }
