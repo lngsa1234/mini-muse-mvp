@@ -182,3 +182,16 @@ test("evals: the failure grid shows mode, cause and occurrence, and details only
   await card.locator("[data-ev-open]").first().click();
   await expect(page.locator("#evRunDetail .ev-detail")).toBeVisible();
 });
+
+test("evals: the two failure charts sit above the grid, and a bar opens its place in it", async ({ page }) => {
+  await open(page, { evals: seedEvals() });
+  await goTo(page, "evals");
+  await evTab(page, "Failures");
+  const totals = (await page.locator("#evModeChart .ev-bar b").allTextContents()).map(Number);
+  expect(totals).toEqual([...totals].sort((a, b) => b - a));
+  const bar = page.locator("#evModeChart .ev-bar").last(), mode = (await bar.getAttribute("data-ev-bar")).split("|")[0];
+  await bar.click();
+  await expect(page.locator(`[data-ev-cause="${mode}"]`)).toHaveAttribute("aria-expanded", "true");
+  await page.locator("#evCauseChart .ev-bar").first().click();
+  await expect(page.locator("#evFailures td.cell [aria-expanded=true]")).toHaveCount(1);
+});

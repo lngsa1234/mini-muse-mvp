@@ -191,6 +191,38 @@ function weekly(x, m) {
   return { now, was, dir: clear ? (d > 0 ? "up" : "down") : "flat", text: now == null ? "nothing graded" : `${x.week} of ${m.weekTurns} (${pct(now)})${was == null ? "" : `, ${clear ? (d > 0 ? "up from" : "down from") : "was"} ${pct(was)}`}` };
 }
 
+// Two quick pictures above the grid: what went wrong (real chats and tests), and
+// where real-chat failures likely came from. A bar opens its place in the grid.
+function bars(rows, max) {
+  return rows.map(x => `<button class="ev-bar" data-ev-bar="${esc(x.opens)}" aria-label="${esc(x.say)}">
+      <span class="lb">${esc(x.label)}</span>
+      <span class="tr"><span class="fill" style="width:${(x.n / max) * 100}%">${x.parts.filter(p => p.n).map(p => `<i class="${p.kind}" style="flex-grow:${p.n}" title="${esc(p.tip)}">${x.parts.length > 1 ? p.n : ""}</i>`).join("")}</span><b>${x.n}</b></span>
+    </button>`).join("");
+}
+function failureCharts(b) {
+  const groups = [...(b.failures || [])].sort((x, y) => y.count - x.count), modes = b.modes?.modes || [];
+  if (!groups.length) return "";
+  const causes = new Map();
+  for (const m of modes) for (const c of m.causes) {
+    const x = causes.get(c.id) || { title: c.title, n: 0, top: 0, mode: "" };
+    x.n += c.n;
+    if (c.n > x.top) { x.top = c.n; x.mode = m.id; }
+    causes.set(c.id, x);
+  }
+  const list = [...causes].map(([id, c]) => ({ id, ...c })).sort((x, y) => y.n - x.n), total = list.reduce((n, c) => n + c.n, 0);
+  return `<div class="ev-two">
+    <section class="ev-card" id="evModeChart"><div class="ev-head"><h3>What went wrong</h3><span class="note">failures, last ${b.days} days</span></div>
+      <div class="ev-legend"><span><i class="chat"></i>Real chats</span><span><i class="test"></i>Tests</span></div>
+      <div class="ev-bars">${bars(groups.map(g => ({ label: g.title, n: g.count, opens: g.id + "|", say: `${g.title}: ${g.realTurns} in real chats and ${g.tests} in tests. Open it in the grid.`,
+        parts: [{ kind: "chat", n: g.realTurns, tip: plural(g.realTurns, "real chat turn") }, { kind: "test", n: g.tests, tip: plural(g.tests, "test") }] })), groups[0].count)}</div>
+      <p class="note">A test that failed many times counts once.</p></section>
+    ${list.length ? `<section class="ev-card" id="evCauseChart"><div class="ev-head"><h3>Where it likely came from</h3><span class="note">${plural(total, "failed real chat turn")}</span></div>
+      <div class="ev-bars">${bars(list.map(c => ({ label: c.title, n: c.n, opens: c.mode + "|" + c.id, say: `${c.title}: ${c.n} of ${total}. Open its most common failure in the grid.`,
+        parts: [{ kind: "chat", n: c.n, tip: `${c.n} of ${total}` }] })), list[0].n)}</div>
+      <p class="note">Read from the steps each turn recorded. Tests don't record enough to tell.</p></section>` : ""}
+  </div>`;
+}
+
 // Failure mode analysis in one grid: what went wrong down the side, where it
 // likely came from across the top, darker where it happens more. Everything else
 // (action, places, examples) opens under a row only when it's asked for.
@@ -361,7 +393,7 @@ function renderRun() {
 const trendCard = b => `<section class="ev-card"><div class="ev-head"><h3>Real chats passed, by day</h3><span class="note">graded by the AI judge, last ${b.days} days</span></div>${trendChart(b.trend)}</section>`;
 const TABS = [
   { id: "overview", label: "Overview", about: "", body: b => tiles(b) + attentionCard(b) + trendCard(b) },
-  { id: "failures", label: "Failures", about: "", count: b => (b.failures || []).filter(g => g.active).length, body: failuresCard },
+  { id: "failures", label: "Failures", about: "", count: b => (b.failures || []).filter(g => g.active).length, body: b => failureCharts(b) + failuresCard(b) },
   { id: "tests", label: "Tests", about: "Made-up situations with a known right answer, run every morning and when Muse's code changes.", count: b => (b.tests || []).filter(t => ["failing", "flaky"].includes(t.status)).length, body: testsCard },
   { id: "chats", label: "Real chats", about: "Your own conversations, graded by an AI judge.", body: b => `
     <div class="ev-two">
@@ -493,6 +525,11 @@ onClick("evTab", (id, d) => goTab(id, d));
 const openMode = (mode, cause) => { openCause = mode; openSource = cause || null; draft = null; moreExamples = false; render(); };
 onClick("evCause", id => openMode(openCause === id ? null : id));
 onClick("evCell", v => { const [mode, cause] = v.split("|"); openMode(openCause === mode && openSource === cause && cause ? null : mode, cause); });
+onClick("evBar", v => {
+  const [mode, cause] = v.split("|");
+  openMode(mode, cause);
+  document.querySelector(`[data-ev-cause="${mode}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+});
 onClick("evExamples", () => { moreExamples = true; render(); });
 onClick("evAllWorst", () => { allWorst = true; render(); });
 onClick("evTests", id => { testFilter = id; showRetired = false; render(); });
