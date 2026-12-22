@@ -96,9 +96,9 @@ test("evals: failures are grouped by cause, and a real chat's failure becomes a 
   await goTo(page, "evals");
   await evTab(page, "Failures");
   const card = page.locator("#evFailures");
-  await expect(card).toContainText("biggest current problems first");
+  await expect(card).toContainText("Failure mode analysis");
   await card.locator("[data-ev-cause]").first().click();
-  await expect(card).toContainText("What usually fixes it");
+  await expect(card).toContainText("What to do:");
   await card.locator("[data-ev-draft]").first().click();
   await page.locator("#evdPrompt").fill("");
   await page.locator("[data-ev-draft-save]").click();
@@ -142,7 +142,7 @@ test("evals: the overview points to what needs attention, and tabs work from the
   await expect(panel).toContainText("What to look at first");
   await panel.locator("[data-cause]").click();
   await expect(tab("Failures")).toHaveAttribute("aria-selected", "true");
-  await expect(panel).toContainText("What usually fixes it");
+  await expect(panel).toContainText("What to do:");
   await tab("Failures").press("ArrowRight");
   await expect(tab("Tests")).toBeFocused();
   await expect(page.locator("#evTests")).toBeVisible();
@@ -162,35 +162,23 @@ test("evals: on a phone the open tab stays in view", async ({ page }) => {
   await expect(page.locator("#evPanel table")).toBeVisible();
 });
 
-test("evals: failures are charted by cause, longest first, and a bar opens its cause", async ({ page }) => {
+test("evals: the failure grid shows mode, cause and occurrence, and details only when asked", async ({ page }) => {
   await open(page, { evals: seedEvals() });
   await goTo(page, "evals");
   await evTab(page, "Failures");
-  const bars = page.locator("#evFailChart [data-ev-bar]"), totals = (await bars.locator("b").allTextContents()).map(Number);
-  expect(totals.length).toBeGreaterThan(1);
-  expect(totals).toEqual([...totals].sort((a, b) => b - a));
-  const id = await bars.last().getAttribute("data-ev-bar");
-  await bars.last().click();
-  await expect(page.locator(`[data-ev-cause="${id}"]`)).toHaveAttribute("aria-expanded", "true");
-});
-
-test("evals: failure sources show which part of Muse a real chat's failure came from", async ({ page }) => {
-  await open(page, { evals: seedEvals() });
-  await goTo(page, "evals");
-  await evTab(page, "Failures");
-  const card = page.locator("#evSources");
-  await card.locator("[data-ev-source]").first().click();
-  await expect(card).toContainText("What usually fixes it");
-  await card.locator("[data-ev-draft]").first().click();
-  await expect(card.locator("#evdPrompt")).toBeVisible();
-});
-
-test("evals: the failure mode analysis lists mode, cause and occurrence, and a cause opens an example", async ({ page }) => {
-  await open(page, { evals: seedEvals() });
-  await goTo(page, "evals");
-  await evTab(page, "Failures");
-  const card = page.locator("#evModes");
-  await expect(card.locator("tr.mode").first()).toContainText(/\d+ of 168 \(\d+%\)/);
+  const card = page.locator("#evFailures");
+  await expect(card.locator("td.occ").first()).toContainText(/\d+% \d+ of 168/);
+  await expect(card.locator(".ev-more")).toHaveCount(0);
+  const cell = card.locator("td.cell [data-ev-cell]").first();
+  await cell.click();
+  await expect(cell).toHaveAttribute("aria-expanded", "true");
+  await expect(card.locator(".ev-more")).toHaveCount(1);
+  await expect(card.locator(".ev-ex")).toHaveCount(2);
+  await card.locator("[data-ev-examples]").click();
+  expect(await card.locator(".ev-ex").count()).toBeGreaterThan(2);
+  await cell.click();
+  await expect(card.locator(".ev-more")).toHaveCount(0);
+  await card.locator("[data-ev-cause]").first().click();
   await card.locator("[data-ev-open]").first().click();
   await expect(page.locator("#evRunDetail .ev-detail")).toBeVisible();
 });

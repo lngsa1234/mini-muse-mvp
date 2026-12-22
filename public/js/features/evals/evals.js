@@ -24,7 +24,8 @@ let board = null;       // last scoreboard
 let run = null;         // open run { run, results, previousRunId }
 let openResult = null;  // id of the expanded result
 let tab = "overview";  // which tab is open (TABS)
-let openSource = null;  // expanded failure source
+let openSource = null;  // the cause chosen inside it
+let moreExamples = false, allWorst = false;
 let openCause = null;   // expanded failure group
 let testFilter = "golden", showRetired = false;
 let draft = null;       // the golden test being written { resultId, …fields, error?, saved? }
@@ -154,11 +155,12 @@ const scoreChips = scores => Object.entries(scores || {}).map(([k, v]) => `<span
 
 function worstList(worst) {
   if (!worst.length) return `<p class="empty">No failing turns in the last 7 days.</p>`;
-  return worst.map(w => `<button class="ev-row" data-ev-open="${esc(w.runId + "|" + w.id)}">
+  const shown = allWorst ? worst : worst.slice(0, 3);
+  return shown.map(w => `<button class="ev-row" data-ev-open="${esc(w.runId + "|" + w.id)}">
     <div class="r1"><span class="dot err"></span><span class="nm">${esc(w.prompt || "(no prompt)")}</span><span class="tm">${esc(when(w.startedAt))}</span></div>
     <div class="r2">${esc(w.summary || "")}</div>
-    <div class="chips">${scoreChips(w.scores)}${w.authorVerdict ? `<span class="chip ev">you: ${esc(w.authorVerdict)}</span>` : ""}</div>
-  </button>`).join("");
+    ${w.authorVerdict ? `<div class="chips"><span class="chip ev">you: ${esc(w.authorVerdict)}</span></div>` : ""}
+  </button>`).join("") + (worst.length > shown.length ? `<div><button class="btn small" data-ev-all-worst="1">Show ${worst.length - shown.length} more</button></div>` : "");
 }
 
 function runRows(runs) {
@@ -188,82 +190,60 @@ function weekly(x, m) {
   const d = now == null || was == null ? 0 : now - was, clear = Math.abs(d) >= 0.05 && Math.max(x.week, x.priorWeek) >= 2;
   return { now, was, dir: clear ? (d > 0 ? "up" : "down") : "flat", text: now == null ? "nothing graded" : `${x.week} of ${m.weekTurns} (${pct(now)})${was == null ? "" : `, ${clear ? (d > 0 ? "up from" : "down from") : "was"} ${pct(was)}`}` };
 }
-function causeTrend(g) {
-  if (g.testsFailing) return `<span class="ev-badge bad">${plural(g.testsFailing, "test")} failing now</span>`;
-  const w = weekly(g, board.modes);
-  return `<span class="ev-badge ${{ up: "bad", down: "good", flat: "" }[w.dir]}">this week: ${w.text}</span>`;
-}
 
-// One bar per cause, longest first: real chats and tests stacked. A row opens
-// its cause in the list below, which is also the chart's data in words.
-function failuresChart(groups) {
-  const rows = [...groups].sort((a, b) => b.count - a.count), max = rows[0].count;
-  const seg = (kind, n, label) => (n ? `<i class="${kind}" style="flex-grow:${n}" title="${esc(plural(n, label))}">${n}</i>` : "");
-  return `<div class="ev-chartbox"><div class="ev-legend"><span><i class="chat"></i>Real chats</span><span><i class="test"></i>Tests</span></div>
-    ${rows.map(g => `<button class="ev-bar${openCause === g.id ? " on" : ""}" data-ev-bar="${esc(g.id)}" aria-label="${esc(`${g.title}: ${plural(g.count, "failure")}, ${g.realTurns} in real chats and ${g.tests} in tests. Show details.`)}">
-      <span class="lb">${esc(g.title)}</span>
-      <span class="tr"><span class="fill" style="width:${(g.count / max) * 100}%">${seg("chat", g.realTurns, "real chat")}${seg("test", g.tests, "test")}</span><b>${g.count}</b></span>
-    </button>`).join("")}
-    <p class="note">A test that failed many times counts once. Click a bar to see the details.</p></div>`;
-}
-
-// Failure mode analysis: mode, its causes, and how often each occurs in real chats.
-function modesCard(b) {
-  const m = b.modes;
-  if (!m?.modes.length) return "";
-  const often = x => `<b>${x.n}</b> <span class="muted">of ${m.turns} (${pct(x.rate)})</span>`;
-  const trend = x => { const w = weekly(x, m); return w.dir === "up" ? `<span class="ev-why">${w.text}</span>` : w.text; };
-  return `<section class="ev-card" id="evModes"><div class="ev-head"><h3>Failure mode analysis</h3><span class="note">${m.turns} graded real chat turns, last ${b.days} days</span></div>
-    <div class="ev-scroll"><table class="ev-table ev-modes"><thead><tr><th scope="col">Failure mode and cause</th><th scope="col">Occurrence</th><th scope="col">This week</th></tr></thead>
-    ${m.modes.map(x => `<tbody><tr class="mode"><th scope="rowgroup">${esc(x.title)}<div class="muted">Action: ${esc(x.action)}</div></th><td>${often(x)}</td><td>${trend(x)}</td></tr>
-      ${x.causes.map(c => `<tr><td><button class="ev-link" data-ev-open="${esc(c.latest.runId + "|" + c.latest.id)}" aria-label="${esc(`${c.title}: open the latest example`)}">${esc(c.title)}</button></td><td>${often(c)}</td><td>${trend(c)}</td></tr>`).join("")}</tbody>`).join("")}</table></div>
-    <p class="note">Occurrence counts every graded turn, passed ones too. Each failed turn has one mode and one likely cause. This week has ${plural(m.weekTurns, "graded turn")} and the week before ${m.priorTurns}, so weeks are compared by share, and small changes may be chance. Choose a cause to open its latest example.</p>
-  </section>`;
-}
-
-// Which part of Muse real-chat failures most likely came from.
-function sourcesCard(b, example) {
-  const s = b.sources;
-  if (!s?.list.length) return "";
-  const max = s.list[0].count;
-  return `<section class="ev-card" id="evSources"><div class="ev-head"><h3>Failure causes</h3><span class="note">where it most likely came from, ${plural(s.total, "failed real chat turn")}, last ${b.days} days</span></div>
-    <div class="ev-chartbox">${s.list.map(g => { const on = openSource === g.id; return `<button class="ev-bar${on ? " on" : ""}" data-ev-source="${esc(g.id)}" aria-expanded="${on}" aria-label="${esc(`${g.title}: ${g.count} of ${s.total}, ${g.week} this week. Show details.`)}">
-      <span class="lb">${esc(g.title)}</span>
-      <span class="tr"><span class="fill" style="width:${(g.count / max) * 100}%"><i class="chat" style="flex-grow:1" title="${esc(`${g.count} of ${s.total}, ${g.week} this week`)}"></i></span><b>${g.count}</b></span>
-    </button>${on ? `<div class="ev-srcd"><p><b>What usually fixes it:</b> ${esc(g.fix)}</p>${g.examples.map(x => example(x, "sources")).join("")}</div>` : ""}`; }).join("")}
-    <p class="note">Read from the steps each turn recorded. It shows where the turn went wrong, not always why: a model given too little information still counts as the model.${s.unknown ? ` ${plural(s.unknown, "older turn")} recorded no steps.` : ""} Tests aren't included.</p></div>
-  </section>`;
-}
-
+// Failure mode analysis in one grid: what went wrong down the side, where it
+// likely came from across the top, darker where it happens more. Everything else
+// (action, places, examples) opens under a row only when it's asked for.
+const CAUSE_ORDER = ["model", "bad_call", "no_tool", "code", "service", "judge", "unknown"];
 function failuresCard(b) {
-  const groups = b.failures || [];
-  if (!groups.length) return `<section class="ev-card"><div class="ev-head"><h3>Why Muse fails</h3></div><p class="empty">No failures in the last ${b.days} days.</p></section>`;
+  const m = b.modes || { turns: 0, modes: [] }, groups = b.failures || [];
+  if (!groups.length) return `<section class="ev-card" id="evFailures"><p class="empty">No failures in the last ${b.days} days.</p></section>`;
+  const byMode = new Map(m.modes.map(x => [x.id, x]));
+  const rows = groups.map(g => ({ g, m: byMode.get(g.id) || { n: 0, rate: 0, week: 0, priorWeek: 0, causes: [] } }))
+    .sort((x, y) => y.m.n - x.m.n || y.g.count - x.g.count);
+  const names = new Map(rows.flatMap(r => r.m.causes.map(c => [c.id, c])));
+  const cols = CAUSE_ORDER.filter(id => names.has(id)), max = Math.max(1, ...rows.flatMap(r => r.m.causes.map(c => c.n)));
+  const cell = (r, id) => {
+    const c = r.m.causes.find(x => x.id === id);
+    if (!c) return `<td class="cell"><span class="muted" aria-label="none">·</span></td>`;
+    const on = openCause === r.g.id && openSource === id;
+    return `<td class="cell"><button class="${c.n / max > 0.9 ? "deep" : ""}${on ? " on" : ""}" style="--heat:${Math.round(12 + 73 * (c.n / max))}%" data-ev-cell="${esc(r.g.id + "|" + id)}" aria-expanded="${on}" aria-label="${esc(`${r.g.title}, ${c.title}: ${c.n}. Show examples.`)}" title="${esc(c.title)}: ${c.n}">${c.n}</button></td>`;
+  };
+  const week = x => { const w = weekly(x, m); return w.now == null ? "" : `<span class="${w.dir === "up" ? "ev-why" : ""}">${{ up: "▲ ", down: "▼ ", flat: "" }[w.dir]}${pct(w.now)}</span>${w.was == null ? "" : ` <span class="muted">was ${pct(w.was)}</span>`}`; };
+  return `<section class="ev-card" id="evFailures"><div class="ev-head"><h3>Failure mode analysis</h3><span class="note">${plural(m.turns, "graded real chat turn")}, last ${b.days} days</span></div>
+    <div class="ev-scroll"><table class="ev-table ev-grid2"><thead><tr><th scope="col">What went wrong</th>${cols.map(id => `<th scope="col" class="cell" title="${esc(names.get(id).title)}">${esc(names.get(id).short)}</th>`).join("")}<th scope="col">Occurrence</th><th scope="col">This week</th></tr></thead><tbody>
+    ${rows.map(r => { const on = openCause === r.g.id; return `<tr class="${on ? "on" : ""}"><th scope="row"><button class="ev-link" data-ev-cause="${esc(r.g.id)}" aria-expanded="${on}"><span class="ch" aria-hidden="true">${on ? "▾" : "▸"}</span>${esc(r.g.title)}</button>${r.g.testsFailing ? ` <span class="ev-badge bad">${plural(r.g.testsFailing, "test")} failing</span>` : ""}</th>
+      ${cols.map(id => cell(r, id)).join("")}<td class="occ">${r.m.n ? `<b>${pct(r.m.rate)}</b> <span class="muted">${r.m.n} of ${m.turns}</span>` : `<span class="muted">tests only</span>`}</td><td class="wk">${week(r.m)}</td></tr>
+      ${on ? `<tr class="more"><td colspan="${cols.length + 3}">${modeDetail(b, r)}</td></tr>` : ""}`; }).join("")}
+    </tbody></table></div>
+    <p class="note">Choose a row or a number to see why, what to do, and examples.${m.weekTurns ? ` This week has ${plural(m.weekTurns, "graded turn")}, so small changes may be chance.` : ""}</p>
+  </section>`;
+}
+
+const SHOWN = 2;  // examples before "Show more"
+function modeDetail(b, { g, m }) {
+  const cause = m.causes.find(c => c.id === openSource) || null;
   const drafted = new Map((b.drafts || []).map(d => [d.resultId, d]));
-  const example = (x, where = "failures") => {
-    const d = drafted.get(x.id);
+  const example = x => {
+    const d = drafted.get(x.id), real = x.tier === "trajectory";
     return `<div class="ev-ex">
-      <div class="r1"><span class="nm">${esc(x.tier === "trajectory" ? x.prompt || "(no prompt)" : x.caseId)}</span><span class="tm">${x.tier === "trajectory" ? "real chat" : `${esc(TIER_LABEL[x.tier])} test${x.times > 1 ? `, failed ${x.times} times` : ""}`} · ${esc(ago(x.startedAt))}</span></div>
+      <div class="r1"><span class="nm">${esc(real ? x.prompt || "(no prompt)" : x.caseId)}</span><span class="tm">${real ? "real chat" : `${esc(TIER_LABEL[x.tier])} test${x.times > 1 ? `, failed ${x.times} times` : ""}`} · ${esc(ago(x.startedAt))}</span></div>
       <div class="muted">${esc(String(x.why).slice(0, 240))}</div>
       ${x.error ? `<div class="mono">Tool error: ${esc(String(x.error).slice(0, 160))}</div>` : ""}
       <div class="ev-actions"><button class="btn small" data-ev-open="${esc(x.runId + "|" + x.id)}">See what happened</button>
-        ${x.tier !== "trajectory" ? "" : d ? `<span class="note">${d.test ? "golden test running" : "golden test drafted"}</span>` : `<button class="btn small" data-ev-draft="${esc(x.id)}" data-at="${where}">Make a golden test</button>`}</div>
-      ${draft?.resultId === x.id && draft.at === where ? draftForm() : ""}
+        ${!real ? "" : d ? `<span class="note">${d.test ? "golden test running" : "golden test drafted"}</span>` : `<button class="btn small" data-ev-draft="${esc(x.id)}">Make a golden test</button>`}</div>
+      ${draft?.resultId === x.id && draft.at === "failures" ? draftForm() : ""}
     </div>`;
   };
-  return `<section class="ev-card" id="evFailChart"><div class="ev-head"><h3>Failure modes</h3><span class="note">what went wrong, last ${b.days} days</span></div>${failuresChart(groups)}</section>
-  ${sourcesCard(b, example)}
-  ${modesCard(b)}
-  <section class="ev-card" id="evFailures"><div class="ev-head"><h3>Details</h3><span class="note">biggest current problems first</span></div>
-    ${groups.map(g => { const on = openCause === g.id; return `<div class="ev-cause${on ? " open" : ""}">
-      <button class="ev-row" data-ev-cause="${esc(g.id)}" aria-expanded="${on}">
-        <div class="r1"><span class="nm">${esc(g.title)}</span>${causeTrend(g)}<span class="tm">last seen ${esc(ago(g.lastSeen))}</span></div>
-        <div class="r2">${[g.realTurns && plural(g.realTurns, "real chat turn"), g.tests && plural(g.tests, "test")].filter(Boolean).join(" and ")} · mostly ${esc(g.areas[0].area)}</div>
-      </button>
-      ${on ? `<div class="ev-detail"><p><b>What usually fixes it:</b> ${esc(g.fix)}</p>
-        <p class="muted">Where: ${g.areas.map(a => `${esc(a.area)} (${a.n})`).join(", ")}</p>
-        ${g.examples.map(x => example(x)).join("")}</div>` : ""}
-    </div>`; }).join("")}
-  </section>`;
+  const all = cause ? cause.examples : g.examples, shown = moreExamples ? all : all.slice(0, SHOWN);
+  const chip = (id, label, n) => `<button class="btn small${(cause?.id || "") === id ? " primary" : ""}" aria-pressed="${(cause?.id || "") === id}" data-ev-cell="${esc(g.id + "|" + id)}">${esc(label)} (${n})</button>`;
+  return `<div class="ev-more">
+    <p><b>What to do:</b> ${esc(cause?.fix || g.fix)}</p>
+    <p class="muted">Mostly when ${esc(g.areas[0].area)}.${g.tests ? ` Also seen in ${plural(g.tests, "test")}.` : ""}</p>
+    ${m.causes.length > 1 ? `<div class="ev-actions" role="group" aria-label="Likely cause">${chip("", "All", g.count)}${m.causes.map(c => chip(c.id, c.short, c.n)).join("")}</div>` : m.causes.length ? `<p class="muted">Likely cause: ${esc(m.causes[0].title.charAt(0).toLowerCase() + m.causes[0].title.slice(1))}.</p>` : ""}
+    ${shown.map(example).join("")}
+    ${all.length > shown.length ? `<div><button class="btn small" data-ev-examples="1">Show ${all.length - shown.length} more</button></div>` : ""}
+  </div>`;
 }
 
 /* ---------- fixed tests ---------- */
@@ -381,7 +361,7 @@ function renderRun() {
 const trendCard = b => `<section class="ev-card"><div class="ev-head"><h3>Real chats passed, by day</h3><span class="note">graded by the AI judge, last ${b.days} days</span></div>${trendChart(b.trend)}</section>`;
 const TABS = [
   { id: "overview", label: "Overview", about: "", body: b => tiles(b) + attentionCard(b) + trendCard(b) },
-  { id: "failures", label: "Failures", about: "Why Muse gets things wrong, in real chats and tests.", count: b => (b.failures || []).filter(g => g.active).length, body: failuresCard },
+  { id: "failures", label: "Failures", about: "", count: b => (b.failures || []).filter(g => g.active).length, body: failuresCard },
   { id: "tests", label: "Tests", about: "Made-up situations with a known right answer, run every morning and when Muse's code changes.", count: b => (b.tests || []).filter(t => ["failing", "flaky"].includes(t.status)).length, body: testsCard },
   { id: "chats", label: "Real chats", about: "Your own conversations, graded by an AI judge.", body: b => `
     <div class="ev-two">
@@ -398,7 +378,8 @@ function tabBar(b) {
 function goTab(id, d = {}) {
   tab = TABS.some(t => t.id === id) ? id : "overview";
   if (d.filter) testFilter = d.filter;
-  if (d.cause) openCause = d.cause;
+  if (d.cause) { openCause = d.cause; openSource = null; }
+  moreExamples = false; allWorst = false;
   run = null; openResult = null; draft = null;
   $("evNote").textContent = "";
   render();
@@ -509,12 +490,14 @@ async function copyRequest(id, btn) {
 }
 
 onClick("evTab", (id, d) => goTab(id, d));
-onClick("evCause", id => { openCause = openCause === id ? null : id; draft = null; render(); });
-onClick("evBar", id => { openCause = id; draft = null; render(); document.querySelector(`[data-ev-cause="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); });
+const openMode = (mode, cause) => { openCause = mode; openSource = cause || null; draft = null; moreExamples = false; render(); };
+onClick("evCause", id => openMode(openCause === id ? null : id));
+onClick("evCell", v => { const [mode, cause] = v.split("|"); openMode(openCause === mode && openSource === cause && cause ? null : mode, cause); });
+onClick("evExamples", () => { moreExamples = true; render(); });
+onClick("evAllWorst", () => { allWorst = true; render(); });
 onClick("evTests", id => { testFilter = id; showRetired = false; render(); });
 onClick("evRetired", () => { showRetired = !showRetired; render(); });
 onClick("evDraft", (id, d) => startDraft(id, d.at));
-onClick("evSource", id => { openSource = openSource === id ? null : id; draft = null; render(); });
 onClick("evEdit", id => { const d = board.drafts.find(x => x.id === id); draft = { ...d, at: "tests" }; render(); $("evdMust")?.focus(); });
 onClick("evDraftSave", () => saveDraft());
 onClick("evDraftCancel", () => { draft = null; render(); });

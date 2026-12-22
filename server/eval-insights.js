@@ -5,8 +5,8 @@
  *
  *   failureGroups(results)  failures of real turns and fixed tests, grouped by
  *                           cause, with where they happen and the trend
- *   failureSources(results) failures of real turns by the part of Muse they most
- *                           likely came from, read from the turn's recorded steps
+ *   failureModes(results)   real chats: what went wrong by where it likely came
+ *                           from (read from the recorded steps), and how often
  *   testHealth(runs, results)  every golden, smoke and plan test: failing,
  *                           flaky, healthy or retired, with its recent history
  *   draftFrom(result)       a starting point for a golden test from a failed turn
@@ -113,17 +113,17 @@ export function failureGroups(results, { now = Date.now(), runs = [] } = {}) {
 // a model misled by missing data still counts as the model. Tests don't record
 // their model steps, so this covers real turns only.
 export const SOURCES = [
-  { id: "service", title: "An outside service (Chrome, Gmail)", fix: "Check what really happened after an error, and tell the user which connection to fix.",
+  { id: "service", short: "Chrome or Gmail", title: "An outside service (Chrome, Gmail)", fix: "Check what really happened after an error, and tell the user which connection to fix.",
     test: t => t.failed.some(s => /did not respond|didn'?t run the browser tool|bad request|connection has expired|reconnect google|timed out|rate limit|unavailable/i.test(s.output || "")) },
-  { id: "judge", title: "Maybe the judge's mistake", fix: "Open it and mark it Pass if Muse was right.",
+  { id: "judge", short: "Judge's mistake", title: "Maybe the judge's mistake", fix: "Open it and mark it Pass if Muse was right.",
     test: (t, r) => (r.issues || []).some(i => /unknown tool/i.test(i.problem || "")) },
-  { id: "code", title: "Muse's own code", fix: "Fix the rule or message in code: the AI model never ran in these turns.",
+  { id: "code", short: "Muse's code", title: "Muse's own code", fix: "Fix the rule or message in code: the AI model never ran in these turns.",
     test: t => !t.models && t.tools.length > 0 },
-  { id: "no_tool", title: "The AI model answered without looking anything up", fix: "Run the first lookup in code when the request needs one.",
+  { id: "no_tool", short: "AI: didn't look", title: "The AI model answered without looking anything up", fix: "Run the first lookup in code when the request needs one.",
     test: t => t.models > 0 && !t.tools.length },
-  { id: "bad_call", title: "The AI model used a tool the wrong way", fix: "Accept more forms of input, or let code fill in ids and details.",
+  { id: "bad_call", short: "AI: tool misuse", title: "The AI model used a tool the wrong way", fix: "Accept more forms of input, or let code fill in ids and details.",
     test: t => t.failed.length > 0 },
-  { id: "model", title: "The AI model's choice or wording", fix: "Move the decision into code, or give the model a clearer result to report.", test: t => t.models > 0 }
+  { id: "model", short: "AI: choice or words", title: "The AI model's choice or wording", fix: "Move the decision into code, or give the model a clearer result to report.", test: t => t.models > 0 }
 ];
 export function sourceOf(result) {
   const steps = Array.isArray(result.snapshot?.steps) ? result.snapshot.steps : [];
@@ -132,30 +132,14 @@ export function sourceOf(result) {
   const t = { models: steps.filter(s => s.type === "model").length, tools, failed: tools.filter(s => s.ok === false) };
   return SOURCES.find(s => s.test(t, result))?.id || null;
 }
-export function failureSources(results, { now = Date.now() } = {}) {
-  const week = now - 7 * DAY, groups = new Map();
-  let unknown = 0;
-  for (const r of results) if (r.tier === "trajectory" && isFailure(r)) {
-    const id = sourceOf(r);
-    if (!id) { unknown++; continue; }
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push(r);
-  }
-  const list = [...groups].map(([id, rs]) => {
-    const { title, fix } = SOURCES.find(s => s.id === id);
-    return { id, title, fix, count: rs.length, week: rs.filter(r => r.startedAt >= week).length,
-      examples: rs.slice(0, 5).map(r => ({ id: r.id, runId: r.runId, caseId: r.caseId, tier: r.tier, startedAt: r.startedAt, prompt: r.prompt, why: r.summary || "", times: 1,
-        error: (r.snapshot.steps.find(s => s.type === "tool" && s.ok === false) || {}).output || "" })) };
-  }).sort((a, b) => b.count - a.count);
-  return { list, total: list.reduce((n, s) => n + s.count, 0), unknown };
-}
-
 /*
  * Failure mode analysis over real chats: each failure mode (what went wrong,
  * CAUSES above) by cause (where it came from, SOURCES), with how often it
  * occurs. Occurrence is out of every graded turn, passes included, so it reads
  * as "1 in 10 chats" and doesn't grow just because more turns were graded.
  */
+const exampleOf = r => ({ id: r.id, runId: r.runId, caseId: r.caseId, tier: r.tier, startedAt: r.startedAt, prompt: r.prompt, why: r.summary || "", times: 1, source: sourceOf(r),
+  error: (r.snapshot?.steps?.find?.(s => s.type === "tool" && s.ok === false) || {}).output || "" });
 export function failureModes(results, { now = Date.now() } = {}) {
   const week = now - 7 * DAY, before = now - 14 * DAY;
   const turns = results.filter(r => r.tier === "trajectory" && (r.verdict === "pass" || r.verdict === "fail"));
@@ -173,7 +157,7 @@ export function failureModes(results, { now = Date.now() } = {}) {
     turns: turns.length, weekTurns: turns.filter(inWeek).length, priorTurns: turns.filter(inPrior).length,
     modes: [...modes].map(([id, causes]) => ({
       id, title: byId[id].title, action: byId[id].fix, ...occurrence([...causes.values()].flat()),
-      causes: [...causes].map(([c, list]) => ({ id: c, title: SOURCES.find(s => s.id === c)?.title || "Not recorded", ...occurrence(list), latest: { id: list[0].id, runId: list[0].runId } }))
+      causes: [...causes].map(([c, list]) => ({ id: c, title: SOURCES.find(s => s.id === c)?.title || "Not recorded", short: SOURCES.find(s => s.id === c)?.short || "Not recorded", ...occurrence(list), fix: SOURCES.find(s => s.id === c)?.fix || "", examples: list.slice(0, 5).map(exampleOf) }))
         .sort((a, b) => b.n - a.n)
     })).sort((a, b) => b.n - a.n)
   };

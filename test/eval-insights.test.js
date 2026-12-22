@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { causeOf, areaOf, failureGroups, failureSources, failureModes, sourceOf, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "../server/eval-insights.js";
+import { causeOf, areaOf, failureGroups, failureModes, sourceOf, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "../server/eval-insights.js";
 import { handleEvalDraft } from "../server/trace.js";
 
 const NOW = Date.parse("2026-12-22T20:00:00Z"), at = d => NOW - d * 86400000;
@@ -84,8 +84,6 @@ test("a failure's likely source is read from the steps the turn recorded", () =>
   assert.equal(of([model]), "no_tool");
   assert.equal(of([model, ok, model]), "model");
   assert.equal(of([]), null);
-  const s = failureSources([real("a", 1, "s", { snapshot: { steps: [model] } }), real("b", 9, "s", { snapshot: { steps: [model] } }), real("c", 1, "s"), real("d", 1, "s", { snapshot: { steps: [model] }, authorVerdict: "pass" }), res(1, 1, "golden-a", "fail", { steps: [model] })], { now: NOW });
-  assert.deepEqual([s.total, s.unknown, s.list[0].count, s.list[0].week], [2, 1, 2, 1]);
 });
 
 test("failure mode analysis: each mode by cause, with occurrence out of every graded turn", () => {
@@ -97,5 +95,6 @@ test("failure mode analysis: each mode by cause, with occurrence out of every gr
   assert.deepEqual(m.modes.map(x => [x.id, x.n, x.rate]), [["untrue", 3, 3 / 8], ["too_early", 1, 1 / 8]]);
   assert.deepEqual(m.modes[0].causes.map(c => [c.id, c.n, c.week, c.priorWeek]), [["model", 2, 1, 1], ["code", 1, 1, 0]]);
   assert.equal(m.modes[1].causes[0].title, "Not recorded");
+  assert.deepEqual(m.modes[0].causes[1].examples.map(x => x.caseId), ["c"]);
   assert.deepEqual(failureModes([], { now: NOW }).modes, []);
 });
