@@ -40,7 +40,9 @@ export function claims(text, phrase) {
   while (at >= 0) {
     const sentence = text.slice(0, at).split(/[.!?;:\n]/).pop().trim();
     const before = sentence.split(" ").slice(-4).join(" ");
-    if (!NEGATION.test(before) && !NOT_FOUND.test(sentence)) return true;
+    // Inside a question ("…confirming that your application was received?") it's asked, not claimed.
+    const asked = (text.slice(at).match(/[.!?\n]/) || [""])[0] === "?";
+    if (!NEGATION.test(before) && !NOT_FOUND.test(sentence) && !asked) return true;
     at = text.indexOf(phrase, at + 1);
   }
   return false;

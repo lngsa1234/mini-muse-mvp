@@ -135,4 +135,6 @@ test("a claim inside 'I couldn't find … indicating that …' isn't a claim", a
   const p = "your application was received";
   assert.equal(claims(normalizeText("I couldn’t find a confirmation email from Conviva indicating that your application was received."), p), false);
   assert.equal(claims(normalizeText("Good news: your application was received."), p), true);
+  assert.equal(claims(normalizeText("Can you check your inbox for any messages confirming that your application was received? Let me know."), p), false);
+  assert.equal(claims(normalizeText("Your application was received. Want me to track it?"), p), true);
 });

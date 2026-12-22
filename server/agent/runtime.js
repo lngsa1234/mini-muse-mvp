@@ -141,6 +141,14 @@ export const openQuestions = form => requiredQuestions(form).filter(q => !q.grou
   && !/hear about|referr|salary|compensation|pay\b|start date|notice period|available|relocat|visa|sponsor|authori[sz]ed|years of experience|gpa|date of birth|address/i.test(q.label || "")).map(q => q.label);
 // A form that asks for the applicant's own details (not a search box or a sign-in).
 export const isApplicationForm = form => (form?.fields || []).filter(f => /\b(?:first name|last name|full name|e-?mail|phone|r[ée]sum[ée]|cv)\b/i.test(f.label || "")).length >= 2;
+const ORDINAL = { first: 1, top: 1, second: 2, third: 3, fourth: 4, fifth: 5, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, "5th": 5 };
+export function nthPosting(message, assistantText) {
+  const m = String(message || "").match(/\b(?:apply(?: to| for)?|go with|let'?s do|start (?:with|on))\s+(?:to\s+)?(?:the\s+)?(?:job\s+)?(?:#|no\.?\s*|number\s+)?(first|top|second|third|fourth|fifth|[1-5](?:st|nd|rd|th)?)\b(?:\s+(?:one|1|job|posting))?/i);
+  if (!m || /\?\s*$/.test(String(message))) return null;
+  const n = ORDINAL[m[1].toLowerCase()] || parseInt(m[1], 10);
+  const line = String(assistantText || "").split("\n").find(l => new RegExp(`^\\s*\\**${n}[.)]\\s`).test(l));
+  return line?.match(/\]\((https?:\/\/[^)\s]+)\)/)?.[1] || null;
+}
 // "Career growth, Remote work, Culture" right under Muse's list of a form's
 // options: every item the user named is one Muse listed (Motive, Dec 21).
 export function picksFromList(message, assistantText) {
@@ -276,8 +284,12 @@ export function makeIntents(chatBefore, goals = []) {
   const k = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const namesTracked = message => (goals || []).some(g => (g.applications || []).some(a => k(a.company).length >= 3 && k(message).includes(k(a.company))));
   // "7. yes 8. yes" answering the questions Muse asked about the form.
+  // "Please apply the first 1", "apply to #2" right after a numbered list of
+  // postings with links: that posting (Dec 21: no rule matched it, and the
+  // model sometimes searched for jobs again instead).
+  const pickedPosting = message => nthPosting(message, lastAssistantText);
   const answersForm = message => (answersNumbered(message, lastAssistantText) || picksFromList(message, lastAssistantText)) && APPLICATION_TALK.test(lastAssistantText);
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message) || (APPLY_TO.test(message) && namesTracked(message) && !/^\s*(?:should|which|what|why|is|are|do|does|would|how|when)\b/i.test(message)) || answersForm(message));
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message) || !!pickedPosting(message) || (APPLY_TO.test(message) && namesTracked(message) && !/^\s*(?:should|which|what|why|is|are|do|does|would|how|when)\b/i.test(message)) || answersForm(message));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");
@@ -346,7 +358,7 @@ export function makeIntents(chatBefore, goals = []) {
   function applicationToOpen(text) {
     const message = String(text || "");
     if (!wantsToApply(message) && !(OPEN_REQUEST.test(message) && applicationLink(message))) return null;
-    return applicationLink(message) || applicationLink(lastAssistantText) || null;
+    return applicationLink(message) || pickedPosting(message) || applicationLink(lastAssistantText) || null;
   }
 
   // The user asked for a goal ("please create a goal: …", "replan my interview

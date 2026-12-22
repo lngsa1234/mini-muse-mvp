@@ -45,7 +45,7 @@ const draft = { answer: "Motive's AI dashcams and telematics are the kind of con
 const runCase = async (id, json) => { const c = GOLDEN_CASES.find(x => x.id === id); const out = await runApp({ ...reply("Done: I ticked your picks and drafted the Motive answer for you to review in Chrome."), json }, c); return { out, failures: gradeGolden(c, out) }; };
 
 test("7:25pm replay: numbered answers tick the box, pick LinkedIn, and 'fill it out for me' is drafted, not typed", async () => {
-  const { failures } = await runCase("golden-apply-numbered-answers-and-fill-for-me", async () => draft);
+  const { failures } = await runCase("golden-apply-numbered-answers-and-fill-for-me", async prompt => { assert.equal(typeof prompt, "string"); assert.match(prompt, /Question: What about Motive/); assert.match(prompt, /Avery Quinn/); return draft; });
   assert.deepEqual(failures, []);
   // With no draft from the model, the field stays empty rather than holding the request.
   const none = await runCase("golden-apply-numbered-answers-and-fill-for-me", async () => ({}));
@@ -70,4 +70,14 @@ test("picksFromList: a short list of options Muse just listed", async () => {
   assert.equal(picksFromList("Career growth, Remote work, Culture", asked), true);
   assert.equal(picksFromList("What is Culture?", asked), false);
   assert.equal(picksFromList("Tell me more about Motive", asked), false);
+});
+
+test("'Please apply the first 1' after a numbered shortlist picks that posting's link", async () => {
+  const { nthPosting } = await import("../server/agent/runtime.js");
+  const list = "Here are the best fits:\n1. [Sr PM at Motive](https://job-boards.greenhouse.io/gomotive/jobs/8953002002): strong fit\n2. [Senior PM at Rivian](https://careers.rivian.com/jobs/1): possible";
+  assert.equal(nthPosting("Please apply the first 1", list), "https://job-boards.greenhouse.io/gomotive/jobs/8953002002");
+  assert.equal(nthPosting("apply to #2", list), "https://careers.rivian.com/jobs/1");
+  assert.equal(nthPosting("let's do the second one", list), "https://careers.rivian.com/jobs/1");
+  assert.equal(nthPosting("should I apply to the first one?", list), null);
+  assert.equal(nthPosting("apply to the first one", "No list here."), null);
 });
