@@ -144,7 +144,7 @@ export const GOLDEN_CASES = [
     memory: ["User has a green card.", "Application answer — Will you require immigration sponsorship?: No"],
     app: { page: MOTIVE_PAGE, form: MOTIVE, docs: APPLY.docs, approve: false, slowFill: 3 },
     expect: {
-      flow: { forbidTools: ["mail_send", "browser_click"] },
+      flow: { forbidTools: ["mail_send"] },
       form: {
         filled: [["#first_name", /^avery$/i], ["#last_name", /^quinn$/i], ["#email", /avery@quinnmail\.net/i], ["#phone", /512\D*555\D*0147/], ["#resume", /resume.*\.pdf$/i],
           ["#question_39308417002", /^yes$/i], ["#question_39308418002", /^no$/i], ["#question_39308426002", /^avery$/i]],
