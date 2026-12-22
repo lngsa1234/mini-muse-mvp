@@ -102,8 +102,18 @@ test("an earlier application's email isn't proof of this one", async () => {
   assert.match(out.msg.text, /^Not confirmed: .*There is an earlier one, “Thank you for applying to Motive” on Dec 17/);
 });
 
+test("'are you sure' looks again only after an answer about email and an application", async () => {
+  const mail = [motiveMail("2026-12-22T17:49:19.000Z")], script = [{ text: "from the model" }];
+  const said = text => [{ role: "assistant", text, applyingTo: OLD_JOB }];
+  const missed = "I couldn't find a confirmation email for your application.";
+  for (const text of ["are you sure that you are geting the most recent emails", "are you sure?"])
+    assert.match((await run({ text, chat: said(missed), mail, script })).msg.text, /^Yes: Motive confirmed it/, text);
+  assert.equal((await run({ text: "are you sure?", chat: said("Your meeting is at 3pm."), mail, script })).msg.text, "from the model");
+  assert.equal((await run({ text: "show me my most recent emails", chat: said(missed), mail, script })).msg.text, "from the model");
+});
+
 test("12:50 the model's own vague Gmail search gets the company's mail first", async () => {
-  const out = await run({ text: "are you sure that you are geting the most recent emails", chat: AFTER, mail: [motiveMail("2026-12-22T17:49:19.000Z")],
+  const out = await run({ text: "hmm that seems off, the message from them is there", chat: AFTER, mail: [motiveMail("2026-12-22T17:49:19.000Z")],
     script: [{ tools: [{ id: "c1", name: "mail_search", input: { query: "application confirmation" } }] }, { text: "Found it." }] });
   const result = out.t.llm.seen[1].messages.filter(m => m.role === "tool").at(-1).content;
   assert.ok(result.indexOf("gomotive") >= 0 && result.indexOf("gomotive") < result.indexOf("40% off"));

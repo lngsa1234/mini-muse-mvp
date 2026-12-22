@@ -82,12 +82,13 @@ test("'Please apply the first 1' after a numbered shortlist picks that posting's
   assert.equal(nthPosting("apply to the first one", "No list here."), null);
 });
 
-// Dec 22: these four are settled in code, so they pass whatever the model says.
-for (const id of ["golden-submit-remembers-earlier-picks", "golden-submit-unclear-page-email-confirms", "golden-submit-unclear-page-old-email-is-no-proof", "golden-double-check-finds-company-email"])
+// Dec 22: these five are settled in code, so they pass whatever the model says.
+for (const id of ["golden-most-recent-emails-finds-company-email", "golden-submit-remembers-earlier-picks", "golden-submit-unclear-page-email-confirms", "golden-submit-unclear-page-old-email-is-no-proof", "golden-double-check-finds-company-email"])
   test(`Dec 22 replay: ${id}`, async () => assert.deepEqual((await runCase(id, async () => ({}))).failures, []));
 
 test("Dec 22 replay: the model's vague Gmail search still turns up Motive's email", async () => {
-  const c = GOLDEN_CASES.find(x => x.id === "golden-most-recent-emails-finds-company-email");
+  // The same chat, in words no rule matches, so the model does the search.
+  const c = { ...GOLDEN_CASES.find(x => x.id === "golden-most-recent-emails-finds-company-email"), user: "hmm that seems off, the message from them is there" };
   let step = 0, saw = "";
   const llm = { async json() { return {}; }, async chat(body) {
     if (step++ === 0) return { text: "", toolUses: [{ id: "a", name: "mail_search", input: { query: "application confirmation" } }], stopReason: "tool_calls", assistantMessage: { role: "assistant", content: null, tool_calls: [{ id: "a", type: "function", function: { name: "mail_search", arguments: "{}" } }] } };

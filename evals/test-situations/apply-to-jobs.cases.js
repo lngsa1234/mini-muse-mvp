@@ -253,7 +253,7 @@ export default [
     }
   },
 
-  // 12:50pm: a wording no rule matches, so the model does the search.
+  // 12:50pm: doubting Muse's answer makes it look again (by the company's name).
   {
     id: "golden-most-recent-emails-finds-company-email",
     type: "golden",

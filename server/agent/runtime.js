@@ -193,6 +193,11 @@ const SUBMIT_NOW = /(?:^|[.!,;]\s*|\b(?:please|now|and|then|(?:can|could) you|go
 const ASKING = /^\s*(?:when|why|how|what|did|should)\b/i;
 // "can you double check", "please double check the email": look again.
 const DOUBLE_CHECK = /\b(?:double|re)[- ]?check(?:\s+(?:it|that|this|again|please|for me|(?:the|my) (?:application|submission|confirmation|e-?mails?|inbox|gmail)))*\s*(?:[.!?,]|$)/i;
+// "are you sure?", "are you sure that you are getting the most recent emails",
+// right after Muse said what it found in Gmail: look again. The model answered
+// without searching 2 times in 5 (golden eval, Dec 22).
+const DOUBTS_MAIL = /^\s*(?:are you sure|really)\b(?:\s*[?!.]*\s*$|[^.?!]*\b(?:e-?mails?|gmail|inbox|confirmation)\b)/i;
+const SAID_ABOUT_MAIL = /\b(?:e-?mails?|gmail|inbox)\b/i;
 const CONTINUE = /^\s*(?:please\s+|ok(?:ay)?[,\s]+|can you\s+)?(?:try (?:it )?again|retry|again|continue|carry on|keep going|go on|resume|done|finished|i(?:'ve| have)? (?:just )?(?:done|attached|filled|fixed|opened|checked|ticked) (?:it|that|them)|it'?s (?:done|open|there))\b[\s\S]{0,60}$/i;
 // Word stems, no trailing \b: "résumé" ends in a non-ASCII letter (\b fails
 // after it), and "attached", "submitting" are what Muse actually writes.
@@ -927,7 +932,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       // "Is my application complete?": answered from Gmail, in code. The model
       // answered without looking ("Gmail isn't connected") while it was.
       const checkAgain = /^\s*(?:please\s+|can you\s+|ok(?:ay)?,?\s+)?(?:check|look|try)(?: it| that)? (?:again|once more)\b|^\s*(?:re-?check|any (?:update|news|word)s?)\b/i.test(text) && !!ctx.applyingTo?.company
-        || DOUBLE_CHECK.test(text) && !!ctx.applyingTo?.company && APPLICATION_TALK.test(`${intents.lastAssistantText} ${text}`);
+        || DOUBLE_CHECK.test(text) && !!ctx.applyingTo?.company && APPLICATION_TALK.test(`${intents.lastAssistantText} ${text}`)
+        || DOUBTS_MAIL.test(text) && !!ctx.applyingTo?.company && SAID_ABOUT_MAIL.test(intents.lastAssistantText) && APPLICATION_TALK.test(intents.lastAssistantText);
       // "I have submitted successfully, please check": their word marks it
       // applied (in code, not left to the model), then Gmail is checked for
       // the confirmation with the company's own query.
