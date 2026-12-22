@@ -7,7 +7,7 @@
  *   { type: "tool", name, skill, input, output, ok, llm? }  one tool.<name> span
  * llm: the model calls the tool made itself, [{ purpose, about, using, output, ok }].
  */
-import { skillOf } from "../suite/agent.mjs";
+import { skillOf } from "../engine/run-model-only.mjs";
 
 const text = v => (v == null ? "" : typeof v === "string" ? v : v.redacted ? `(not captured, ${v.length} chars)` : JSON.stringify(v));
 

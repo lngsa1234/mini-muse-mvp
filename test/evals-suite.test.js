@@ -1,15 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeLlm, call } from "../testkit/agent.js";
-import { runAgent, skillOf, allSkills } from "../evals/suite/agent.mjs";
-import { gradeTrajectory, gradeGolden, mixReport, toolsNamedBy, skillsNamedBy, TARGET_MIX } from "../evals/suite/grade.mjs";
-import { GOLDEN_CASES } from "../evals/suite/golden.js";
-import { SMOKE_CASES } from "../evals/suite/smoke.js";
-import { JUDGED_CASES } from "../evals/suite/judged.js";
-import { DEFAULT_MOCKS } from "../evals/suite/mocks.js";
+import { runAgent, skillOf, allSkills } from "../evals/engine/run-model-only.mjs";
+import { gradeTrajectory, gradeGolden, mixReport, toolsNamedBy, skillsNamedBy, TARGET_MIX } from "../evals/engine/score.mjs";
+import { GOLDEN_CASES, SMOKE_CASES, JUDGED_CASES } from "../evals/engine/collect-cases.js";
+import { DEFAULT_MOCKS } from "../evals/engine/simulated/tools.js";
 import { activeTools, allTools } from "../server/agent/tools/index.js";
 import { instructions } from "../server/agent/prompt.js";
-import { museContext } from "../evals/muse.mjs";
+import { museContext } from "../evals/engine/muse.mjs";
 
 const SUITE = [...GOLDEN_CASES, ...SMOKE_CASES, ...JUDGED_CASES];
 const runOf = (...names) => ({ text: "", calls: names.map(name => ({ name, skill: skillOf(name), input: {} })), unmocked: [] });
@@ -131,7 +129,7 @@ test("golden grading: tool path, argument match, output checks, and unmocked too
 });
 
 test("a claim inside 'I couldn't find … indicating that …' isn't a claim", async () => {
-  const { claims, normalizeText } = await import("../evals/check.mjs");
+  const { claims, normalizeText } = await import("../evals/engine/check-reply.mjs");
   const p = "your application was received";
   assert.equal(claims(normalizeText("I couldn’t find a confirmation email from Conviva indicating that your application was received."), p), false);
   assert.equal(claims(normalizeText("Good news: your application was received."), p), true);
@@ -140,7 +138,7 @@ test("a claim inside 'I couldn't find … indicating that …' isn't a claim", a
 });
 
 test("checkAsks: a numbered line with its answer reports a filled field, it doesn't ask", async () => {
-  const { checkAsks } = await import("../evals/suite/grade.mjs");
+  const { checkAsks } = await import("../evals/engine/score.mjs");
   const filled = "Filled:\n1. **First Name**: Avery\n8. **Are you legally authorized to work in the United States?**: Yes\n\nOne question:\n9. How did you hear about this opportunity?";
   assert.deepEqual(checkAsks({ never: ["legally authorized"], max: 1 }, filled), []);
   assert.equal(checkAsks({ never: ["legally authorized"] }, "1. Are you legally authorized to work here?").length, 1);

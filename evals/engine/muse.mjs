@@ -9,9 +9,9 @@
  * unless the case sets context: { google: false }. The clock is fixed so the
  * prompt is the same on every run.
  */
-import { instructions } from "../server/agent/prompt.js";
-import { activeTools } from "../server/agent/tools/index.js";
-import { toApiTools } from "../server/agent/loop.js";
+import { instructions } from "../../server/agent/prompt.js";
+import { activeTools } from "../../server/agent/tools/index.js";
+import { toApiTools } from "../../server/agent/loop.js";
 
 export const EVAL_NOW = new Date("2026-11-23T15:00:00Z");
 

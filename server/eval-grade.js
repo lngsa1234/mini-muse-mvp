@@ -18,10 +18,10 @@ import { getTrace } from "./trace-store.js";
 import { makeDbStore } from "./userdata.js";
 import { makeLlm } from "./agent/llm.js";
 import { gradedCaseIds, saveRun } from "./eval-store.js";
-import { toTrajectory, toolPath } from "../evals/traces/trajectory.mjs";
-import { judgeTrajectory } from "../evals/traces/judge.mjs";
-import { expectationFor } from "../evals/traces/expectations.js";
-import { planningFromTrajectory } from "../evals/traces/planning.mjs";
+import { toTrajectory, toolPath } from "../evals/real-conversations/read-trace.mjs";
+import { judgeTrajectory } from "../evals/real-conversations/ai-judge.mjs";
+import { expectationFor } from "../evals/real-conversations/author-notes.js";
+import { planningFromTrajectory } from "../evals/real-conversations/plan-scores.mjs";
 
 // Agent turns of this user in the window, newest first. Only agent.turn
 // traces: page loads (GET /api/docs …) are most traces and aren't turns.

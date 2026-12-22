@@ -446,7 +446,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   const userMsg = { id: rid("m"), role: checkin ? "checkin" : "user", text: checkin ? "" : text, t: now().getTime() };
   const msg = { id: rid("m"), role: "assistant", text: "", acts: [], live: true, status: "Thinking…", t: userMsg.t + 1 };
   if (!resume) { await store.saveMessage(userId, userMsg); emit("user", userMsg); }
-  // The turn's input on its trace, so a trace can be graded on its own (evals/traces/).
+  // The turn's input on its trace, so a trace can be graded on its own (evals/real-conversations/).
   activeSpan()?.set({ "agent.input.kind": resume ? "resume" : checkin ? "checkin" : "user", "agent.input.text": capContent(text), "agent.message_id": msg.id });
 
   // Persist the assistant message (throttled while streaming text).

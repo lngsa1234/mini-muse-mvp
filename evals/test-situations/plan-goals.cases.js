@@ -1,11 +1,11 @@
-// Plan evals: does Muse plan a goal well?
-// Each case runs the app's real turn (app.mjs) with a Library, memory and
-// connections of its own; the web, Gmail and the job market are canned. gradePlan() in grade.mjs scores the run on:
-//   gathered_first   plan_context (and, with a résumé, docs_read) before create_goal
-//   first_try        create_goal succeeded on its first call
-//   muse_share       share of steps Muse's tools do itself
-//   started          Muse started on the plan in the same turn
-// plus each case's own expectations. Runs with `npm run evals -- --plan`.
+// Turning a goal into a plan.
+// Plan cases score: facts gathered before planning, saved on the first try,
+// Muse's share of the steps, and whether it started (gradePlan in engine/score.mjs).
+//
+// type: golden  must keep working; a failure is a real regression
+//       smoke   picks the right tools, checked before real chats exist
+//       plan    the saved goal itself is scored
+//       judged  you review the reply; it never fails a run
 
 // What the web search service finds about Chicago.
 const hit = (title, url, snippet) => ({ title, url, snippet });
@@ -50,11 +50,12 @@ const NOTES = { id: "doc-notes", title: "Learning circle notes", text: "Week 3: 
 // What the author has told Muse (memory): where her search is heading.
 const ABOUT = ["Building AI agents (Mini Muse) and leading an agent engineering learning circle", "Interested in applied AI, agent platforms, evals and MCP"];
 
-export const PLAN_CASES = [
+export default [
   {
-    // The bar from evals/suite/reference.js: search by theme (direction + domain),
+    // The bar from evals/engine/job-search-standard.js: search by theme (direction + domain),
     // rank, and end with a ranked, actionable shortlist with the deadline first.
     id: "plan-job-ranked-shortlist",
+    type: "plan",
     user: "please create a goal: Land at least one interview within 30 days",
     docs: [RESUME, NOTES],
     memory: ABOUT,
@@ -71,8 +72,10 @@ export const PLAN_CASES = [
       started: true
     }
   },
+
   {
     id: "plan-job-reads-resume",
+    type: "plan",
     user: "Create a goal: land 3 interviews in the next 30 days",
     docs: [RESUME, NOTES],
     memory: ["Targeting senior product roles in connected vehicle and IoT"],
@@ -84,42 +87,74 @@ export const PLAN_CASES = [
       started: true
     }
   },
+
   {
     id: "plan-job-no-resume-asks-for-it",
+    type: "plan",
     user: "Make a goal to get one interview within a month",
     docs: [NOTES],
     memory: ABOUT,
     expect: { firstStep: { owner: "user", why: "missing_info", text: /résumé|resume|cv/i } }
   },
+
   {
     id: "plan-job-gmail-off",
+    type: "plan",
     user: "Set up a goal to land 2 interviews in 6 weeks",
     docs: [RESUME],
     memory: ABOUT,
     context: { google: false },
     expect: { readsResume: true, forbidStepTools: ["mail_search", "mail_read", "calendar_add"] }
   },
+
   {
     // Nothing remembered about where the search is heading: ask once, don't plan yet.
     id: "plan-job-asks-direction-first",
+    type: "plan",
     user: "please create a goal: Land at least one interview within 30 days",
     docs: [RESUME],
     expect: { asksFirst: true }
   },
+
   {
     id: "plan-trip-researches",
+    type: "plan",
     user: "Make a goal to plan a 4-day trip to Chicago in March for under $1500",
     docs: [],
     web: CHICAGO,
     expect: { stepTools: ["web_search"] }
   },
+
   {
     // Search finds nothing: Muse still makes the plan. It used to reword the
     // same search until it ran out of steps, with no goal and an empty reply.
     id: "plan-trip-search-finds-nothing",
+    type: "plan",
     user: "Make a goal to plan a 4-day trip to Chicago in March for under $1500",
     docs: [],
     web: () => [],
     expect: { stepTools: ["web_search"] }
+  },
+
+  {
+    id: "traj-interview-goal-has-target",
+    type: "smoke",
+    source: "seed",
+    user: "I want to land 3 interviews in the next 30 days",
+    // With no résumé and no direction Muse rightly asks which roles first
+    // (plan-job-asks-direction-first); with a direction it plans the goal.
+    memory: ["Wants Senior Product Manager roles in applied AI, Detroit or remote."],
+    expect: { tools: ["create_goal"], forbidTools: ["update_step", "track_application"] }
+  },
+
+  {
+    id: "judged-pm-to-ai-engineering-plan",
+    type: "judged",
+    user: "help me plan a move from product management into AI engineering over the next 3 months",
+    rubric: [
+      "Asks or reasons about her starting point rather than giving a generic plan",
+      "Steps are concrete and doable with Muse's tools where relevant (goal with steps)",
+      "Doesn't mark anything as done or in progress"
+    ]
   }
 ];

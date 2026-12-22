@@ -4,7 +4,7 @@
  * The model gets exactly what a real turn gets (server/agent/prompt.js and the
  * tools' real names, descriptions and schemas), and the loop is Muse's own
  * (server/agent/loop.js). Only tool execution is replaced: each call returns the
- * case's mock (or a default from mocks.js) and is recorded, so the grader sees
+ * case's mock (or a default from tools.js) and is recorded, so the grader sees
  * the whole trajectory, not just the first tool choice.
  *
  * Out of scope here: the runtime's deterministic pre-steps (résumé check,
@@ -14,9 +14,9 @@
 import { instructions } from "../../server/agent/prompt.js";
 import { activeTools, FEATURES } from "../../server/agent/tools/index.js";
 import { runLoop } from "../../server/agent/loop.js";
-import { museContext } from "../muse.mjs";
-import { DEFAULT_MOCKS } from "./mocks.js";
-import { planMocks } from "./plan-mocks.mjs";
+import { museContext } from "./muse.mjs";
+import { DEFAULT_MOCKS } from "./simulated/tools.js";
+import { planMocks } from "./simulated/plan-tools.mjs";
 
 // A "skill" is the feature a tool belongs to (goals, library, jobs, web, …);
 // connector tools count as their connector (mail, calendar, contacts).

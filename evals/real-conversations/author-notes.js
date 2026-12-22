@@ -1,7 +1,7 @@
 // Optional author notes the trace judge grades against, matched on the prompt.
 // Use them where Muse's rules alone leave "right" ambiguous, or to pin down a
 // path you've decided on. First match wins.
-import { JOB_SEARCH_STANDARD } from "../suite/reference.js";
+import { JOB_SEARCH_STANDARD } from "../engine/job-search-standard.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 
 // A job-search goal or a request for openings: graded against the reference standard.

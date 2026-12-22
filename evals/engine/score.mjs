@@ -2,8 +2,8 @@
  * Graders for the three tiers. Each takes a case and a run
  * ({ text, calls: [{ name, skill, input }], unmocked }) and returns failure strings.
  */
-import { checkReply } from "../check.mjs";
-import { EVAL_NOW } from "../muse.mjs";
+import { checkReply } from "./check-reply.mjs";
+import { EVAL_NOW } from "./muse.mjs";
 
 // The suite's intended mix (share of all suite cases).
 export const TARGET_MIX = { golden: 0.05, trajectory: 0.80, judged: 0.15 };
@@ -61,9 +61,9 @@ export function gradeTrajectory(expect = {}, run) {
  *            ({ tools, anyOrder, before, forbidTools, maxCalls, … })
  *   args     { toolName: { key: value | RegExp | (value, input, calls) => true|"why not" } }
  *            partial match; passes when any call of that tool matches
- *   form     for cases run through the app (app.mjs), how the form ended up:
+ *   form     for cases run through the app (run-full-app.mjs), how the form ended up:
  *            { filled: [[selector, RegExp]], empty: [selector], submitted: bool }
- *   output   the reply checks from check.mjs (mustMentionOneOf, mustMentionAlso, noText, …)
+ *   output   the reply checks from check-reply.mjs (mustMentionOneOf, mustMentionAlso, noText, …)
  */
 export function gradeGolden(testCase, run) {
   const e = testCase.expect || {};

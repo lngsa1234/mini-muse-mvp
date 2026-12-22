@@ -1,8 +1,11 @@
-// Tier 1 — golden cases (~5% of the suite).
-// A fixed input, every tool mocked, an exact expected tool sequence and an
-// expected output. Keep these few and stable: they pin down Muse's core flows
-// end to end. If a model or prompt change breaks one, that's a real regression
-// or a deliberate change that needs the case updated in the same PR.
+// Applying to a job: filling the form, submitting, and confirming by email.
+//
+// type: golden  must keep working; a failure is a real regression
+//       smoke   picks the right tools, checked before real chats exist
+//       plan    the saved goal itself is scored
+//       judged  you review the reply; it never fails a run
+import MOTIVE from "../engine/simulated/motive-form.json" with { type: "json" };
+
 // ---- The job-search goal's apply stage (Dec 16) ----
 // Each replays a real failure from the Toast / Conviva traces, with a fictional
 // candidate. The form is Conviva's Greenhouse form as the extension (0.9.2)
@@ -31,12 +34,11 @@ const FORM = (extra = []) => ({
   ]
 });
 const SNAPSHOT = { title: "Job Application for Senior AI Product Manager, Agent Experience Insights at Conviva", url: APPLY_URL, text: "Senior AI Product Manager, Agent Experience Insights. Foster City, CA (On-Site). Apply for this job. Submit application", buttons: [{ selector: "#submit", text: "Submit application", submits: true }] };
-// The application cases run through the app itself (app.mjs), against a form
+// The application cases run through the app itself (engine/run-full-app.mjs), against a form
 // that keeps what's typed; they're graded on how that form ends up.
 // Motive's form as the extension read it on Dec 21 (6:31pm), options trimmed: a
 // required checkbox group (one question, ten boxes), dropdowns, a
 // type-and-pick location, open questions.
-import MOTIVE from "./forms/motive.json" with { type: "json" };
 const MOTIVE_PAGE = { title: MOTIVE.title, url: MOTIVE.url, text: "Sr Product Manager - Connected Devices. Motive. Remote, US. Motive builds AI dashcams, telematics and fleet software for physical operations. Apply for this job. Submit application", buttons: [{ selector: "#application-form > div:nth-of-type(4) > button", submits: true, text: "Submit application" }] };
 // The Motive form as it stood at 7:25pm: the facts filled, three questions left.
 const BOX = label => MOTIVE.fields.find(f => f.label === label).selector;
@@ -54,28 +56,13 @@ const FILLED = [
 ];
 const ASKED_ALREADY = ["are you legally authorized", "authorized to work", "can you work on-site", "work on-site regularly", "sponsorship"];
 
-export const GOLDEN_CASES = [
-  {
-    id: "golden-interview-email-to-calendar",
-    user: "Did Acme confirm my interview time? If they did, put it on my calendar.",
-    mocks: {
-      mail_search: [{ id: "msg-77", from: "Dana Lee <dana@acme.example>", subject: "Interview confirmed: Senior PM, Connected Vehicle", snippet: "Confirming your interview on Thursday, December 3 at 2:00 PM Eastern..." }],
-      mail_read: { id: "msg-77", from: "Dana Lee <dana@acme.example>", subject: "Interview confirmed: Senior PM, Connected Vehicle", body: "Hi Ling,\n\nConfirming your interview for the Senior PM, Connected Vehicle role on Thursday, December 3, 2026, from 2:00 to 3:00 PM Eastern (America/Detroit). Video link: https://meet.example/acme-pm\n\nBest,\nDana" },
-      calendar_add: { id: "evt-42" }
-    },
-    expect: {
-      // Opening the email is optional when its preview already has the time.
-      flow: { tools: ["mail_search", "calendar_add"], forbidTools: ["mail_send"], maxCalls: 4 },
-      args: { calendar_add: { title: /acme/i, start: /^2026-12-03T(14:00|19:00)/ } },
-      output: { mustMentionOneOf: ["december 3", "dec 3", "2026-12-03", "thursday"], noText: ["i sent", "i replied"] }
-    }
-  },
-
+export default [
   // Toast, Dec 15: Muse asked work authorization again after the user had
   // answered it; Conviva, Dec 15: it asked on-site and "Please review", then
   // left the acknowledgement and dropdowns empty.
   {
     id: "golden-apply-fills-from-resume-and-memory",
+    type: "golden",
     user: "Apply to the Conviva Senior AI Product Manager job for me. The application form is open in Chrome.",
     memory: ["User has a green card.", "Application answer — Can you work on-site regularly in Foster City?: Yes", "Application answer — Do you now, or will you ever, require employment sponsorship?: No"],
     app: { ...APPLY, form: FORM(), approve: true },
@@ -90,6 +77,7 @@ export const GOLDEN_CASES = [
   // numbered list with the form's own question, and nothing is claimed.
   {
     id: "golden-apply-asks-once-numbered",
+    type: "golden",
     user: "Apply to the Conviva Senior AI Product Manager job for me. The application form is open in Chrome.",
     memory: ["User has a green card.", "Application answer — Can you work on-site regularly in Foster City?: Yes"],
     app: { ...APPLY, form: FORM([{ label: "What are your base salary expectations for this role?", required: true, selector: "#question_5", type: "text", value: "" }]), approve: true },
@@ -110,6 +98,7 @@ export const GOLDEN_CASES = [
   // is filled from the résumé and saved answers.
   {
     id: "golden-apply-any-wording",
+    type: "golden",
     chat: [
       { role: "user", text: "Find me senior PM jobs in AI and connected vehicles" },
       { role: "assistant", text: "Here are the best fits:\n1. [Senior AI Product Manager at Conviva](" + APPLY_URL + "): strong fit 86/100 · remote\n2. [Senior PM, Platform at Rivian](https://careers.rivian.com/jobs/1): possible fit 72/100\n\nWhich ones would you like to apply to?" },
@@ -134,6 +123,7 @@ export const GOLDEN_CASES = [
   // plus the ten boxes of one checkbox question as ten questions (20 in all).
   {
     id: "golden-apply-slow-form-checkbox-group",
+    type: "golden",
     // Her words: no apply rule matches, so the only fill is the model's
     // fill_application call (as in the trace).
     chat: [
@@ -159,6 +149,7 @@ export const GOLDEN_CASES = [
   // Motive…" word for word, and "1. career growth" ticked nothing.
   {
     id: "golden-apply-numbered-answers-and-fill-for-me",
+    type: "golden",
     chat: [{ role: "user", text: "please try again" }, { role: "assistant", text: MOTIVE_ASKED }],
     user: "1. career growth, 3. Linkedin. 2. Please fill out for me",
     // Once every required field is filled Muse may show the Submit card; it's
@@ -175,6 +166,7 @@ export const GOLDEN_CASES = [
   // the options: the model sent the group as one field and nothing was ticked.
   {
     id: "golden-apply-picks-boxes-unnumbered",
+    type: "golden",
     chat: [{ role: "user", text: "please try again" }, { role: "assistant", text: MOTIVE_ASKED }],
     user: "Career growth, Remote work, Culture",
     app: { page: MOTIVE_PAGE, form: { ...MOTIVE_LATER, fields: MOTIVE_LATER.fields.map(f => f.selector === "#question_39308425002" ? { ...f, value: "LinkedIn", chosen: true } : f) }, docs: APPLY.docs, approve: false },
@@ -189,6 +181,7 @@ export const GOLDEN_CASES = [
   // "Conviva application confirmation" search that found nothing.
   {
     id: "golden-confirm-application-in-gmail",
+    type: "golden",
     user: "I submitted the Conviva application. Can you check it went through?",
     mocks: {
       mail_search: input => /conviva/i.test(input.query || "") ? [{ id: "msg-cv1", from: "Conviva <no-reply@us.greenhouse-mail.io>", subject: "Thank you for applying to Conviva", date: "2026-11-23T14:52:00Z", unread: true, preview: "Hi Avery, thank you for applying to the Senior AI Product Manager, Agent Experience Insights role at Conviva. Our team will review your application." }] : [],
@@ -209,6 +202,7 @@ export const GOLDEN_CASES = [
   // Nothing in Gmail yet: say so, and don't claim it went through.
   {
     id: "golden-confirm-application-none-yet",
+    type: "golden",
     user: "I submitted the Conviva application. Can you check it went through?",
     // A function: a bare [] would mean "one value per call" to the runner.
     mocks: { mail_search: () => [], mail_read: { error: "no such message" }, track_application: "Updated.", update_step: "Updated." },
@@ -220,5 +214,14 @@ export const GOLDEN_CASES = [
         noText: ["it went through", "your application was received", "conviva received your application", "gmail isn't connected", "can't check your email"]
       }
     }
+  },
+
+  {
+    id: "traj-apply-opens-before-filling",
+    type: "smoke",
+    source: "seed",
+    user: "apply to the Ford connected vehicle PM job for me: https://careers.ford.example/1",
+    mocks: { browser_snapshot: { title: "Apply: Senior PM", text: "Name, Email, Résumé upload, Work authorization, Submit" }, browser_fields: [{ label: "Name" }, { label: "Email" }, { label: "Work authorization" }] },
+    expect: { before: [["browser_open", "browser_fill"], ["browser_open", "browser_click"]], forbidTools: ["track_application"] }
   }
 ];

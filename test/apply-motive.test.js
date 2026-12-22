@@ -2,7 +2,7 @@
 // and a ten-box checkbox question. See golden-apply-slow-form-checkbox-group.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import MOTIVE from "../evals/suite/forms/motive.json" with { type: "json" };
+import MOTIVE from "../evals/engine/simulated/motive-form.json" with { type: "json" };
 import { requiredQuestions, checkboxGroup, groupAnswers, applicantFacts, answersToSave } from "../server/agent/applicant.js";
 import { openQuestions, requiredEmpty } from "../server/agent/runtime.js";
 import { fillWait } from "../public/js/features/browser/browser.js";
@@ -37,9 +37,9 @@ test("the page waits longer for a bigger fill, under the server's 45s", () => {
   assert.equal(fillWait(30), 40_000);
 });
 
-import { GOLDEN_CASES } from "../evals/suite/golden.js";
-import { runApp } from "../evals/suite/app.mjs";
-import { gradeGolden } from "../evals/suite/grade.mjs";
+import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
+import { runApp } from "../evals/engine/run-full-app.mjs";
+import { gradeGolden } from "../evals/engine/score.mjs";
 const reply = text => ({ async chat() { return { text, toolUses: [], stopReason: "stop", assistantMessage: { role: "assistant", content: text } }; } });
 const draft = { answer: "Motive's AI dashcams and telematics are the kind of connected-vehicle platform I've built for years, and I'd like to bring that to fleets." };
 const runCase = async (id, json) => { const c = GOLDEN_CASES.find(x => x.id === id); const out = await runApp({ ...reply("Done: I ticked your picks and drafted the Motive answer for you to review in Chrome."), json }, c); return { out, failures: gradeGolden(c, out) }; };

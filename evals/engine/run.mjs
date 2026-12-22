@@ -1,20 +1,20 @@
 /*
  * Opt-in live agent evaluation runner.
  *
- * The suite (evals/suite/). The trajectory tier (~80%) is NOT here: it is real
+ * The suite (evals/test-situations/). The trajectory tier (~80%) is NOT here: it is real
  * traces graded by an LLM judge (npm run evals:traces).
  *   --golden       fixed input, mocked tools, exact tool sequence + expected output   (~5%)
  *   --judged       open-ended turns recorded for the author to judge (never fails)    (~15%)
  *   --smoke        pre-merge path checks with mocked tools (not counted in the mix)
  *   --plan         goal planning, with the real plan_context and plan check
- *                  (evals/suite/plans.js; not counted in the mix)
+ *                  (not counted in the mix)
  *   --suite        golden, smoke, judged and plan (the default)
  * The older single-reply checks:
- *   --product      evals/cases.js       --general   evals/general-cases.js
+ *   --product      evals/older-checks/product-checks.js       --general   evals/older-checks/general-checks.js
  *   --all          the suite and both check sets
  * Options:
  *   --trials N     run each golden, plan and smoke case up to N times; the
- *                  majority decides (default 1; CI uses 3, see suite/trials.mjs)
+ *                  majority decides (default 1; CI uses 3, see engine/trials.mjs)
  *   --only <id>    run one case (any tier)
  *
  * Requires OPENAI_API_KEY in .env. It makes paid model requests and exits
@@ -24,22 +24,19 @@
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { EVAL_CASES } from "./cases.js";
-import { GENERAL_EVAL_CASES } from "./general-cases.js";
-import { GOLDEN_CASES } from "./suite/golden.js";
-import { SMOKE_CASES } from "./suite/smoke.js";
-import { JUDGED_CASES } from "./suite/judged.js";
-import { PLAN_CASES } from "./suite/plans.js";
-import { planMocks } from "./suite/plan-mocks.mjs";
-import { makeLlm } from "../server/agent/llm.js";
+import { EVAL_CASES } from "../older-checks/product-checks.js";
+import { GENERAL_EVAL_CASES } from "../older-checks/general-checks.js";
+import { GOLDEN_CASES, SMOKE_CASES, JUDGED_CASES, PLAN_CASES } from "./collect-cases.js";
+import { planMocks } from "./simulated/plan-tools.mjs";
+import { makeLlm } from "../../server/agent/llm.js";
 import { askMuse } from "./muse.mjs";
-import { checkReply } from "./check.mjs";
-import { runAgent } from "./suite/agent.mjs";
-import { runApp, planApp } from "./suite/app.mjs";
-import { settle } from "./suite/trials.mjs";
-import { gradeGolden, gradeTrajectory, gradePlan } from "./suite/grade.mjs";
-import { skillOf } from "./suite/agent.mjs";
-import { runContext, trySaveRun } from "../server/eval-store.js";
+import { checkReply } from "./check-reply.mjs";
+import { runAgent } from "./run-model-only.mjs";
+import { runApp, planApp } from "./run-full-app.mjs";
+import { settle } from "./trials.mjs";
+import { gradeGolden, gradeTrajectory, gradePlan } from "./score.mjs";
+import { skillOf } from "./run-model-only.mjs";
+import { runContext, trySaveRun } from "../../server/eval-store.js";
 
 const args = process.argv.slice(2);
 const flag = name => args.includes("--" + name);
@@ -137,8 +134,8 @@ if (sets.has("judged")) {
     console.log("REVIEW  " + c.id + "   [" + trail(run.calls) + "]");
   }
   if (records.length) {
-    mkdirSync(new URL("./out/", import.meta.url), { recursive: true });
-    const file = new URL(`./out/judged-${runId}.json`, import.meta.url);
+    mkdirSync(new URL("../out/", import.meta.url), { recursive: true });
+    const file = new URL(`../out/judged-${runId}.json`, import.meta.url);
     writeFileSync(file, JSON.stringify({ runId, model, records }, null, 2));
     console.log(`\n${records.length} replies waiting for your review: npm run evals:judge`);
     summary.push(`judged: ${records.length} awaiting review`);

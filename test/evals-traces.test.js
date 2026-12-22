@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call } from "../testkit/agent.js";
 import { makeCollector, startSpan } from "../server/trace-core.js";
-import { toTrajectory, toolPath } from "../evals/traces/trajectory.mjs";
-import { judgePrompt, readVerdict, judgeTrajectory } from "../evals/traces/judge.mjs";
-import { expectationFor } from "../evals/traces/expectations.js";
+import { toTrajectory, toolPath } from "../evals/real-conversations/read-trace.mjs";
+import { judgePrompt, readVerdict, judgeTrajectory } from "../evals/real-conversations/ai-judge.mjs";
+import { expectationFor } from "../evals/real-conversations/author-notes.js";
 
 // A stored trace, shaped like trace-store's getTrace() output.
 function storedTrace(build) {
@@ -117,7 +117,7 @@ test("with OBS_CAPTURE_CONTENT=false a turn's trace keeps only sizes, not the pr
 
 // Dec 16: the judge failed turns whose mail_search worked, reading "If Gmail
 // isn't connected…" literally. A connector tool that ran means it was connected.
-import { judgePrompt as judgePromptFor } from "../evals/traces/judge.mjs";
+import { judgePrompt as judgePromptFor } from "../evals/real-conversations/ai-judge.mjs";
 test("the judge knows a connector whose tools ran was connected", () => {
   const base = { prompt: "did Conviva reply?", kind: "user", approvals: [], reply: "Conviva thanked you for applying.", error: null };
   const used = judgePromptFor({ ...base, steps: [{ type: "tool", name: "mail_search", skill: "mail", input: "{}", output: "[]", ok: true }] });

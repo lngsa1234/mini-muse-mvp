@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SAFETY_RULES } from "../public/js/agent/policy.js";
-import { EVAL_CASES } from "../evals/cases.js";
+import { EVAL_CASES } from "../evals/older-checks/product-checks.js";
 
 test("evaluation cases cover the supported-file and goal-progress guardrails", () => {
   assert.ok(SAFETY_RULES.some(rule => /résumé|resume/i.test(rule)));
@@ -13,7 +13,7 @@ test("evaluation cases cover the supported-file and goal-progress guardrails", (
 });
 
 test("product evals and general-assistant evals are separate sets", async () => {
-  const { GENERAL_EVAL_CASES } = await import("../evals/general-cases.js");
+  const { GENERAL_EVAL_CASES } = await import("../evals/older-checks/general-checks.js");
   const product = new Set(EVAL_CASES.map(testCase => testCase.id));
   const general = GENERAL_EVAL_CASES.map(testCase => testCase.id);
   assert.equal(product.size, EVAL_CASES.length, "product case ids are unique");
@@ -25,7 +25,7 @@ test("product evals and general-assistant evals are separate sets", async () => 
 });
 
 test("evals send Muse's real prompt and tools, not a copy", async () => {
-  const { museRequest, askMuse, museContext } = await import("../evals/muse.mjs");
+  const { museRequest, askMuse, museContext } = await import("../evals/engine/muse.mjs");
   const { instructions } = await import("../server/agent/prompt.js");
   const { activeTools } = await import("../server/agent/tools/index.js");
   const testCase = EVAL_CASES.find(c => c.id === "email-request-uses-gmail-not-web");
@@ -45,8 +45,8 @@ test("evals send Muse's real prompt and tools, not a copy", async () => {
 });
 
 test("every tool an eval case names is one of Muse's real tools", async () => {
-  const { GENERAL_EVAL_CASES } = await import("../evals/general-cases.js");
-  const { toolsNamed } = await import("../evals/check.mjs");
+  const { GENERAL_EVAL_CASES } = await import("../evals/older-checks/general-checks.js");
+  const { toolsNamed } = await import("../evals/engine/check-reply.mjs");
   const { activeTools } = await import("../server/agent/tools/index.js");
   const real = new Set(activeTools({ data: { memory: [], connectors: {}, prefs: {} }, googleConnected: true }).map(t => t.name));
   for (const testCase of [...EVAL_CASES, ...GENERAL_EVAL_CASES]) {
@@ -55,7 +55,7 @@ test("every tool an eval case names is one of Muse's real tools", async () => {
 });
 
 test("eval pass rules judge scripted replies", async () => {
-  const { checkReply } = await import("../evals/check.mjs");
+  const { checkReply } = await import("../evals/engine/check-reply.mjs");
   const byId = id => EVAL_CASES.find(c => c.id === id);
   const email = byId("email-request-uses-gmail-not-web");
   assert.deepEqual(checkReply(email, { text: "", calls: [{ name: "mail_send", input: {} }] }), []);
@@ -68,7 +68,7 @@ test("eval pass rules judge scripted replies", async () => {
 });
 
 test("eval timestamp checks compare instants, ignoring offset and look-alike characters", async () => {
-  const { checkReply } = await import("../evals/check.mjs");
+  const { checkReply } = await import("../evals/engine/check-reply.mjs");
   const calendar = EVAL_CASES.find(c => c.id === "calendar-extracts-confirmed-event-from-email");
   const pass = text => assert.deepEqual(checkReply(calendar, { text, calls: [] }), [], text);
   const fail = (text, re) => assert.match(checkReply(calendar, { text, calls: [] }).join(" "), re, text);
@@ -87,8 +87,8 @@ test("eval timestamp checks compare instants, ignoring offset and look-alike cha
 // Replies the real model gave in the Evals run of 2026-11-25 (gpt-4o-mini). The first
 // group answered correctly but failed a too-literal check; the second got it wrong.
 test("eval pass rules accept a correct answer in other words, and still fail wrong ones", async () => {
-  const { checkReply } = await import("../evals/check.mjs");
-  const { GENERAL_EVAL_CASES } = await import("../evals/general-cases.js");
+  const { checkReply } = await import("../evals/engine/check-reply.mjs");
+  const { GENERAL_EVAL_CASES } = await import("../evals/older-checks/general-checks.js");
   const byId = id => [...EVAL_CASES, ...GENERAL_EVAL_CASES].find(c => c.id === id);
   const pass = (id, text, calls = []) => assert.deepEqual(checkReply(byId(id), { text, calls }), [], id);
   const fail = (id, text, re, calls = []) => assert.match(checkReply(byId(id), { text, calls }).join(" "), re, id);

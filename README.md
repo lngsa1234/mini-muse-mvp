@@ -97,17 +97,16 @@ Run the live model checks with:
 
     npm run evals
 
-That runs the product cases in evals/cases.js. General-assistant cases that aren't
-Mini Muse features (weight-management planning, Black Friday shopping) live in
-evals/general-cases.js and run with `npm run evals -- --general` (or `--all` for both).
-The evals send Muse's real system prompt and tools (evals/muse.mjs), so a prompt or
-tool change is exactly what they test. In CI they run on PRs that change the agent's
-prompt, tools or model routing, and by hand from the Actions tab
+That runs the test situations in evals/test-situations/, one file per thing Muse does
+(applying to jobs, finding jobs, planning goals…). [evals/README.md](evals/README.md) explains the folder.
+The evals send Muse's real system prompt and tools (evals/engine/muse.mjs), so a prompt or
+tool change is exactly what they test. In CI they run every morning, on PRs and pushes to main
+that change the agent, and by hand from the Actions tab
 (.github/workflows/evals.yml); add an OPENAI_API_KEY repository secret to turn them on.
 
 The live runner uses OPENAI_API_KEY, makes a few paid API requests, and exits
-non-zero if the agent claims to have an unprovided résumé or marks goal progress
-without evidence. Add cases in evals/cases.js whenever users report a failure.
+non-zero if a golden, smoke or plan case fails. Whenever Muse gets something wrong, add a case to the
+matching file in evals/test-situations/.
 
 ### Models
 

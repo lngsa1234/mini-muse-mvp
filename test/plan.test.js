@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { checkPlan, planContext, isJobGoal } from "../server/agent/plan.js";
 import { looksLikeResume, rankDocs } from "../public/js/features/library/rank.js";
 import { normPlanStep, revisePlan, goalContext } from "../public/js/features/goals/model.js";
-import { planningFromTrajectory } from "../evals/traces/planning.mjs";
-import { gradePlan } from "../evals/suite/grade.mjs";
-import { PLAN_CASES } from "../evals/suite/plans.js";
+import { planningFromTrajectory } from "../evals/real-conversations/plan-scores.mjs";
+import { gradePlan } from "../evals/engine/score.mjs";
+import { PLAN_CASES } from "../evals/engine/collect-cases.js";
 
 const facts = (over = {}) => ({
   allTools: new Set(["docs_search", "docs_read", "jobs_search", "score_fit", "track_application", "docs_add", "mail_search", "web_search", "create_goal"]),

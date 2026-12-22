@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settle } from "../evals/suite/trials.mjs";
-import { gradePlan } from "../evals/suite/grade.mjs";
-import { runAgent } from "../evals/suite/agent.mjs";
-import { planMocks } from "../evals/suite/plan-mocks.mjs";
-import { PLAN_CASES } from "../evals/suite/plans.js";
+import { settle } from "../evals/engine/trials.mjs";
+import { gradePlan } from "../evals/engine/score.mjs";
+import { runAgent } from "../evals/engine/run-model-only.mjs";
+import { planMocks } from "../evals/engine/simulated/plan-tools.mjs";
+import { PLAN_CASES } from "../evals/engine/collect-cases.js";
 import { planContext } from "../server/agent/plan.js";
 import { noResults } from "../server/agent/tools/web.js";
 
@@ -53,7 +53,7 @@ test("a run that uses every step still ends with an answer", async () => {
 });
 
 // ---- plan cases through the app ----
-import { runApp, planApp } from "../evals/suite/app.mjs";
+import { runApp, planApp } from "../evals/engine/run-full-app.mjs";
 import { fillObviousTools } from "../server/agent/plan.js";
 import { fakeLlm, call } from "../testkit/agent.js";
 

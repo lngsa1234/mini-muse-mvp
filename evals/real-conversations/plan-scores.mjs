@@ -1,5 +1,5 @@
 /*
- * Planning metrics from a real turn's trajectory (evals/traces/trajectory.mjs),
+ * Planning metrics from a real turn's trajectory (evals/real-conversations/read-trace.mjs),
  * for the scoreboard's Planning card. No model call: these are facts about the
  * trace. Returns null for a turn that didn't call create_goal.
  *   gathered_first  plan_context ran before the first create_goal

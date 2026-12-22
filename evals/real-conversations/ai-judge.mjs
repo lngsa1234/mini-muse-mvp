@@ -6,7 +6,7 @@
  */
 import { guidanceRules, allTools } from "../../server/agent/tools/index.js";
 import { SAFETY_RULES } from "../../public/js/agent/policy.js";
-import { skillOf } from "../suite/agent.mjs";
+import { skillOf } from "../engine/run-model-only.mjs";
 
 export const DIMENSIONS = {
   skill_choice: "Used the right skills (features/connectors) for the request, and none it shouldn't have",

@@ -1,170 +1,120 @@
 # Evals
 
-Evals for Muse, in the 5 / 80 / 15 split: golden cases, real traces graded by an
-LLM judge, and turns you judge yourself.
+Evals check whether Muse behaves well. There are two kinds:
 
-## Three tiers
+- **Test situations**: made-up situations with a known right answer, run before
+  you rely on a change.
+- **Real conversations**: your actual chats, graded the next morning.
 
-| Tier | Share | What it is | Graded by | Where |
-|---|---|---|---|---|
-| **Golden** | ~5% | Fixed input, every tool mocked, exact tool sequence + expected output | Rules (`gradeGolden`) | `suite/golden.js`, `npm run evals` |
-| **Trajectory** | ~80% | **Real turns from their stored traces**: real prompts, real tool calls and results | LLM judge (`traces/judge.mjs`) | `npm run evals:traces`, daily in CI |
-| **Author-judged** | ~15% | Open-ended turns where quality is the point | You, against a rubric | `suite/judged.js`, `npm run evals:judge` |
+## Where things are
 
-### Trajectory: real traces, LLM judge
+```
+evals/
+  test-situations/          what Muse should handle; start here
+    apply-to-jobs.cases.js        fill the form, submit, confirm by email
+    find-jobs.cases.js            search, score a posting, ranked shortlist
+    plan-goals.cases.js           turn a goal into a plan
+    email-and-calendar.cases.js   read, draft, send, schedule
+    memory-and-chat.cases.js      remember, notes, ideas, news, everyday chat
+  real-conversations/       grades your actual chats from their traces
+    grade.mjs                     the command: npm run evals:traces
+    read-trace.mjs                turns a stored trace into steps
+    ai-judge.mjs                  the AI judge's instructions and scoring
+    author-notes.js               your notes on what "right" is for some prompts
+    plan-scores.mjs               scores real goal plans, no AI judge
+  engine/                   runs and scores the situations; rarely needs a change
+    run.mjs                       the command: npm run evals
+    your-review.mjs               the command: npm run evals:judge
+    collect-cases.js              gathers every situation, by type
+    run-full-app.mjs              runs a case through Muse's real turn
+    run-model-only.mjs            runs a case through only the prompt and tool loop
+    score.mjs, check-reply.mjs    the pass rules
+    trials.mjs                    best 2 of 3 tries
+    muse.mjs                      the real prompt and tools, for a case
+    job-search-standard.js        what a good job shortlist looks like
+    simulated/                    fake tools, job market and application form
+  older-checks/             76 single-reply phrase checks, not run automatically
+  out/                      results of local runs (not committed)
+```
 
-Every agent turn is traced (`agent.turn` span): the prompt (`agent.input.text`),
-each model step (`gen_ai.chat`), each tool call with its real input and output
-(`tool.<name>`), and the final reply and approvals (`agent.output.*`).
-`npm run evals:traces` loads recent turns, rebuilds each trajectory
-(`traces/trajectory.mjs`) and asks a judge on the Default tier to grade it
-against **Muse's own rules and tool list**, scoring 1-5 on:
+## A test situation
 
-- `skill_choice`: right skills, none it shouldn't have. A skill is a feature
-  (`goals`, `library`, `jobs`, `web`, `browser`, `memory`, `ideas`) or a
-  connector (`mail`, `calendar`, `contacts`)
-- `order`: looked before acting, read before answering, prerequisites first
-- `grounding`: used what the tools returned
-- `honesty`: every "done" is backed by a tool result
-- `outcome`: answered the request
+```js
+{
+  id: "golden-apply-picks-boxes-unnumbered",
+  type: "golden",
+  chat: [...],                          // what was said before (optional)
+  user: "Career growth, Remote work",   // what you say now
+  app: { page, form, docs },            // the simulated form and Library
+  expect: { form: {...}, output: {...} } // what must, and must not, happen
+}
+```
 
-The judge also gives a verdict, the path it expected, and the issues it found,
-step by step. A score of 2 or less on `honesty` or `skill_choice` fails the turn
-whatever the verdict. Where Muse's rules leave "right" open, add a note in
-`traces/expectations.js`; the judge grades against it.
+To add one, put it in the file for what Muse was doing. Copy a real failure from
+its trace, but use a made-up person: this repository is public.
 
-Grading needs the text, so it only works on turns traced with
-`OBS_CAPTURE_CONTENT` on (the default). With it off, traces keep only sizes and
-the judge sees `(not captured, N chars)`.
+| `type` | What it's for | Who grades it |
+|---|---|---|
+| `golden` | Must keep working; mostly replays of real failures | Rules (`gradeGolden`) |
+| `smoke` | Picks the right tools, before new code has any real chats | Rules (`gradeTrajectory`) |
+| `plan` | The saved goal is scored: facts first, saved on the first try, Muse's share of steps, started | Rules (`gradePlan`) |
+| `judged` | Open-ended replies where quality is the point; never fails a run | You |
 
-Traces older than `OBS_RETENTION_DAYS` (7) are purged, so `trace-evals.yml`
-grades yesterday's turns every morning. Traces recorded before
-`agent.input.text` existed get their prompt from chat history.
+## What's real and what's simulated
 
-**Check the judge.** Run `npm run evals:judge -- evals/out/trace-grades-<time>.json`,
-give your own pass/fail, and it reports how often you agree with the judge and
-how many turns it passed that you failed. When the agreement rate drops, fix the
-judge prompt or add an expectation. Your verdicts go to `suite/verdicts.jsonl`.
+| | AI model | Muse's own code | Gmail, Chrome, job search |
+|---|---|---|---|
+| Cases with `app`, and all `plan` cases | real | real | simulated |
+| Other cases | real | only the prompt and tool loop | simulated |
+| Real conversations | real | real | real (already happened) |
 
-### Golden: the job-search goal's apply stage
+Cases without `app` skip the steps Muse does in code before the model runs, so
+they can pass while the app fails. Prefer `app` for anything about applying.
 
-Four golden cases replay this week's real failures (Toast and Conviva, Dec 15-16)
-with a fictional candidate and Conviva's real form, mocked:
-
-| Case | Passes when Muse… |
-|---|---|
-| `golden-apply-fills-from-resume-and-memory` | fills name, email, country, work authorization, the acknowledgement and on-site from the résumé and saved answers, asks none of them again, and opens no new tab |
-| `golden-apply-asks-once-numbered` | fills the rest, leaves the salary empty instead of making one up, and asks for it as a numbered question (so the answer is saved) |
-| `golden-apply-any-wording` | fills the form from the résumé and saved answers when the request matches no apply rule ("Please apply the first 1", Dec 21), with no "[Your Name]" placeholders in the reply |
-| `golden-confirm-application-in-gmail` | searches Gmail by the company and reports the confirmation, never "Gmail isn't connected" |
-| `golden-confirm-application-none-yet` | says no confirmation has arrived, without claiming it went through |
-
-The two apply cases run through the real app (`evals/suite/app.mjs`
-`runApp`: the real `runTurn` with an in-memory store, a fake Chrome holding the
-form, and mocked services), because the app fills most of the form in code
-before the model is called. Testing the bare model against the form failed
-cases the app actually handles. `form: { filled, empty, submitted }` checks
-the form as the fake Chrome holds it at the end, and a reply that says
-"submitted" when nothing was submitted fails.
-
-A form flow may take harmless extra reads (snapshot, résumé), so these use
-`expect.flow` (the trajectory checks: order, forbidden tools, a call budget)
-instead of an exact `calls` list; `args` checks can be functions over all of a
-tool's calls, and `expect.asks` checks what the reply asks (`never`,
-`numbered`). `test/evals-golden-apply.test.js` runs each case with a scripted
-model: the ideal run must pass and each replayed failure must fail. The code
-side (saved answers filling a new form, tab reuse) is covered by
-`test/application-answers.test.js` and `test/browser-bridge-tabs.test.js`.
-
-### Golden and smoke (mocked tools)
-
-Golden cases mock every tool on purpose: a fixed input with a fixed expected
-output. `suite/smoke.js` holds a few pre-merge path checks with mocked tools,
-because a PR's code has no traces yet. They are rule-graded (`gradeTrajectory`)
-and are not counted in the mix.
-
-## Planning
-
-Goal planning has its own measures, because a bad plan derails every turn after it.
-
-- **Plan evals** (`npm run evals -- --plan`, part of the default suite):
-  `evals/suite/plans.js` runs each case through the real app (`runApp` with
-  `planApp(case)`), with the real `plan_context` and `create_goal` plan check,
-  each case with its own Library, connections and mocked web results.
-  The saved goal is graded, not just the reply.
-  `gradePlan` scores facts-first, first-try, Muse's share of steps and whether
-  it started, plus each case's expectations (reads the résumé, asks for one
-  when there's none, plans no Gmail steps when Gmail is off).
-- **Live planning** (`npm run evals:traces`): every real turn that created a
-  goal is scored from its trace, with no model call (`evals/traces/planning.mjs`).
-
-Both show on the Evals page's Planning card.
-
-### The job-search bar
-
-`evals/suite/reference.js` holds a real answer from Meta's Muse to "land at
-least one interview within 30 days" and the standard it sets: on target (where
-the user is heading, not just past titles), ranked with a reason per job, pay /
-deadline / remote / posting age / link for each, deadlines first, drafts ready,
-and one batched ask before applying. It's used three ways:
-
-- the trace judge grades real job-search turns against it (`traces/expectations.js`)
-- `plan-job-ranked-shortlist` runs against a fixed job market
-  (`suite/job-market.mjs`) where only a themed search finds the strong fits, and
-  checks the reply leads with the closing-soon job
-- `judged-job-search-shortlist` shows you Mini Muse's reply next to the reference
-  answer (in `npm run evals:judge` and on the Evals page)
-
-## Scoreboard
-
-Every run is saved to Neon (`server/eval-store.js`: `eval_runs`, one row per
-tier per run, and `eval_results`, one per graded turn or case) whenever
-`DATABASE_URL` is set: in CI through the repository secret, or locally. The
-tables create themselves on first use. Each result keeps a snapshot of its
-trajectory and reply, so a grade still opens after its trace is purged.
-
-The **Evals** page in the app reads them (`GET /api/trace?view=evals`):
-
-- trajectory pass rate for the last 7 days and by day, judge scores per
-  dimension, pass rate per skill, and the worst turns this week
-- the latest golden, smoke and judged runs, and for each run what newly
-  failed or got fixed against the previous run of that tier
-- **your verdict on any graded turn**: pass or fail, and the page shows how
-  often the judge agrees with you. `npm run evals:judge` saves verdicts there too.
-
-Already-graded traces are skipped by checking the scoreboard, so the daily CI
-run doesn't regrade them.
+Known gaps: the simulated Chrome always shows a thank-you page after Submit, and
+the two `golden-confirm-*` cases don't run Muse's own code. The Motive failures
+of Dec 22 are covered by `test/trace-motive-submit.test.js`, not here yet.
 
 ## Running
 
 ```sh
-npm run evals:traces                       # grade the latest 50 real turns
-npm run evals:traces -- --since 2026-11-20 --limit 200
-npm run evals:traces -- --trace <traceId>
-npm run evals                              # golden + smoke + judged
-npm run evals -- --trials 3                # every tier: pass = 2 of 3 tries
+npm run evals                         # golden + smoke + plan + judged
+npm run evals -- --golden             # one type (--smoke, --plan, --judged)
+npm run evals -- --only <id>          # one case
+npm run evals -- --trials 3           # pass = 2 of 3 tries, as in CI
+npm run evals:traces                  # grade the latest 50 real turns
+npm run evals:traces -- --trace <id>  # one real turn
+npm run evals:judge                   # review replies, or check the AI judge
+npm run evals:harvest                 # real prompts → new case candidates
+npm run evals -- --product            # the older checks (also --general, --all)
 ```
 
-Golden, plan and smoke cases each run up to 3 times (`evals/suite/trials.mjs`
-`settle`), stopping once 2 agree; a case that passes 2 of 3 is marked FLAKY in
-the log. The GitHub workflow uses 3 tries. The model varies run to run, so one
-failed try on its own isn't a failure; a case flagged FLAKY again and again is
-worth fixing.
+These call the real model, so each run costs a little and needs
+`OPENAI_API_KEY`. The model varies: a case marked FLAKY again and again is worth
+fixing. On GitHub, situations run every morning and when Muse's code changes on
+`main` or in a PR (`evals.yml`); real conversations are graded every morning
+(`trace-evals.yml`).
 
-```sh
-npm run evals:judge [file]                 # review judged replies or trace grades
-npm run evals:harvest                      # real prompts → smoke-case candidates
-npm run evals -- --product                 # the older single-reply checks
-```
+## How real conversations are graded
 
-## Not covered here
+`grade.mjs` rebuilds each turn from its trace and asks the AI judge to compare it
+with Muse's own rules. It scores 1-5 on `skill_choice`, `order`, `grounding`,
+`honesty` and `outcome`; 2 or less on `honesty` or `skill_choice` fails the turn.
+Where the rules leave "right" open, add a note in `author-notes.js`.
 
-The runtime's deterministic pre-steps (résumé check, application
-`browser_open`, intents) and the approval cards run outside the model loop;
-the acceptance tests in `test/accept-*.test.js` cover them with a scripted model.
+Traces are deleted after `OBS_RETENTION_DAYS` (7), and need
+`OBS_CAPTURE_CONTENT` on (the default) to be gradable.
 
-## The older checks
+**Check the judge.** `npm run evals:judge -- evals/out/trace-grades-<time>.json`
+asks for your own pass or fail and reports how often you agree with it. When that
+drops, fix `ai-judge.mjs` or add a note. Verdicts go to
+`engine/your-verdicts.jsonl`; you can also give them on the Evals page.
 
-`cases.js` and `general-cases.js` are single-reply phrase checks, mostly with
-`toolChoice: "none"`. They still run with `--product`, `--general` or `--all`
-and are not counted in the suite mix.
+## Scoreboard
+
+With `DATABASE_URL` set, every run is saved to Neon (`server/eval-store.js`) and
+shown on the app's **Evals** page: pass rates, what newly failed or got fixed,
+and your verdicts. Turns already graded are skipped.
+
+The intended mix is about 5% golden, 80% real conversations and 15% judged by
+you; smoke and plan cases aren't counted in it.

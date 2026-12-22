@@ -1,13 +1,12 @@
 name: Evals
 
 # Live model evals (evals/): Muse's real prompt and tools against the real model.
-# Default set is golden + smoke + judged (evals/suite/); the trajectory tier
+# Default set is golden + smoke + judged + plan (evals/test-situations/); the trajectory tier
 # (real traces, LLM judge) runs daily in trace-evals.yml; the judged replies are
 # uploaded as an artifact: download it and run npm run evals:judge -- <file>.
 # They cost a little per run and the model's answers vary, so they don't run on
-# every PR: only on PRs that change what Muse is told or can do, and by hand.
-# (No nightly run for now; add a schedule trigger to catch the model provider
-# changing behavior with no code change.)
+# every PR: only on PRs and pushes to main that change what Muse is told or can
+# do, every morning, and by hand.
 # Needs the OPENAI_API_KEY repository secret; without it the run is skipped with a note.
 # With the DATABASE_URL secret too, each tier's results go to the eval scoreboard.
 on:

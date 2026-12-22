@@ -4,7 +4,7 @@
  *
  * Applying to a job is one: code focuses the tab, attaches the résumé and fills
  * every standard field, then the model handles what's left. Run through the
- * bare loop (agent.mjs), those cases asked the model to do code's job and failed
+ * bare loop (run-model-only.mjs), those cases asked the model to do code's job and failed
  * 31 of 34 times (Dec 16-21) while the app itself was fine.
  *
  * Everything on the server is real: intents, autofill, the browser tools and
@@ -13,7 +13,7 @@
  *
  * testCase.chat: earlier messages ({ role, text }, oldest first).
  * testCase.app: { form, page, docs, approve }. approve: the user's answer to
- * every card (true = yes, otherwise no). Returns agent.mjs's run plus form (the
+ * every card (true = yes, otherwise no). Returns run-model-only.mjs's run plus form (the
  * fields as they ended up) and submitted.
  *
  * Planning a goal is another: code gathers the facts before the model plans,
@@ -24,9 +24,9 @@
 import { runTurn, answerWait } from "../../server/agent/runtime.js";
 import { makeMemoryStore } from "../../server/agent/memory-store.js";
 import { makeMemoryRepo } from "../../server/agent/repo.js";
-import { EVAL_NOW } from "../muse.mjs";
-import { skillOf } from "./agent.mjs";
-import { marketServices } from "./job-market.mjs";
+import { EVAL_NOW } from "./muse.mjs";
+import { skillOf } from "./run-model-only.mjs";
+import { marketServices } from "./simulated/job-market.mjs";
 
 const USER = "eval";
 const copy = v => JSON.parse(JSON.stringify(v));

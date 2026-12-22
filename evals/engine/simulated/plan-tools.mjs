@@ -6,10 +6,10 @@
  * Library and connections, and create_goal / revise_plan run the real plan
  * check: a bad plan fails here exactly as it would in production.
  */
-import { planContext, planFacts, checkPlan, GOAL_FIRST, resumeFirstProblem, fillObviousTools } from "../../server/agent/plan.js";
-import { DEFAULT_MOCKS } from "./mocks.js";
-import { activeTools, allTools } from "../../server/agent/tools/index.js";
-import { CONNECTORS, isOn } from "../../server/agent/tools/connectors.js";
+import { planContext, planFacts, checkPlan, GOAL_FIRST, resumeFirstProblem, fillObviousTools } from "../../../server/agent/plan.js";
+import { DEFAULT_MOCKS } from "./tools.js";
+import { activeTools, allTools } from "../../../server/agent/tools/index.js";
+import { CONNECTORS, isOn } from "../../../server/agent/tools/connectors.js";
 import { museContext } from "../muse.mjs";
 
 // testCase: { context?: { google? }, docs?: [{ id, title, text }], goals?: [...] }
@@ -43,7 +43,7 @@ export function planMocks(testCase = {}) {
     },
     // Docs from the case: search finds résumé-like documents the same way.
     ...(docs.length ? {
-      docs_search: async input => (await import("../../public/js/features/library/rank.js")).rankDocs(docs, String(input.query || "")),
+      docs_search: async input => (await import("../../../public/js/features/library/rank.js")).rankDocs(docs, String(input.query || "")),
       docs_read: input => { const d = docs.find(x => x.id === String(input.doc_id)); if (!d) throw new Error("no document " + input.doc_id); return { doc_id: d.id, title: d.title, text: d.text }; }
     } : {})
   };

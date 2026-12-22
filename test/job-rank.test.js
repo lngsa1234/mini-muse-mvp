@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rankJobs } from "../server/agent/jobrank.js";
 import { normFacts, saveAdvice, buildFit } from "../public/js/features/jobs/fit.js";
-import { jobMarketMocks } from "../evals/suite/job-market.mjs";
-import { gradePlan } from "../evals/suite/grade.mjs";
-import { PLAN_CASES } from "../evals/suite/plans.js";
-import { JUDGED_CASES } from "../evals/suite/judged.js";
-import { expectationFor } from "../evals/traces/expectations.js";
+import { jobMarketMocks } from "../evals/engine/simulated/job-market.mjs";
+import { gradePlan } from "../evals/engine/score.mjs";
+import { PLAN_CASES, JUDGED_CASES } from "../evals/engine/collect-cases.js";
+import { expectationFor } from "../evals/real-conversations/author-notes.js";
 
 const NOW = Date.parse("2026-12-13T16:00:00Z");
 const job = (company, verdict, overall, facts = {}, extra = {}) => ({ company, role: "Senior PM", url: `https://x/${company}`, verdict, overall, dealbreakers: 0, facts: { closed: false, ...facts }, ...extra });

@@ -3,8 +3,8 @@
 // The reference is a real answer from Meta's Muse (the agent Mini Muse
 // replicates) to "help me land at least one interview within 30 days", shared
 // by the author on Dec 13 2026. It's the bar the job-search evals grade
-// against: the trace judge (evals/traces/expectations.js), the author-judged
-// case (judged.js) and the plan case with ranked output (plans.js).
+// against: the trace judge (evals/real-conversations/author-notes.js), the author-judged
+// case (find-jobs.cases.js) and the plan case with ranked output (plan-goals.cases.js).
 // One deliberate difference from the reference: it had drafts ready for every
 // pick up front. Mini Muse asks which jobs to apply to first and tailors only
 // those (Dec 13), since each draft costs a model call and a Library document.

@@ -1,8 +1,8 @@
 // Default tool results for trajectory and judged cases: plausible, empty-ish
 // answers so the agent can keep going. A case overrides any of them with its own
 // `mocks`. Golden cases don't use these: every tool they call must be mocked.
-// Planning runs the real code (plan-mocks.mjs), since plans are what we measure.
-import { planMocks } from "./plan-mocks.mjs";
+// Planning runs the real code (plan-tools.mjs), since plans are what we measure.
+import { planMocks } from "./plan-tools.mjs";
 const plan = planMocks();
 export const DEFAULT_MOCKS = {
   save_idea: { idea_id: "idea-1" },

@@ -9,9 +9,9 @@
  * Judged replies: shows the prompt, rubric, tools and reply; asks pass/fail.
  * Trace grades: shows the trajectory and the LLM judge's verdict; asks pass/fail,
  * then reports how often you agree with the judge. That agreement rate is the
- * check on the judge: when it drops, fix evals/traces/judge.mjs or add an
- * expectation in evals/traces/expectations.js.
- * Every verdict is appended to evals/suite/verdicts.jsonl (commit it), and,
+ * check on the judge: when it drops, fix evals/real-conversations/ai-judge.mjs or add an
+ * expectation in evals/real-conversations/author-notes.js.
+ * Every verdict is appended to evals/engine/your-verdicts.jsonl (commit it), and,
  * with DATABASE_URL set, saved on the matching scoreboard result too. (You can
  * also give verdicts on the Evals page.)
  */
@@ -19,9 +19,9 @@ import { readdirSync, readFileSync, writeFileSync, appendFileSync, statSync } fr
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import "dotenv/config";
-import { setAuthorVerdict } from "../server/eval-store.js";
+import { setAuthorVerdict } from "../../server/eval-store.js";
 
-const outDir = fileURLToPath(new URL("./out/", import.meta.url));
+const outDir = fileURLToPath(new URL("../out/", import.meta.url));
 const file = process.argv[2] || (() => {
   const runs = readdirSync(outDir).filter(f => /^(judged|trace-grades)-.*\.json$/.test(f))
     .sort((a, b) => statSync(outDir + a).mtimeMs - statSync(outDir + b).mtimeMs);
@@ -35,7 +35,7 @@ const pending = items.filter(r => !(isTraces ? r.author : r.verdict));
 if (!pending.length) { console.log("Everything in " + file + " is already reviewed."); process.exit(0); }
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
-const log = fileURLToPath(new URL("./suite/verdicts.jsonl", import.meta.url));
+const log = fileURLToPath(new URL("./your-verdicts.jsonl", import.meta.url));
 const line = "=".repeat(70);
 for (const r of pending) {
   if (isTraces) {
@@ -63,7 +63,7 @@ for (const r of pending) {
   writeFileSync(file, JSON.stringify(run, null, 2));
   if (process.env.DATABASE_URL) {
     const id = isTraces ? `trajectory-${run.runId}:${r.traceId}` : `judged-${run.runId}:${r.id}`;
-    try { if (!(await setAuthorVerdict(id, verdict.result, note))) console.log("(this run isn't on the scoreboard; saved to verdicts.jsonl only)"); }
+    try { if (!(await setAuthorVerdict(id, verdict.result, note))) console.log("(this run isn't on the scoreboard; saved to your-verdicts.jsonl only)"); }
     catch (e) { console.log("(couldn't save to the scoreboard: " + e.message + ")"); }
   }
 }

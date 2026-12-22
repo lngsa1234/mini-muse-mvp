@@ -20,7 +20,7 @@
  *   3. update_step checks a structured step's own tools as its evidence.
  *
  * Pure apart from planContext's ctx reads; tested in test/plan.test.js and
- * measured by the plan evals (evals/suite/plans.js).
+ * measured by the plan evals (evals/test-situations/plan-goals.cases.js).
  */
 import { PLAN_OWNERS, USER_STEP_WHY, normPlanStep } from "../../public/js/features/goals/model.js";
 import { looksLikeResume } from "../../public/js/features/library/rank.js";

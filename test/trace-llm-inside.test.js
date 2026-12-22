@@ -7,8 +7,8 @@ import { setup, call } from "../testkit/agent.js";
 import { makeLlm } from "../server/agent/llm.js";
 import { withTrace, activeContext } from "../server/trace-node.js";
 import { toTurn } from "../server/trace-turns.js";
-import { toTrajectory, toolPath } from "../evals/traces/trajectory.mjs";
-import { judgePrompt } from "../evals/traces/judge.mjs";
+import { toTrajectory, toolPath } from "../evals/real-conversations/read-trace.mjs";
+import { judgePrompt } from "../evals/real-conversations/ai-judge.mjs";
 
 const CV = "Avery Quinn\navery@quinnmail.net\n\nSUMMARY\nPM\n\nEXPERIENCE\nAcme 2019 - 2025\nBolt 2015 - 2019\n\nEDUCATION\nPhD";
 const answer = { scores: { role: 4, seniority: 4, skills: 4, domain: 4, logistics: 4 }, reasons: {}, keywords: [], dealbreakers: [], summary: "Good match.", facts: {} };

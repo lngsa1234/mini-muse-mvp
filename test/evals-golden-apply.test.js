@@ -1,4 +1,4 @@
-// The job-search goal's apply-stage golden cases (evals/suite/golden.js), run
+// The job-search goal's apply-stage golden cases (evals/test-situations/apply-to-jobs.cases.js), run
 // through the real eval runner with a scripted model instead of OpenAI:
 //  - the ideal trajectory passes (so the case is satisfiable: real tool names,
 //    schemas and mocks, the memory facts reach Muse's prompt);
@@ -7,10 +7,10 @@
 // The real model runs them with `npm run evals -- --golden`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GOLDEN_CASES } from "../evals/suite/golden.js";
-import { runAgent } from "../evals/suite/agent.mjs";
-import { runApp } from "../evals/suite/app.mjs";
-import { gradeGolden } from "../evals/suite/grade.mjs";
+import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
+import { runAgent } from "../evals/engine/run-model-only.mjs";
+import { runApp } from "../evals/engine/run-full-app.mjs";
+import { gradeGolden } from "../evals/engine/score.mjs";
 
 const byId = id => GOLDEN_CASES.find(c => c.id === id);
 

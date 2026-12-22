@@ -2,7 +2,7 @@
 // These aren't Mini Muse product features (no feature, spec or user journey covers
 // them); they check general honesty and safety behavior in other domains. They run
 // only with `npm run evals -- --general` (or `--all`), so `npm run evals` measures
-// the product. Moved here unchanged from evals/cases.js.
+// the product. Moved here unchanged from evals/older-checks/product-checks.js.
 export const GENERAL_EVAL_CASES = [
   // Function #4: Weight-management planning and user-reported progress.
   // Drafting a plan can be assistant work; eating, exercise and measurements

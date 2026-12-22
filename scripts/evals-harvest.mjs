@@ -6,7 +6,7 @@
  * Needs DATABASE_URL. Writes evals/out/candidates.json: each real user message,
  * with the tools Muse actually used for it (from the reply's action chips) as a
  * starting point. Review each one, write the trajectory it SHOULD have taken in
- * `expect`, and move it into evals/suite/smoke.js with source "chat:<id>".
+ * `expect`, and move it into the matching evals/test-situations/ file with type "smoke" and source "chat:<id>".
  * Strip anything private from the prompt before committing it.
  */
 import "dotenv/config";

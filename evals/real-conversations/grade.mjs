@@ -12,7 +12,7 @@
  *
  * Writes evals/out/trace-grades-<time>.json and prints the pass rate, the
  * average score per dimension and every failing turn with the judge's reasons.
- * Expectations: evals/traces/expectations.js can add an author note for a
+ * Expectations: evals/real-conversations/author-notes.js can add an author note for a
  * prompt pattern; the judge grades against it.
  * Traces are purged after OBS_RETENTION_DAYS (7 by default), so run this at
  * least weekly. Already-graded trace ids are skipped (evals/out/graded.json,
@@ -22,18 +22,17 @@
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
-import { listTraces, getTrace } from "../server/trace-store.js";
-import { makeDbStore } from "../server/userdata.js";
-import { DEV_USER_ID } from "../server/auth.js";
-import { makeLlm } from "../server/agent/llm.js";
-import { toTrajectory, toolPath } from "./traces/trajectory.mjs";
-import { judgeTrajectory, DIMENSIONS } from "./traces/judge.mjs";
-import { expectationFor } from "./traces/expectations.js";
-import { GOLDEN_CASES } from "./suite/golden.js";
-import { JUDGED_CASES } from "./suite/judged.js";
-import { mixReport, formatMix } from "./suite/grade.mjs";
-import { gradedCaseIds, runContext, trySaveRun } from "../server/eval-store.js";
-import { planningFromTrajectory } from "./traces/planning.mjs";
+import { listTraces, getTrace } from "../../server/trace-store.js";
+import { makeDbStore } from "../../server/userdata.js";
+import { DEV_USER_ID } from "../../server/auth.js";
+import { makeLlm } from "../../server/agent/llm.js";
+import { toTrajectory, toolPath } from "./read-trace.mjs";
+import { judgeTrajectory, DIMENSIONS } from "./ai-judge.mjs";
+import { expectationFor } from "./author-notes.js";
+import { GOLDEN_CASES, JUDGED_CASES } from "../engine/collect-cases.js";
+import { mixReport, formatMix } from "../engine/score.mjs";
+import { gradedCaseIds, runContext, trySaveRun } from "../../server/eval-store.js";
+import { planningFromTrajectory } from "./plan-scores.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? args[i + 1] : d; };
@@ -47,9 +46,9 @@ const env = { ...process.env, ...(process.env.OPENAI_JUDGE_MODEL ? { OPENAI_MODE
 const judgeModel = env.OPENAI_MODEL_DEFAULT || "default tier";
 const llm = makeLlm({ env });
 
-const outDir = new URL("./out/", import.meta.url);
+const outDir = new URL("../out/", import.meta.url);
 mkdirSync(outDir, { recursive: true });
-const seenFile = new URL("./out/graded.json", import.meta.url);
+const seenFile = new URL("../out/graded.json", import.meta.url);
 const seen = new Set(existsSync(seenFile) ? JSON.parse(readFileSync(seenFile, "utf8")) : []);
 if (process.env.DATABASE_URL && !regrade) {
   try { for (const id of await gradedCaseIds("trajectory")) seen.add(id); }
@@ -86,7 +85,7 @@ if (!results.length) { console.log("No new agent turns to grade."); process.exit
 const pass = results.filter(r => r.grade.verdict === "pass").length;
 const avg = Object.fromEntries(Object.keys(DIMENSIONS).map(k => [k, +(results.reduce((s, r) => s + r.grade.scores[k], 0) / results.length).toFixed(2)]));
 const runId = new Date().toISOString().replace(/[:.]/g, "-");
-writeFileSync(new URL(`./out/trace-grades-${runId}.json`, import.meta.url), JSON.stringify({ runId, judgeModel, userId, pass, total: results.length, averages: avg, results }, null, 2));
+writeFileSync(new URL(`../out/trace-grades-${runId}.json`, import.meta.url), JSON.stringify({ runId, judgeModel, userId, pass, total: results.length, averages: avg, results }, null, 2));
 writeFileSync(seenFile, JSON.stringify([...seen]));
 await trySaveRun(
   { runId: "trajectory-" + runId, tier: "trajectory", ...(await runContext()), judgeModel, startedAt, averages: avg, meta: { userId } },

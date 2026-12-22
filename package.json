@@ -10,10 +10,10 @@
     "db:init": "node scripts/db-init.mjs",
     "obs:purge": "node scripts/obs-purge.mjs",
     "test": "node --test --experimental-test-module-mocks",
-    "evals": "node evals/run.mjs",
+    "evals": "node evals/engine/run.mjs",
     "test:browser": "playwright test",
-    "evals:traces": "node evals/grade-traces.mjs",
-    "evals:judge": "node evals/judge.mjs",
+    "evals:traces": "node evals/real-conversations/grade.mjs",
+    "evals:judge": "node evals/engine/your-review.mjs",
     "evals:harvest": "node scripts/evals-harvest.mjs"
   },
   "engines": {

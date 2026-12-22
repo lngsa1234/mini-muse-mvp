@@ -9,9 +9,9 @@
  * known: Engine first (strong, closes in 7 days), then Chainguard.
  * Dates are relative to the eval clock (EVAL_NOW, 2026-11-23).
  */
-import { rankJobs } from "../../server/agent/jobrank.js";
-import { findJobs } from "../../server/agent/findjobs.js";
-import { saveAdvice } from "../../public/js/features/jobs/fit.js";
+import { rankJobs } from "../../../server/agent/jobrank.js";
+import { findJobs } from "../../../server/agent/findjobs.js";
+import { saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { EVAL_NOW } from "../muse.mjs";
 
 const gh = (co, id) => `https://job-boards.greenhouse.io/${co}/jobs/${id}`;
@@ -42,7 +42,7 @@ const themeOf = kw => /\b(ai|agent|agents|agentic|llm|ml|platform|mcp|evals?)\b/
   : /\b(vehicle|automotive|telematics|connected|mobility|auto)\b/i.test(kw) ? "auto" : "generic";
 const companyOf = s => String(s || "").toLowerCase().replace(/[^a-z]/g, "").replace(/labs$/, "labs");
 
-// The same market behind the app's real find_jobs (app.mjs): it answers the
+// The same market behind the app's real find_jobs (run-full-app.mjs): it answers the
 // hiring-site search and the scoring prompt, with ratings that come out at (or
 // next to) FITS' scores. Every other model call goes to the real model.
 const RATINGS = {
