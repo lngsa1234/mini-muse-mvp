@@ -77,19 +77,19 @@ function attentionCard(b) {
     top && item("err", "failures", `Most common problem: ${top.title.charAt(0).toLowerCase() + top.title.slice(1)}`, `This week: ${weekly(top, b.modes).text} of real chat turns. Mostly ${top.areas[0].area}.`, ` data-cause="${esc(top.id)}"`),
     flaky.length && item("wait", "tests", `${plural(flaky.length, "flaky test")}`, names(flaky), ` data-filter="attention"`),
     drafts.length && item("wait", "tests", `${plural(drafts.length, "golden test draft")} not running yet`, names(drafts)),
-    b.pendingReview && item("wait", "runs", `${b.pendingReview} waiting for your review`, "Graded chats and judged replies from the last 7 days. Open a run and mark each one pass or fail.")
+    b.pendingReview && item("wait", "runs", `${b.pendingReview} waiting for your review`, "Graded chats and test replies from the last 7 days. Open a run and mark each one pass or fail.")
   ].filter(Boolean);
   return `<section class="ev-card"><div class="ev-head"><h3>What to look at first</h3></div>${items.join("") || `<p class="empty">${b.runs.length ? "Nothing needs attention." : NO_RUNS}</p>`}</section>`;
 }
 const NO_RUNS = "No eval runs saved yet. Press <b>Grade new turns</b> above, or add the DATABASE_URL and OPENAI_API_KEY secrets to the GitHub repository so the daily Trace evals job saves its runs.";
 
 function agreementNote(a) {
-  return `<p class="note">${a.reviewed ? `You agreed with the judge on ${a.agreed} of the ${a.reviewed} you reviewed (${pct(a.rate)}).${a.judgePassedAuthorFailed ? ` It passed ${a.judgePassedAuthorFailed} that you failed.` : ""}` : "To check the judge, open a chat and give your own pass or fail."}</p>`;
+  return `<p class="note">${a.reviewed ? `You agreed with the LLM grader on ${a.agreed} of the ${a.reviewed} you reviewed (${pct(a.rate)}).${a.judgePassedAuthorFailed ? ` It passed ${a.judgePassedAuthorFailed} that you failed.` : ""}` : "To check the LLM grader, open a chat and give your own pass or fail."}</p>`;
 }
 
 /* ---------- trend: daily trajectory pass rate (one series, so no legend) ---------- */
 function trendChart(points) {
-  if (!points.length) return `<p class="empty">No graded turns yet. Press <b>Grade new turns</b> above to have the judge grade this week's real turns.</p>`;
+  if (!points.length) return `<p class="empty">No graded turns yet. Press <b>Grade new turns</b> above to have the LLM grader score this week's real chats.</p>`;
   const W = 640, H = 180, L = 36, R = 40, T = 10, B = 24;
   const x = i => L + (points.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (points.length - 1));
   const y = r => T + (1 - r) * (H - T - B);
@@ -110,7 +110,7 @@ function trendChart(points) {
 
 /* ---------- meters: judge dimensions and skills ---------- */
 function dimensionRows(dims) {
-  if (!dims.length) return `<p class="empty">No judge scores yet.</p>`;
+  if (!dims.length) return `<p class="empty">No scores yet.</p>`;
   return dims.map(d => `<div class="ev-meter">
     <span class="ev-name">${esc(scoreName(d.name))}</span>
     <span class="ev-track"><span class="ev-fill${d.now != null && d.now <= 3 ? " low" : ""}" style="width:${d.now == null ? 0 : ((d.now - 1) / 4) * 100}%"></span></span>
@@ -203,9 +203,10 @@ function bars(rows, max) {
       <span class="tr"><span class="fill" style="width:${(x.n / max) * 100}%">${x.parts.filter(p => p.n).map(p => `<i class="${p.kind}" style="flex-grow:${p.n}" title="${esc(p.tip)}">${x.parts.length > 1 ? p.n : ""}</i>`).join("")}</span><b>${x.n}</b></span>
     </button>`).join("");
 }
+const toolCard = b => `<section class="ev-card" id="evTools"><div class="ev-head"><h3>Success rate by tool</h3><span class="note">real chats, last 7 days, weakest first</span></div>${skillRows(b.skills)}</section>`;
 function failureCharts(b) {
   const groups = [...(b.failures || [])].sort((x, y) => y.count - x.count), modes = b.modes?.modes || [];
-  if (!groups.length) return "";
+  if (!groups.length) return b.skills?.length ? toolCard(b) : "";
   const causes = new Map();
   for (const m of modes) for (const c of m.causes) {
     const x = causes.get(c.id) || { title: c.title, n: 0, top: 0, mode: "" };
@@ -218,10 +219,11 @@ function failureCharts(b) {
     <section class="ev-card" id="evModeChart"><div class="ev-head"><h3>What went wrong</h3><span class="note">${plural(groups.reduce((n, g) => n + g.count, 0), "failed real chat turn")}, last ${b.days} days</span></div>
       <div class="ev-bars">${bars(groups.map(g => ({ label: g.title, n: g.count, opens: g.id + "|", say: `${g.title}: ${g.count}. Open it in the grid.`,
         parts: [{ kind: "chat", n: g.count, tip: plural(g.count, "real chat turn") }] })), groups[0].count)}</div></section>
-    ${list.length ? `<section class="ev-card" id="evCauseChart"><div class="ev-head"><h3>Where it likely came from</h3><span class="note">${plural(total, "failed real chat turn")}</span></div>
+    <div class="ev-stack">${list.length ? `<section class="ev-card" id="evCauseChart"><div class="ev-head"><h3>Where it likely came from</h3><span class="note">${plural(total, "failed real chat turn")}</span></div>
       <div class="ev-bars">${bars(list.map(c => ({ label: c.title, n: c.n, opens: c.mode + "|" + c.id, say: `${c.title}: ${c.n} of ${total}. Open its most common failure in the grid.`,
         parts: [{ kind: "chat", n: c.n, tip: `${c.n} of ${total}` }] })), list[0].n)}</div>
       <p class="note">Read from the steps each turn recorded.</p></section>` : ""}
+    ${toolCard(b)}</div>
   </div>`;
 }
 
@@ -353,10 +355,10 @@ function resultDetail(r, tier) {
   const calls = !steps && snap.calls ? snap.calls.map(c => `<li><b class="mono">${esc(c.name)}</b><pre>${esc(JSON.stringify(c.input || {}).slice(0, 600))}</pre></li>`).join("") : "";
   const rubric = (snap.rubric || []).map(l => `<li>${esc(l)}</li>`).join("");
   const mine = r.authorVerdict;
-  const ask = tier === "judged" ? "Your grade" : tier === "trajectory" ? "Your verdict (checks the judge)" : "";
+  const ask = tier === "judged" ? "Your grade" : tier === "trajectory" ? "Your verdict (checks the LLM grader)" : "";
   const plan = (snap.plan || []).length ? `<div class="ev-k">Plan</div><ol class="ev-plan">${snap.plan.map(s => `<li>${esc(s.text || s)}${s.owner ? ` <span class="ev-badge ${s.owner === "user" ? "" : "good"}">${s.owner === "user" ? "you" + (s.why ? ": " + esc(s.why.replace("_", " ")) : "") : "Muse: " + esc((s.tools || []).join(", "))}</span>` : ""}${s.done_when || s.doneWhen ? `<div class="muted">done when ${esc(s.done_when || s.doneWhen)}</div>` : ""}</li>`).join("")}</ol>` : "";
   return `<div class="ev-detail">
-    ${r.summary ? `<p><b>${tier === "trajectory" ? "Judge" : "Why"}:</b> ${esc(r.summary)}</p>` : ""}
+    ${r.summary ? `<p><b>${tier === "trajectory" ? "LLM grader" : "Why"}:</b> ${esc(r.summary)}</p>` : ""}
     ${Object.keys(r.scores || {}).length ? `<div class="chips">${scoreChips(r.scores)}</div>` : ""}
     ${(r.issues || []).length && r.issues.map(i => i.problem).join("; ") !== r.summary ? `<ul class="ev-issues">${r.issues.map(i => `<li>${i.step != null ? `step ${esc(i.step)}: ` : ""}${esc(i.problem)}</li>`).join("")}</ul>` : ""}
     ${r.expectedPath?.length ? `<p class="mono"><b>expected:</b> ${esc(r.expectedPath.join(" → "))}<br><b>actual:</b> ${esc(r.toolPath.join(" → ") || "no tools")}</p>` : ""}
@@ -384,7 +386,7 @@ function renderRun() {
   const newFails = run.results.filter(x => x.change === "new_fail").length, fixed = run.results.filter(x => x.change === "fixed").length;
   el.innerHTML = `<section class="ev-card">
     <div class="ev-head"><h3>${esc(TIER_LABEL[r.tier] || r.tier)} run · ${esc(when(r.startedAt))}</h3>
-      <span class="note">${r.total ? `${r.passed}/${r.total} passed` : ""}${r.judgeModel ? " · judge " + esc(r.judgeModel) : r.model ? " · " + esc(r.model) : ""}${r.gitSha ? " · " + esc(short(r.gitSha)) : ""}</span>
+      <span class="note">${r.total ? `${r.passed}/${r.total} passed` : ""}${r.judgeModel ? " · LLM grader " + esc(r.judgeModel) : r.model ? " · " + esc(r.model) : ""}${r.gitSha ? " · " + esc(short(r.gitSha)) : ""}</span>
       <button class="btn small" data-ev-close="1">Close</button></div>
     ${run.previousRunId ? `<p class="note">Against the previous ${esc(r.tier)} run: ${newFails} newly failing, ${fixed} fixed.</p>` : ""}
     ${results.map(resultRow).join("")}
@@ -392,19 +394,16 @@ function renderRun() {
 }
 
 /* ---------- page ---------- */
-const trendCard = b => `<section class="ev-card"><div class="ev-head"><h3>Real chats passed, by day</h3><span class="note">graded by the AI judge, last ${b.days} days</span></div>${trendChart(b.trend)}</section>`;
+const trendCard = b => `<section class="ev-card"><div class="ev-head"><h3>Real chats passed, by day</h3><span class="note">scored by the LLM grader, last ${b.days} days</span></div>${trendChart(b.trend)}</section>`;
 const TABS = [
   { id: "overview", label: "Overview", about: "", body: b => tiles(b) + attentionCard(b) + trendCard(b) },
   { id: "failures", label: "Failures", about: "", count: b => (b.failures || []).filter(g => g.active).length, body: b => failureCharts(b) + failuresCard(b) },
   { id: "tests", label: "Tests", about: "Made-up situations with a known right answer, run every morning and when Muse's code changes.", count: b => (b.tests || []).filter(t => ["failing", "flaky"].includes(t.status)).length, body: testsCard },
-  { id: "chats", label: "Real chats", about: "Your own conversations, graded by an AI judge.", body: b => `
-    <div class="ev-two">
-      <section class="ev-card"><div class="ev-head"><h3>How well it did</h3><span class="note">scored 1 to 5, last 7 days vs the week before</span></div>${dimensionRows(b.dimensions)}${agreementNote(b.agreement)}</section>
-      <section class="ev-card"><div class="ev-head"><h3>Success rate by tool</h3><span class="note">last 7 days, weakest first</span></div>${skillRows(b.skills)}</section>
-    </div>
+  { id: "chats", label: "LLM grading", about: "Your real chats, scored by an LLM grader against Muse's own rules.", body: b => `
+    <section class="ev-card"><div class="ev-head"><h3>How well it did</h3><span class="note">scored 1 to 5, last 7 days vs the week before</span></div>${dimensionRows(b.dimensions)}${agreementNote(b.agreement)}</section>
     <section class="ev-card"><div class="ev-head"><h3>Worst turns this week</h3><span class="note">failures, lowest scores first</span></div>${worstList(b.worst)}</section>
     ${planningCard(b.planning)}` },
-  { id: "runs", label: "Runs", about: "Every time the tests or the judge ran. Open one to see each result and add your own verdict.", body: b => `<section class="ev-card">${runRows(b.runs)}</section>` }
+  { id: "runs", label: "Runs", about: "Every time the tests or the LLM grader ran. Open one to see each result and add your own verdict.", body: b => `<section class="ev-card">${runRows(b.runs)}</section>` }
 ];
 function tabBar(b) {
   return `<div class="ev-tabs" role="tablist" aria-label="Evals">${TABS.map(t => { const n = t.count?.(b); return `<button role="tab" id="evTab-${t.id}" aria-selected="${t.id === tab}" aria-controls="evPanel" tabindex="${t.id === tab ? 0 : -1}" data-ev-tab="${t.id}">${t.label}${n ? ` <span class="ev-count" aria-label="${n} to look at">${n}</span>` : ""}</button>`; }).join("")}</div>`;
@@ -486,7 +485,7 @@ async function gradeNow() {
       first = false;
       runId = out.runId; graded += out.graded; passed += out.passed;
       if (out.graded) { board = await evalScoreboard(30).catch(() => board); render(); }
-      if (out.stuck) { note.textContent = `Stopped: the judge failed (${(out.errors || [])[0] || "unknown error"}).`; return; }
+      if (out.stuck) { note.textContent = `Stopped: the LLM grader failed (${(out.errors || [])[0] || "unknown error"}).`; return; }
       if (!out.remaining) break;
     }
     note.textContent = graded ? `Done: graded ${graded} turn${graded === 1 ? "" : "s"} from the last 7 days, ${passed} passed.` : "Nothing new to grade: every turn from the last 7 days is on the board.";

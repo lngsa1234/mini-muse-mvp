@@ -165,3 +165,6 @@
 .ev-skill.few .ev-name,.ev-skill.few .ev-delta{color:var(--muted)}
 .ev-skill.few .ev-name{font-weight:400}
 .ev-skill.few .ev-fill{background:var(--muted)}
+.ev-stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ev-two>*{min-width:0}
+.ev-stack .ev-card>.note{margin:0}

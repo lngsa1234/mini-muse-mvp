@@ -64,8 +64,8 @@ test("evals: the scoreboard shows the week's trajectory pass rate, the latest go
   await expect(tiles.nth(1)).toContainText("0%");          // golden-b failed
   await expect(tiles.nth(2)).toContainText("4/5");
   await expect(page.locator(".ev-chart")).toBeVisible();
-  await evTab(page, "Real chats");
-  await expect(page.locator("#evPanel")).toContainText("You agreed with the judge");
+  await evTab(page, "LLM grading");
+  await expect(page.locator("#evPanel")).toContainText("You agreed with the LLM grader");
   await expect(page.locator(".ev-meter .ev-name").first()).toBeVisible();
 });
 
@@ -77,10 +77,10 @@ test("evals: a golden run shows what newly fails against the previous run, and y
   await expect(page.locator("#evRunDetail")).toContainText("1 newly failing, 1 fixed");
   await expect(page.locator("#evRunDetail .ev-result").first()).toContainText("newly failing");
 
-  await evTab(page, "Real chats");
+  await evTab(page, "LLM grading");
   await expect(page.locator("#evRunDetail")).toBeEmpty();
   await page.locator(".ev-row[data-ev-open]").first().click();
-  await expect(page.locator(".ev-detail")).toContainText("Judge:");
+  await expect(page.locator(".ev-detail")).toContainText("LLM grader:");
   await page.locator(".ev-detail [data-ev-pass]").click();
   await expect(page.locator(".ev-detail")).toContainText("saved");
 });
@@ -187,6 +187,7 @@ test("evals: the two failure charts sit above the grid, and a bar opens its plac
   await open(page, { evals: seedEvals() });
   await goTo(page, "evals");
   await evTab(page, "Failures");
+  await expect(page.locator("#evTools")).toContainText("Success rate by tool");
   await expect(page.locator("#evPanel")).not.toContainText("golden-interview");   // tests live under Tests
   const totals = (await page.locator("#evModeChart .ev-bar b").allTextContents()).map(Number);
   expect(totals).toEqual([...totals].sort((a, b) => b - a));

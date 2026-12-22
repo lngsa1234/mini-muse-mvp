@@ -106,7 +106,7 @@ export function failureGroups(results, { now = Date.now() } = {}) {
 export const SOURCES = [
   { id: "service", short: "Chrome or Gmail", title: "An outside service (Chrome, Gmail)", fix: "Check what really happened after an error, and tell the user which connection to fix.",
     test: t => t.failed.some(s => /did not respond|didn'?t run the browser tool|bad request|connection has expired|reconnect google|timed out|rate limit|unavailable/i.test(s.output || "")) },
-  { id: "judge", short: "Judge's mistake", title: "Maybe the judge's mistake", fix: "Open it and mark it Pass if Muse was right.",
+  { id: "judge", short: "Grader's mistake", title: "Maybe the LLM grader's mistake", fix: "Open it and mark it Pass if Muse was right.",
     test: (t, r) => (r.issues || []).some(i => /unknown tool/i.test(i.problem || "")) },
   { id: "code", short: "Muse's code", title: "Muse's own code", fix: "Fix the rule or message in code: the AI model never ran in these turns.",
     test: t => !t.models && t.tools.length > 0 },
