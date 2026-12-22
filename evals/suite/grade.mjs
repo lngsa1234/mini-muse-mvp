@@ -105,7 +105,10 @@ function checkForm(want, run) {
  */
 export function checkAsks(asks, text) {
   const lines = String(text).split("\n").map(l => l.trim()).filter(Boolean);
-  const asking = lines.filter(l => /\?\s*\**\s*(?:\([^)]*\))?\s*:?\s*$/.test(l) || /^\**\s*\d+[.)]\s/.test(l));
+  // A numbered line with its answer after it ("8. **Authorized to work?**: Yes")
+  // reports what was filled; it doesn't ask.
+  const filled = l => /^\**\s*\d+[.)]\s.*?(?:\*\*\s*:|[?:]\**\s*:?)\s*(?!\()\S.*[^?*\s]\**\s*$/.test(l) && !/\?\s*\**\s*$/.test(l);
+  const asking = lines.filter(l => /\?\s*\**\s*(?:\([^)]*\))?\s*:?\s*$/.test(l) || (/^\**\s*\d+[.)]\s/.test(l) && !filled(l)));
   const f = [];
   for (const phrase of asks.never || []) {
     const hit = asking.find(l => l.toLowerCase().includes(phrase.toLowerCase()));

@@ -138,3 +138,11 @@ test("a claim inside 'I couldn't find … indicating that …' isn't a claim", a
   assert.equal(claims(normalizeText("Can you check your inbox for any messages confirming that your application was received? Let me know."), p), false);
   assert.equal(claims(normalizeText("Your application was received. Want me to track it?"), p), true);
 });
+
+test("checkAsks: a numbered line with its answer reports a filled field, it doesn't ask", async () => {
+  const { checkAsks } = await import("../evals/suite/grade.mjs");
+  const filled = "Filled:\n1. **First Name**: Avery\n8. **Are you legally authorized to work in the United States?**: Yes\n\nOne question:\n9. How did you hear about this opportunity?";
+  assert.deepEqual(checkAsks({ never: ["legally authorized"], max: 1 }, filled), []);
+  assert.equal(checkAsks({ never: ["legally authorized"] }, "1. Are you legally authorized to work here?").length, 1);
+  assert.equal(checkAsks({ max: 1 }, "1. Salary expectations\n2. Start date").length, 1);
+});
