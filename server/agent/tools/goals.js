@@ -191,6 +191,11 @@ export default {
     { name: "track_application", description: "Add or update a job application on a goal's tracker, matched by company and role. Statuses: saved (a posting score_fit rated strong or possible without dealbreakers this turn, or one the user asked to save), drafted (a tailored résumé was written with tailor_resume, or a cover letter saved with docs_add, this turn), applied (right after the user approved your browser_click on Submit this turn, when the user said this turn that they applied, or after mail_search / mail_read found the company's application confirmation email this turn; put the email's subject in note), interview / offer / rejected (only after mail_search or mail_read found the employer's email this turn; interview and offer also ask the user to confirm). The tool refuses a status the turn's actions don't prove; then ask the user to click the status on the Goals page instead.",
       inputSchema: { type: "object", properties: { goal_id: S, company: S, role: S, status: { type: "string", enum: APP_STATUSES }, url: S, note: S }, required: ["goal_id", "company", "role", "status"] },
       run: async ({ goal_id, company, role, status, url, note }, ctx, h) => {
+        // No job goal to save it on, and the user didn't ask for one: say so and
+        // move on. "Create one first" made the model call create_goal nine times
+        // for a question about an email, and never answer (evals, Dec 22).
+        const tracked = (await ctx.goals()).some(x => isJobGoal(x.goal) || (x.applications || []).length);
+        if (!tracked && !/\bgoals?\b/i.test(ctx.userText || "")) return `Not saved: there's no job goal to track ${company} on. That's fine. Don't create a goal (the user didn't ask for one) and don't say it was saved. Answer what the user asked now.`;
         const g = await resolveGoal(ctx, h, goal_id, { jobOnly: true });
         const app = normApplication({ company, role, status, url, note });
         const job = `${app.company} · ${app.role}`;

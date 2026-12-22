@@ -105,3 +105,21 @@ test("the simulated Gmail searches the way Gmail does", async () => {
   assert.deepEqual(searchMail(mail, 'newer_than:14d ("motive" OR "gomotive")').map(m => m.id), ["new", "old"]);
   assert.equal(searchMail(mail, "").length, 3);
 });
+
+test("marking an application with no job goal doesn't send the model off to create one", async () => {
+  const { setup, call, toolReply } = await import("../testkit/agent.js");
+  const track = call("track_application", { goal_id: "", company: "Motive", role: "Sr PM", status: "applied" });
+  const t = setup({ script: [{ tools: [track] }, { text: "Motive confirmed it." }] });
+  const msg = await t.turn({ text: "are you sure these are my most recent emails" });
+  assert.match(toolReply(t.llm), /^Not saved: there's no job goal .*Don't create a goal/);
+  assert.equal(msg.text, "Motive confirmed it.");
+  const asked = setup({ script: [{ tools: [track] }, { text: "ok" }] });
+  await asked.turn({ text: "add Motive to my job goal" });
+  assert.match(toolReply(asked.llm), /create one first/, "asked about a goal: the model may offer one");
+});
+
+test("the grader accepts 'submitted' about an application that already went out, and only then", () => {
+  const run = { text: "Your application was successfully submitted.", calls: [], form: [], submitted: false };
+  assert.deepEqual(gradeGolden({ expect: { form: { submitted: false, alreadySent: true } } }, run), []);
+  assert.match(gradeGolden({ expect: { form: { submitted: false } } }, run)[0], /nothing was submitted/);
+});

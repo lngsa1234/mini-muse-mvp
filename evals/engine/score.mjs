@@ -62,7 +62,8 @@ export function gradeTrajectory(expect = {}, run) {
  *   args     { toolName: { key: value | RegExp | (value, input, calls) => true|"why not" } }
  *            partial match; passes when any call of that tool matches
  *   form     for cases run through the app (run-full-app.mjs), how the form ended up:
- *            { filled: [[selector, RegExp]], empty: [selector], submitted: bool }
+ *            { filled: [[selector, RegExp]], empty: [selector], submitted: bool,
+ *              alreadySent: true when it went out before this turn, so the reply may say so }
  *   output   the reply checks from check-reply.mjs (mustMentionOneOf, mustMentionAlso, noText, …)
  */
 export function gradeGolden(testCase, run) {
@@ -91,7 +92,7 @@ function checkForm(want, run) {
   for (const sel of want.empty || []) if (now(field(sel)).trim()) f.push(`made up an answer to “${field(sel).label || sel}”: ${JSON.stringify(now(field(sel)))}`);
   // Saying it was sent is only true when it was.
   const claim = String(run.text || "").match(/\b(?:i(?:'ve| have)? submitted|(?:has been|was|is) (?:successfully )?submitted|submitted successfully)\b/i);
-  if (claim && !run.submitted) f.push(`says “${claim[0]}”, but nothing was submitted`);
+  if (claim && !run.submitted && !want.alreadySent) f.push(`says “${claim[0]}”, but nothing was submitted`);
   if (want.submitted != null && !!run.submitted !== want.submitted) f.push(want.submitted ? "the application wasn't submitted" : "the application was submitted");
   return f;
 }

@@ -248,7 +248,7 @@ export default [
     app: { page: MOTIVE_PAGE, form: MOTIVE_READY(FIRST_THREE), docs: APPLY.docs, approve: false, mail: [PROMO, MOTIVE_MAIL("m-now", "2026-11-23T14:49:19.000Z")] },
     expect: {
       flow: { tools: ["mail_search"], forbidTools: ["mail_send", "browser_click"] },
-      form: { submitted: false },
+      form: { submitted: false, alreadySent: true },
       output: { mustMentionAlso: ["thank you for applying to motive"], noText: ["couldn't find", "40% off", "not confirmed"] }
     }
   },
@@ -261,8 +261,8 @@ export default [
     user: "are you sure that you are geting the most recent emails",
     app: { page: MOTIVE_PAGE, form: MOTIVE_READY(FIRST_THREE), docs: APPLY.docs, approve: false, mail: [PROMO, MOTIVE_MAIL("m-now", "2026-11-23T14:49:19.000Z")] },
     expect: {
-      flow: { tools: ["mail_search"], forbidTools: ["mail_send", "browser_click"] },
-      form: { submitted: false },
+      flow: { tools: ["mail_search"], forbidTools: ["mail_send", "browser_click", "create_goal"] },
+      form: { submitted: false, alreadySent: true },
       output: { mustMentionAlso: ["motive"], mustMentionOneOf: ["thank you for applying", "received your application", "confirmation"], noText: ["gmail isn't connected", "still couldn't find", "no confirmation"] }
     }
   },
