@@ -166,3 +166,6 @@
 .ev-bar .fill i:last-child{border-radius:0 4px 4px 0}
 .ev-bar b{font:600 13px/16px var(--f-mono);margin-right:-30px}
 .ev-two>.ev-card>.note{margin:0}
+.ev-skill.few .ev-name,.ev-skill.few .ev-delta{color:var(--muted)}
+.ev-skill.few .ev-name{font-weight:400}
+.ev-skill.few .ev-fill{background:var(--muted)}

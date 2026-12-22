@@ -77,3 +77,8 @@ test("scoreboard: judged replies wait for review once, from the newest run", () 
   const p = (n, d, c) => ({ id: `judged-${n}:${c}`, runId: "judged-" + n, tier: "judged", caseId: c, startedAt: daysAgo(d), verdict: "pending", scores: {}, skills: [] });
   assert.equal(scoreboard([r(2, 1), r(1, 2)], [p(2, 1, "a"), p(2, 1, "b"), p(1, 2, "a"), p(1, 2, "b")], { now: NOW }).pendingReview, 2);
 });
+
+test("scoreboard: fill_application counts as job applications, once per turn", () => {
+  const b = scoreboard([], [traj("a", 1, "fail", bad, ["browser", "unknown", "library"], { toolPath: ["browser_open", "fill_application", "docs_read"] }), traj("b", 1, "pass", good, ["unknown"], { toolPath: ["something_else"] })], { now: NOW });
+  assert.deepEqual(Object.fromEntries(b.skills.map(s => [s.skill, s.total])), { browser: 1, library: 1, unknown: 1 });
+});

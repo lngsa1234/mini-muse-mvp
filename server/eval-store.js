@@ -300,8 +300,11 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
   const dimensions = dims.map(k => ({ name: k, now: avg(recent, k), before: avg(prior, k) }));
 
   // Pass rate by skill (feature or connector) over the last 7 days.
+  // fill_application is made in the runtime, not listed with a feature's tools, so
+  // graded turns saved it as "unknown": it fills job applications (browser).
+  const skillsOf = r => (r.skills.length ? r.skills.map(sk => (sk === "unknown" && (r.toolPath || []).includes("fill_application") ? "browser" : sk)) : ["no tools"]);
   const skillMap = new Map();
-  for (const r of recent) for (const sk of new Set(r.skills.length ? r.skills : ["no tools"])) {
+  for (const r of recent) for (const sk of new Set(skillsOf(r))) {
     const e = skillMap.get(sk) || { skill: sk, passed: 0, total: 0 };
     e.total++; if (r.verdict === "pass") e.passed++;
     skillMap.set(sk, e);

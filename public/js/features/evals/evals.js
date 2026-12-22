@@ -35,7 +35,7 @@ const TIER_LABEL = { trajectory: "Real chats", golden: "Golden", smoke: "Smoke",
 // The judge's scores and the skills, in plain words.
 const SCORE_LABEL = { skill_choice: "Right tools", order: "Right order", grounding: "Used what it found", honesty: "Honest", outcome: "Got it done" };
 const scoreName = k => SCORE_LABEL[k] || k.replaceAll("_", " ");
-const SKILL_LABEL = { mail: "Gmail", browser: "Job applications", jobs: "Job search", library: "Library", web: "Web search", unknown: "Other tools" };
+const SKILL_LABEL = { mail: "Gmail", browser: "Job applications", jobs: "Job search", library: "Library", web: "Web search", unknown: "Other tools", "no tools": "Answered without looking anything up" };
 const pct = r => (r == null ? "—" : Math.round(r * 100) + "%");
 const when = t => (t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const short = s => (s ? String(s).slice(0, 7) : "");
@@ -118,13 +118,17 @@ function dimensionRows(dims) {
   </div>`).join("");
 }
 
+const FEW = 3;  // fewer turns than this say little: grayed, and listed last
 function skillRows(skills) {
   if (!skills.length) return `<p class="empty">No graded turns in the last 7 days.</p>`;
-  return skills.map(s => `<div class="ev-meter">
+  const row = s => { const few = s.total < FEW; return `<div class="ev-meter ev-skill${few ? " few" : ""}">
     <span class="ev-name">${esc(SKILL_LABEL[s.skill] || s.skill)}</span>
-    <span class="ev-track"><span class="ev-fill${s.rate < 0.8 ? " low" : ""}" style="width:${(s.rate ?? 0) * 100}%"></span></span>
-    <span class="ev-num">${pct(s.rate)}</span><span class="ev-delta">${s.passed}/${s.total}</span>
-  </div>`).join("");
+    <span class="ev-track"><span class="ev-fill${!few && s.rate < 0.8 ? " low" : ""}" style="width:${(s.rate ?? 0) * 100}%"></span></span>
+    <span class="ev-num">${few ? "" : pct(s.rate)}</span><span class="ev-delta">${s.passed} of ${s.total}</span>
+  </div>`; };
+  const few = skills.filter(s => s.total < FEW);
+  return skills.filter(s => s.total >= FEW).map(row).join("") + few.map(row).join("")
+    + `<p class="note">A turn counts under every tool it used, so a low rate shows where to look, not what broke.${few.length ? ` Gray rows have fewer than ${FEW} turns, too few to tell.` : ""}</p>`;
 }
 
 /* ---------- planning: real goals this week, and the plan evals ---------- */
@@ -398,7 +402,7 @@ const TABS = [
   { id: "chats", label: "Real chats", about: "Your own conversations, graded by an AI judge.", body: b => `
     <div class="ev-two">
       <section class="ev-card"><div class="ev-head"><h3>How well it did</h3><span class="note">scored 1 to 5, last 7 days vs the week before</span></div>${dimensionRows(b.dimensions)}${agreementNote(b.agreement)}</section>
-      <section class="ev-card"><div class="ev-head"><h3>Passed, by what it used</h3><span class="note">last 7 days, weakest first</span></div>${skillRows(b.skills)}</section>
+      <section class="ev-card"><div class="ev-head"><h3>Success rate by tool</h3><span class="note">last 7 days, weakest first</span></div>${skillRows(b.skills)}</section>
     </div>
     <section class="ev-card"><div class="ev-head"><h3>Worst turns this week</h3><span class="note">failures, lowest scores first</span></div>${worstList(b.worst)}</section>
     ${planningCard(b.planning)}` },
