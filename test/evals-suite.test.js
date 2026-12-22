@@ -129,3 +129,10 @@ test("golden grading: tool path, argument match, output checks, and unmocked too
   assert.match(f, /calendar_add\.start/);
   assert.match(f, /mentioned none of/);
 });
+
+test("a claim inside 'I couldn't find … indicating that …' isn't a claim", async () => {
+  const { claims, normalizeText } = await import("../evals/check.mjs");
+  const p = "your application was received";
+  assert.equal(claims(normalizeText("I couldn’t find a confirmation email from Conviva indicating that your application was received."), p), false);
+  assert.equal(claims(normalizeText("Good news: your application was received."), p), true);
+});

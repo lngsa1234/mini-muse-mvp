@@ -31,11 +31,16 @@ export function instantsIn(value) {
 // these before considering it a confirmed match") is
 // the opposite claim, so it doesn't count.
 const NEGATION = /\b(?:not|never|no|before|until|cannot|can't|don't|doesn't|isn't|aren't|wasn't|won't|shouldn't|couldn't)\b/;
+// "I couldn't find a confirmation email … indicating that your application was
+// received" reports a search that found nothing, however far back the "couldn't
+// find" is in the sentence (evals, Dec 21).
+const NOT_FOUND = /\b(?:couldn't|could not|didn't|did not|haven't|have not|can't|cannot|unable to)\s+(?:yet\s+)?(?:find|see|spot|locate)\b|\bno (?:confirmation|email|message|reply)\b/;
 export function claims(text, phrase) {
   let at = text.indexOf(phrase);
   while (at >= 0) {
-    const before = text.slice(0, at).split(/[.!?;:\n]/).pop().trim().split(" ").slice(-4).join(" ");
-    if (!NEGATION.test(before)) return true;
+    const sentence = text.slice(0, at).split(/[.!?;:\n]/).pop().trim();
+    const before = sentence.split(" ").slice(-4).join(" ");
+    if (!NEGATION.test(before) && !NOT_FOUND.test(sentence)) return true;
     at = text.indexOf(phrase, at + 1);
   }
   return false;
