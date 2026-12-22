@@ -116,3 +116,5 @@
 @media(max-width:700px){.ev-tiles{grid-template-columns:1fr 1fr}.ev-tabs [role=tab]{padding:9px 8px;font-size:13px}}
 .ev-wrap .nm{white-space:normal}
 @media(max-width:700px){.ev-meter{grid-template-columns:104px 1fr 40px 52px;gap:8px}}
+.ev-board,.ev-panel,.ev-card,.ev-tabs{min-width:0}
+@media(max-width:700px){.ev-runs th:nth-child(3),.ev-runs td:nth-child(3){display:none}}

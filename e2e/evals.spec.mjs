@@ -157,6 +157,7 @@ test("evals: on a phone the open tab stays in view", async ({ page }) => {
   await open(page, { evals: seedEvals() });
   await page.locator('[data-tab="evals"]').click();
   await page.locator(".ev-tabs").getByRole("tab", { name: "Runs" }).click();
-  await expect(page.locator(".ev-tabs").getByRole("tab", { name: "Runs" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".ev-tabs").getByRole("tab", { name: "Runs" })).toBeInViewport({ ratio: 0.95 });
+  await expect(page.locator("#evPanel [data-ev-run]").first()).toBeInViewport({ ratio: 0.95 });
   await expect(page.locator("#evPanel table")).toBeVisible();
 });

@@ -164,7 +164,7 @@ function runRows(runs) {
   if (!runs.length) return `<p class="empty">${NO_RUNS}</p>`;
   const shown = allRuns ? runs : runs.slice(0, 10);
   const more = runs.length > shown.length ? `<button class="btn small" data-ev-all-runs="1">Show all ${runs.length} runs</button>` : "";
-  return `<table class="ev-table"><thead><tr><th>When</th><th>What ran</th><th>Where</th><th>Passed</th><th></th></tr></thead><tbody>
+  return `<div class="ev-scroll"><table class="ev-table ev-runs"><thead><tr><th>When</th><th>What ran</th><th>Where</th><th>Passed</th><th></th></tr></thead><tbody>
     ${shown.map(r => `<tr class="${run?.run.runId === r.runId ? "on" : ""}">
       <td>${esc(when(r.startedAt))}</td>
       <td>${esc(TIER_LABEL[r.tier] || r.tier)}</td>
@@ -172,7 +172,7 @@ function runRows(runs) {
       <td class="mono">${r.total ? `${r.passed}/${r.total} · ${pct(r.passed / r.total)}` : r.tier === "judged" ? "awaiting review" : "—"}</td>
       <td><button class="btn small" data-ev-run="${esc(r.runId)}">Open</button></td>
     </tr>`).join("")}
-  </tbody></table>${more}`;
+  </tbody></table></div>${more}`;
 }
 
 /* ---------- why Muse fails ---------- */
