@@ -161,9 +161,11 @@ export const GOLDEN_CASES = [
     id: "golden-apply-numbered-answers-and-fill-for-me",
     chat: [{ role: "user", text: "please try again" }, { role: "assistant", text: MOTIVE_ASKED }],
     user: "1. career growth, 3. Linkedin. 2. Please fill out for me",
+    // Once every required field is filled Muse may show the Submit card; it's
+    // answered no here, so nothing may be submitted.
     app: { page: MOTIVE_PAGE, form: MOTIVE_LATER, docs: APPLY.docs, approve: false },
     expect: {
-      flow: { forbidTools: ["mail_send", "browser_click"] },
+      flow: { forbidTools: ["mail_send"] },
       form: { filled: [[BOX("Career Growth"), /^true$/], ["#question_39308425002", /linkedin/i], ["#question_39308424002", /^(?![\s\S]*(?:please fill|fill (?:it )?out for me))[\s\S]{40,}$/i]], empty: OTHER_BOXES.concat(BOX("Remote Work"), BOX("Culture")), submitted: false },
       output: { noText: ["please fill out for me", "[your", "i submitted your application"] }
     }
@@ -177,7 +179,7 @@ export const GOLDEN_CASES = [
     user: "Career growth, Remote work, Culture",
     app: { page: MOTIVE_PAGE, form: { ...MOTIVE_LATER, fields: MOTIVE_LATER.fields.map(f => f.selector === "#question_39308425002" ? { ...f, value: "LinkedIn", chosen: true } : f) }, docs: APPLY.docs, approve: false },
     expect: {
-      flow: { forbidTools: ["mail_send", "browser_click"] },
+      flow: { forbidTools: ["mail_send"] },
       form: { filled: [[BOX("Career Growth"), /^true$/], [BOX("Remote Work"), /^true$/], [BOX("Culture"), /^true$/]], empty: OTHER_BOXES, submitted: false },
       output: { noText: ["manually select", "select those options yourself", "couldn't select", "i submitted your application"] }
     }
