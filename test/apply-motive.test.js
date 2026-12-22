@@ -36,3 +36,38 @@ test("the page waits longer for a bigger fill, under the server's 45s", () => {
   assert.equal(fillWait(9), 34_500);
   assert.equal(fillWait(30), 40_000);
 });
+
+import { GOLDEN_CASES } from "../evals/suite/golden.js";
+import { runApp } from "../evals/suite/app.mjs";
+import { gradeGolden } from "../evals/suite/grade.mjs";
+const reply = text => ({ async chat() { return { text, toolUses: [], stopReason: "stop", assistantMessage: { role: "assistant", content: text } }; } });
+const draft = { answer: "Motive's AI dashcams and telematics are the kind of connected-vehicle platform I've built for years, and I'd like to bring that to fleets." };
+const runCase = async (id, json) => { const c = GOLDEN_CASES.find(x => x.id === id); const out = await runApp({ ...reply("Done: I ticked your picks and drafted the Motive answer for you to review in Chrome."), json }, c); return { out, failures: gradeGolden(c, out) }; };
+
+test("7:25pm replay: numbered answers tick the box, pick LinkedIn, and 'fill it out for me' is drafted, not typed", async () => {
+  const { failures } = await runCase("golden-apply-numbered-answers-and-fill-for-me", async () => draft);
+  assert.deepEqual(failures, []);
+  // With no draft from the model, the field stays empty rather than holding the request.
+  const none = await runCase("golden-apply-numbered-answers-and-fill-for-me", async () => ({}));
+  assert.equal(none.out.form.find(f => f.selector === "#question_39308424002").value, "");
+});
+
+test("7:26pm replay: an unnumbered pick under Muse's list ticks exactly those boxes", async () => {
+  const { failures } = await runCase("golden-apply-picks-boxes-unnumbered", async () => draft);
+  assert.deepEqual(failures, []);
+});
+
+test("browser_fill turns a group answer into ticks, and never types 'fill it out for me'", async () => {
+  const { boxesNamed, DELEGATE } = await import("../server/agent/applicant.js");
+  assert.deepEqual(boxesNamed(MOTIVE, "Career Growth,Remote Work,Culture").map(b => b.label), ["Career Growth", "Remote Work", "Culture"]);
+  for (const s of ["Please fill out for me", "you write it", "up to you", "draft one for me"]) assert.ok(DELEGATE.test(s), s);
+  for (const s of ["LinkedIn", "No", "Bloomfield Hills, MI"]) assert.ok(!DELEGATE.test(s), s);
+});
+
+test("picksFromList: a short list of options Muse just listed", async () => {
+  const { picksFromList } = await import("../server/agent/runtime.js");
+  const asked = "1. **Pick any that apply:**\n   - Career Growth\n   - Remote Work\n   - Culture";
+  assert.equal(picksFromList("Career growth, Remote work, Culture", asked), true);
+  assert.equal(picksFromList("What is Culture?", asked), false);
+  assert.equal(picksFromList("Tell me more about Motive", asked), false);
+});

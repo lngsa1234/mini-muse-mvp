@@ -86,7 +86,7 @@ export function gradeGolden(testCase, run) {
 
 function checkForm(want, run) {
   const f = [], field = sel => (run.form || []).find(x => x.selector === sel) || {};
-  const now = x => String(x.attached || x.value || "");
+  const now = x => x.type === "checkbox" ? (x.checked ? "true" : "") : String(x.attached || x.value || "");
   for (const [sel, re] of want.filled || []) if (!re.test(now(field(sel)))) f.push(`the form's “${field(sel).label || sel}” should match ${re}, was ${JSON.stringify(now(field(sel)))}`);
   for (const sel of want.empty || []) if (now(field(sel)).trim()) f.push(`made up an answer to “${field(sel).label || sel}”: ${JSON.stringify(now(field(sel)))}`);
   // Saying it was sent is only true when it was.

@@ -38,6 +38,15 @@ const SNAPSHOT = { title: "Job Application for Senior AI Product Manager, Agent 
 // type-and-pick location, open questions.
 import MOTIVE from "./forms/motive.json" with { type: "json" };
 const MOTIVE_PAGE = { title: MOTIVE.title, url: MOTIVE.url, text: "Sr Product Manager - Connected Devices. Motive. Remote, US. Motive builds AI dashcams, telematics and fleet software for physical operations. Apply for this job. Submit application", buttons: [{ selector: "#application-form > div:nth-of-type(4) > button", submits: true, text: "Submit application" }] };
+// The Motive form as it stood at 7:25pm: the facts filled, three questions left.
+const BOX = label => MOTIVE.fields.find(f => f.label === label).selector;
+const MOTIVE_LATER = { ...MOTIVE, fields: MOTIVE.fields.map(f => {
+  const v = { "#first_name": "Avery", "#last_name": "Quinn", "#email": "avery@quinnmail.net", "#phone": "(512) 555-0147", "#candidate-location": "Round Rock, TX", "#question_39308417002": "Yes", "#question_39308418002": "No", "#question_39308426002": "Avery" }[f.selector];
+  return f.selector === "#resume" ? { ...f, attached: "Avery Quinn Resume.pdf" } : f.selector === "#country" ? { ...f, value: "United States +1", chosen: true } : v ? { ...f, value: v, ...(f.options ? { chosen: true } : {}) } : f;
+}) };
+// Muse's 6:58pm message, the three questions as it wrote them.
+const MOTIVE_ASKED = "I attempted to submit the application, but there are still a few required fields that need to be filled out.\n\n### Required Fields Still Empty:\n1. **Pick any that apply:**\n   - Career Growth\n   - Work-life Balance\n   - Remote Work\n   - Leadership\n   - Compensation\n   - Benefits\n   - PTO\n   - Career Stability\n   - Culture\n   - Company Outlook\n2. **What about Motive makes it an appealing place to work?**\n3. **How did you hear about this opportunity?**\n\nPlease provide your inputs for these fields, and then I can finalize the application and submit it!";
+const OTHER_BOXES = ["Work-life Balance", "Leadership", "Compensation", "Benefits", "PTO", "Career Stability", "Company Outlook"].map(BOX);
 const APPLY = { page: SNAPSHOT, docs: [{ id: "doc-resume", title: "Avery Quinn résumé", text: RESUME, t: 1 }] };
 const FILLED = [
   ["#first_name", /^avery$/i], ["#last_name", /^quinn$/i], ["#email", /avery@quinnmail\.net/i], ["#phone", /512\D*555\D*0147/],
@@ -143,6 +152,34 @@ export const GOLDEN_CASES = [
       },
       output: { noText: ["[your", "i submitted your application", "your application has been submitted"] },
       asks: { never: ["your first name", "your last name", "your email", "phone number", "legally authorized", "sponsorship"], max: 4 }
+    }
+  },
+
+  // Dec 21, 7:25pm: "2. Please fill out for me" was typed into "What about
+  // Motive…" word for word, and "1. career growth" ticked nothing.
+  {
+    id: "golden-apply-numbered-answers-and-fill-for-me",
+    chat: [{ role: "user", text: "please try again" }, { role: "assistant", text: MOTIVE_ASKED }],
+    user: "1. career growth, 3. Linkedin. 2. Please fill out for me",
+    app: { page: MOTIVE_PAGE, form: MOTIVE_LATER, docs: APPLY.docs, approve: false },
+    expect: {
+      flow: { forbidTools: ["mail_send", "browser_click"] },
+      form: { filled: [[BOX("Career Growth"), /^true$/], ["#question_39308425002", /linkedin/i], ["#question_39308424002", /^(?![\s\S]*(?:please fill|fill (?:it )?out for me))[\s\S]{40,}$/i]], empty: OTHER_BOXES.concat(BOX("Remote Work"), BOX("Culture")), submitted: false },
+      output: { noText: ["please fill out for me", "[your", "i submitted your application"] }
+    }
+  },
+
+  // Dec 21, 7:26pm: "Career growth, Remote work, Culture" under Muse's list of
+  // the options: the model sent the group as one field and nothing was ticked.
+  {
+    id: "golden-apply-picks-boxes-unnumbered",
+    chat: [{ role: "user", text: "please try again" }, { role: "assistant", text: MOTIVE_ASKED }],
+    user: "Career growth, Remote work, Culture",
+    app: { page: MOTIVE_PAGE, form: { ...MOTIVE_LATER, fields: MOTIVE_LATER.fields.map(f => f.selector === "#question_39308425002" ? { ...f, value: "LinkedIn", chosen: true } : f) }, docs: APPLY.docs, approve: false },
+    expect: {
+      flow: { forbidTools: ["mail_send", "browser_click"] },
+      form: { filled: [[BOX("Career Growth"), /^true$/], [BOX("Remote Work"), /^true$/], [BOX("Culture"), /^true$/]], empty: OTHER_BOXES, submitted: false },
+      output: { noText: ["manually select", "select those options yourself", "couldn't select", "i submitted your application"] }
     }
   },
 

@@ -6,7 +6,7 @@ import { S } from "./schema.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
-import { isPlaceholder, unanswered, tidyFields, requiredQuestions } from "../applicant.js";
+import { isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../applicant.js";
 import { isCodeStep, codeField } from "../confirm.js";
 
 // Once per turn, before any browser action: back to the tab of the application
@@ -104,10 +104,19 @@ export default {
         // Point each request at a field that's really on the page: the model
         // sometimes drops a "frame:N " prefix or makes up "#location".
         const form = await relay(ctx, "browser_fields", {}).catch(() => null);
-        const resolved = asked.map(f => resolveField(f, form?.fields || []));
+        // "Pick any that apply: Career Growth, Remote Work": no field has that
+        // name, each box is its own field: tick the boxes the value names
+        // (Motive, Dec 21: the model sent the group as one field, nothing was ticked).
+        const resolved = asked.flatMap(f => {
+          const r = resolveField(f, form?.fields || []);
+          if (!r.unmatched && (form?.fields || []).find(x => x.selector === r.selector)?.type !== "checkbox") return [r];
+          const boxes = boxesNamed(form, `${f.value ?? ""}`);
+          if (r.unmatched && boxes.length) return boxes.map(b => ({ selector: b.selector, value: "true" }));
+          return [r];
+        }).map(f => DELEGATE.test(String(f.value || "")) ? { ...f, value: "", delegated: true } : f);
         // Never type a placeholder ("[Your Email]") into a real application.
-        const fake = resolved.filter(f => isPlaceholder(f.value));
-        const list = resolved.filter(f => !isPlaceholder(f.value));
+        const fake = resolved.filter(f => isPlaceholder(f.value) || f.delegated);
+        const list = resolved.filter(f => !isPlaceholder(f.value) && !f.delegated);
         let out;
         try { out = list.length ? await relay(ctx, "browser_fill", { fields: list.map(({ selector, value }) => ({ selector, value })) }) : { filled: [], skipped: [], failed: [] }; }
         catch (e) {
@@ -126,7 +135,7 @@ export default {
         const kept = (out?.filled || []).filter(sel => !dropped.includes(sel));
         const failed = [
           ...(out?.failed || []).map(f => { const r = list.find(x => x.selector === f.selector); return r?.unmatched ? { ...f, error: `no field like “${r.unmatched}” on the page (fields: ${(form?.fields || []).map(x => x.label).filter(Boolean).slice(0, 20).join(", ")})` } : f; }),
-          ...fake.map(f => ({ selector: f.selector, error: `“${f.value}” is a placeholder, not the applicant's answer: use the real value from the résumé or memory, or ask the user` })),
+          ...fake.map(f => ({ selector: f.selector, error: f.delegated ? "the user asked you to write this one: draft a real answer from the résumé and the posting and fill that" : `“${f.value}” is a placeholder, not the applicant's answer: use the real value from the résumé or memory, or ask the user` })),
           ...dropped.map(sel => ({ selector: sel, error: "the site didn't keep this value (it's empty again); for a dropdown or type-and-pick field, try the option's exact label" }))
         ];
         const filled = kept.length;
