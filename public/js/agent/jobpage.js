@@ -17,6 +17,24 @@ export function looksLikeJobPage(page, { byAddress = false } = {}) {
   return hits.size >= 3;
 }
 
+// The board name in an application system's address:
+// job-boards.greenhouse.io/gomotive/jobs/1 -> "gomotive".
+export function boardSlug(link) {
+  let url;
+  try { url = new URL(String(link || "")); } catch { return ""; }
+  if (!/(?:^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com)$/i.test(url.hostname)) return "";
+  const slug = decodeURIComponent(url.pathname.split("/")[1] || "");
+  return /^(?:embed|jobs?|)$/i.test(slug) ? "" : slug;
+}
+// The company and role an application page is for, from its title ("Job
+// Application for Sr PM at Motive", "Sr PM @ Motive") or its board's name.
+export function jobFromPage(page) {
+  const m = String(page?.title || "").trim().match(/^Job Application for (.+) at (.+)$/i) || String(page?.title || "").trim().match(/^(.+) @ (.+)$/);
+  if (m) return { role: m[1].trim(), company: m[2].trim() };
+  const slug = boardSlug(page?.url);
+  return { role: "", company: slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : "" };
+}
+
 export const pageName = page => {
   let host = "";
   try { host = new URL(String(page?.url || "")).hostname.replace(/^www\./, ""); } catch {}

@@ -40,7 +40,7 @@ import { looksLikeResume, isTailored } from "../../public/js/features/library/ra
 import { requiredQuestions, checkboxGroup, groupAnswers, draftPrompt, isPlaceholder as placeholder, sameQuestion, applicantFacts, answerFor, unanswered, expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery, withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
-import { looksLikeJobPage, pageName } from "../../public/js/agent/jobpage.js";
+import { looksLikeJobPage, pageName, jobFromPage } from "../../public/js/agent/jobpage.js";
 
 // An approval card waits this long for an answer (from any device). Keep it under
 // the platform's function time limit (vercel.json gives api/agent.js 300s).
@@ -118,7 +118,7 @@ async function waitFor(store, userId, waitId, { timeoutMs, signal, pollMs = POLL
 
 // Tool errors carry notes for the model ("Don't retry browser tools this turn…").
 // A reply Muse writes itself keeps only the part meant for the user.
-const forUser = message => String(message).replace(/^(?:Uncaught )?Error:\s*/, "").replace(/\s*(?:Don't|Do not) retry\b[\s\S]*$/, "").trim().replace(/(?<![.!?])$/, ".");
+const forUser = message => String(message).replace(/^(?:Uncaught )?Error:\s*/, "").replace(/\s*(?:(?:Don't|Do not) retry|Fill them with browser_|Use a selector from|Tell the user)\b[\s\S]*$/, "").trim().replace(/(?<![.!?])$/, ".");
 
 // This turn filled the form or attached the résumé, didn't click anything that
 // sends, and its reply talks about submitting.
@@ -188,7 +188,12 @@ export function resumeTexts(docs) {
   const cvs = (docs || []).filter(d => (isResumeTitle(d.title) || looksLikeResume(d)) && d.text);
   return [...cvs.filter(d => !isTailored(d)), ...cvs.filter(isTailored)].map(d => d.text);
 }
-const CONTINUE = /^\s*(?:please\s+|ok(?:ay)?[,\s]+|can you\s+)?(?:try (?:it )?again|retry|again|continue|carry on|keep going|go on|resume|done|finished|i(?:'ve| have)? (?:done|attached|filled|fixed|opened) (?:it|that|them)|it'?s (?:done|open|there))\b[\s\S]{0,60}$/i;
+// "can you submit now", "please submit", "submit": send the form being worked on.
+const SUBMIT_NOW = /(?:^|[.!,;]\s*|\b(?:please|now|and|then|(?:can|could) you|go ahead and)\s+)submit(?:\s+(?:it|now|please|again|for me))*\s*[.!?]*\s*$/i;
+const ASKING = /^\s*(?:when|why|how|what|did|should)\b/i;
+// "can you double check", "please double check the email": look again.
+const DOUBLE_CHECK = /\b(?:double|re)[- ]?check(?:\s+(?:it|that|this|again|please|for me|(?:the|my) (?:application|submission|confirmation|e-?mails?|inbox|gmail)))*\s*(?:[.!?,]|$)/i;
+const CONTINUE = /^\s*(?:please\s+|ok(?:ay)?[,\s]+|can you\s+)?(?:try (?:it )?again|retry|again|continue|carry on|keep going|go on|resume|done|finished|i(?:'ve| have)? (?:just )?(?:done|attached|filled|fixed|opened|checked|ticked) (?:it|that|them)|it'?s (?:done|open|there))\b[\s\S]{0,60}$/i;
 // Word stems, no trailing \b: "résumé" ends in a non-ASCII letter (\b fails
 // after it), and "attached", "submitting" are what Muse actually writes.
 const APPLICATION_TALK = /\b(?:applic|apply|r[ée]sum|upload|attach|submit|form\b|chrome|tab\b|browser bridge)/i;
@@ -234,6 +239,13 @@ const goalText = message => (String(message).match(/\bgoal\s*:\s*([^\n]+?)(?:[.!
 const GOAL_REQUEST = /\b(?:create|make|set up|add|start|new)\b[^.?!]{0,40}\bgoal\b|\bgoal\s*:|\breplan\b/i;
 const OPEN_REQUEST = /\bopen\b/i;
 
+// Applications saved before the page's title was read for the company have none.
+const withCompany = job => {
+  if (!job || job.company) return job;
+  const from = jobFromPage({ title: job.role, url: job.url });
+  return from.company ? { ...job, company: from.company, role: from.role || job.role } : job;
+};
+
 const nextOpenStep = (goals, test) => goals.flatMap(goal => goal.steps.map((step, index) => ({ goal, step, index })))
   .find(({ goal, step, index }) => step.status !== "done" && test(step.text) && goal.steps.slice(0, index).every(p => p.status === "done")) || null;
 
@@ -258,6 +270,9 @@ export function saidWithAnswers(chatBefore, text) {
     if (m.role !== "user" || !m.text) return;
     const asked = [...msgs.slice(0, i)].reverse().find(x => x.role === "assistant" && x.text)?.text || "";
     out.push(m.text, ...expandAnswers(m.text, asked));
+    // Boxes picked by name under Muse's list stay answered on later turns
+    // (Motive: picked Dec 21, asked for again Dec 22).
+    if (picksFromList(m.text, asked)) out.push(`Pick any that apply: ${asked.split("\n").filter(l => /^\s*(?:[-*•]|\d+[.)])\s/.test(l)).join(", ").replace(/[?*]/g, "")}? ${m.text.replace(/\s+/g, " ")}`);
   });
   return out.slice(-40);
 }
@@ -278,7 +293,7 @@ export function makeIntents(chatBefore, goals = []) {
   // ones should I apply to?") is not this: the model tailors a résumé first.
   // "Try again", "continue", "done" right after Muse talked about an
   // application carry on with it (the same code path as "submit the application").
-  const continuesApplication = message => CONTINUE.test(String(message || "")) && APPLICATION_TALK.test(lastAssistantText);
+  const continuesApplication = message => (CONTINUE.test(String(message || "")) || (SUBMIT_NOW.test(String(message || "")) && !ASKING.test(String(message || "")))) && APPLICATION_TALK.test(lastAssistantText);
   // "2" answering Muse's "Other saved jobs" list picks that job.
   const pickedJob = message => offersToApply(lastAssistantText) ? pickedFromList(message, lastAssistantText) : null;
   const k = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -344,12 +359,13 @@ export function makeIntents(chatBefore, goals = []) {
     if (earlier.length) return earlier[0];
     // The application this conversation was working on (saved on Muse's
     // message when it went to that job), at any status: "try again" means it.
-    const recent = [...chatBefore].reverse().slice(0, 12).find(m => m.role === "assistant" && m.applyingTo)?.applyingTo;
+    let recent = [...chatBefore].reverse().slice(0, 12).find(m => m.role === "assistant" && m.applyingTo)?.applyingTo;
+    recent = withCompany(recent);
     if (recent) {
       const same = (recent.company && (all.find(a => norm(a.company) === norm(recent.company) && (!recent.role || norm(a.role) === norm(recent.role))) || all.find(a => norm(a.company) === norm(recent.company)))) || (recent.url && all.find(a => sameUrl(a.url, recent.url)));
-      if (same) return { ...same, url: same.url || recent.url || "", viaConversation: true };
+      if (same) return { ...same, url: same.url || recent.url || "", submitted_at: same.submitted_at || recent.submitted_at, viaConversation: true };
       // Not a tracked job (Toast never was): the conversation still knows its link.
-      if (recent.url) return { company: recent.company || "", role: recent.role || "", url: recent.url, status: "drafted", goal_id: recent.goal_id, viaConversation: true, untracked: true };
+      if (recent.url) return { company: recent.company || "", role: recent.role || "", url: recent.url, status: "drafted", goal_id: recent.goal_id, submitted_at: recent.submitted_at, viaConversation: true, untracked: true };
     }
     const drafted = apps.filter(a => a.status === "drafted");
     return drafted.length === 1 ? drafted[0] : apps.length === 1 ? apps[0] : null;
@@ -451,7 +467,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   const ctx = {
     userId, data, env: deps.env || {}, tz: input.tz || "UTC", now, signal, llm, repo, userText: text,
     // The application this conversation is on (company, role, link), for the browser tools.
-    applyingTo: [...chatBefore].reverse().slice(0, 12).find(m => m.role === "assistant" && m.applyingTo)?.applyingTo || null,
+    applyingTo: withCompany([...chatBefore].reverse().slice(0, 12).find(m => m.role === "assistant" && m.applyingTo)?.applyingTo || null),
     // Muse's previous message, so a tool can tell when the user is answering its question.
     lastAssistantText: [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "",
     services: deps.services || {}, googleConnected: !!deps.googleConnected,
@@ -574,7 +590,11 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       // make an untracked one a tracked job (Toast never was, so later turns
       // had nothing to find its tab with).
       {
-        const cv = job || intents.tailoredFor(app.page);
+        // An untracked job with no tailored résumé: the page itself names the
+        // company. Without it nothing later could look for its email (Motive, Dec 22).
+        const known = job?.company ? job : intents.tailoredFor(app.page);
+        const onPage = jobFromPage(app.page);
+        const cv = known || (onPage.company ? onPage : job);
         const pageUrl = /^https?:/i.test(app.page?.url || "") ? app.page.url : "";
         msg.applyingTo = { company: cv?.company || "", role: cv?.role || app.page?.title || "", url: pageUrl || job?.url || "", goal_id: job?.goal_id };
         if (cv?.company && (!job || job.untracked)) {
@@ -707,7 +727,10 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       try { mails = await tool("mail_search").execute({ query: confirmationQuery(job) }); }
       catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; ctx.gmailFailed = true; return `I can't check Gmail right now: ${gmailProblem({ error: e?.message || String(e) })}.`; }
       const all = Array.isArray(mails) ? mails : [];
-      const conf = findConfirmation(all, job, null);
+      // Sent at a known time: an earlier application's email doesn't count
+      // (Motive confirmed one on Dec 17 and another on Dec 22).
+      const conf = findConfirmation(all, job, job.submitted_at);
+      const older = conf ? null : findConfirmation(all, job, null);
       const code = findCodeEmail(all, job, null);
       const found = await appFor(job);
       const name = `${job.company}${job.role ? ` “${job.role}”` : ""}`;
@@ -723,7 +746,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         if (found && (found.app.status !== "applied" || !found.app.confirmation)) await saveApp(found, { ...(later ? {} : { status: "applied" }), confirmation: `email: ${conf.subject}` });
         return `Yes: ${job.company} confirmed it — “${conf.subject}” on ${when(conf.date)}.${found ? " It's marked applied." : ""}`;
       }
-      return `Not confirmed: there's no confirmation from ${job.company} in your Gmail ${/newer_than:14d/.test(confirmationQuery(job)) ? "from the last two weeks" : "since you submitted"}. If you submitted, the confirmation may still be on its way; I'll keep checking.`;
+      return `Not confirmed: there's no confirmation from ${job.company} in your Gmail ${/newer_than:14d/.test(confirmationQuery(job)) ? "from the last two weeks" : "since you submitted"}. If you submitted, the confirmation may still be on its way; I'll keep checking.${older ? ` (There is an earlier one, “${older.subject}” on ${when(older.date)}, from before this submit.)` : ""}`;
     }
     // Type the code into the page and press its button. The user already
     // approved this application's Submit; the code only finishes it.
@@ -740,6 +763,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       finally { ctx.codeApproved = false; }
       return "";
     };
+    // The submit's time, for later turns: a confirmation counts only if it came after.
+    const sentNow = (job, at, confirmation) => { if (job) msg.applyingTo = { ...job, submitted_at: at, confirmation }; };
     async function settleSubmit() {
       const acts = msg.acts || [];
       const confirmed = acts.some(a => a.tool === "browser_click" && /site confirmed the application/.test(a.label || ""));
@@ -777,6 +802,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       const name = job?.company ? `${job.company}${job.role ? ` “${job.role}”` : ""} application` : "application";
       const now = new Date().toISOString();
       if (confirmed) {
+        sentNow(job, now, "page");
         if (found) await saveApp(found, { status: "applied", submitted_at: now, confirmation: "the site's confirmation page" });
         // The model wrote its text before the confirmation: drop its own claims and
         // its "no confirmation yet" / "check your email" lines.
@@ -786,13 +812,14 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       }
       // No thank-you on the page: look for the company's email.
       const mail = await searchMail({ ...job, submitted_at: now });
+      sentNow(job, now, mail.found ? "email" : "pending");
       if (mail.found) {
         if (found) await saveApp(found, { status: "applied", submitted_at: now, confirmation: `email: ${mail.found.subject}` });
         msg.text = `Submitted: ${job?.company || "the company"} emailed a confirmation (“${mail.found.subject}”).${found ? " I've marked it applied." : ""}\n\n${withoutCheckYourself(withoutClaims(msg.text))}`.trim();
         return;
       }
       if (found) await saveApp(found, { submitted_at: now, confirmation: "pending" });
-      msg.text = `I clicked Submit on your ${name}, but the page shows no confirmation${mail.checked ? " and nothing from them is in your Gmail yet. I'll check Gmail again when you next message me and in the morning check-in, and mark it applied when the confirmation arrives." : `, and I couldn't check Gmail: ${gmailProblem(mail)}.`}\n\n${withoutClaims(msg.text)}`.trim();
+      msg.text = `I clicked Submit on your ${name}, but the page shows no confirmation${mail.checked ? " and nothing from them is in your Gmail yet. I'll check Gmail again when you next message me and in the morning check-in" + (found ? ", and mark it applied when the confirmation arrives." : ".") : `, and I couldn't check Gmail: ${gmailProblem(mail)}.`}\n\n${withoutClaims(msg.text)}`.trim();
     }
 
     // Applications sent earlier whose confirmation hasn't arrived: check Gmail
@@ -805,6 +832,15 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         if (mail.found) {
           await saveApp(w, { status: "applied", confirmation: `email: ${mail.found.subject}` });
           confirmedNote += `Good news: ${w.app.company} emailed a confirmation for your application (“${mail.found.subject}”), so I've marked it applied.\n\n`;
+        }
+      }
+      // The application this chat just sent, when it isn't on the tracker.
+      const sent = ctx.applyingTo;
+      if (sent?.confirmation === "pending" && sent.company && !waiting.some(w => String(w.app.company).toLowerCase() === sent.company.toLowerCase())) {
+        const mail = await searchMail(sent);
+        if (mail.found) {
+          msg.applyingTo = { ...sent, confirmation: "email" };
+          confirmedNote += `Good news: ${sent.company} emailed a confirmation for your application (“${mail.found.subject}”).\n\n`;
         }
       }
     } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
@@ -890,7 +926,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       }
       // "Is my application complete?": answered from Gmail, in code. The model
       // answered without looking ("Gmail isn't connected") while it was.
-      const checkAgain = /^\s*(?:please\s+|can you\s+|ok(?:ay)?,?\s+)?(?:check|look|try)(?: it| that)? (?:again|once more)\b|^\s*(?:re-?check|any (?:update|news|word)s?)\b/i.test(text) && !!ctx.applyingTo?.company;
+      const checkAgain = /^\s*(?:please\s+|can you\s+|ok(?:ay)?,?\s+)?(?:check|look|try)(?: it| that)? (?:again|once more)\b|^\s*(?:re-?check|any (?:update|news|word)s?)\b/i.test(text) && !!ctx.applyingTo?.company
+        || DOUBLE_CHECK.test(text) && !!ctx.applyingTo?.company && APPLICATION_TALK.test(`${intents.lastAssistantText} ${text}`);
       // "I have submitted successfully, please check": their word marks it
       // applied (in code, not left to the model), then Gmail is checked for
       // the confirmation with the company's own query.
@@ -1003,7 +1040,12 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
           // "Go" / "submit it" on a form that's already filled: straight to the
           // final card (live summary + Submit now), no model step in between.
           const button = intents.wantsToSubmit(text) && filledEnough(application.form) ? submitButton(application.page) : null;
-          if (button) {
+          // Asked to submit with only a "pick any that apply" question open: ask
+          // it, before any click. Anything else still empty goes to the model,
+          // which can answer from the résumé.
+          const open = button ? requiredQuestions(application.form) : [];
+          if (button && open.length && open.every(q => q.group)) reply = "Almost ready to submit. " + missingQuestions("", open.map(q => q.label));
+          else if (button && !open.length) {
             msg.text = "Here's the final preview. Press Submit now on the card when it looks right."; show();
             const out = await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
             // Approved or not, settleSubmit() (end of turn) says what happened and
@@ -1013,7 +1055,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
         } catch (e) {
           if (e?.code === "cancelled" || e?.code === "parked") throw e;
           if (e?.code === "not_job_page") { /* reply already says which page */ } else
-          reply = `I can’t access an application page yet: ${forUser(e?.message || e)} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`;
+          reply = application?.form ? `I couldn’t finish the application in Chrome: ${forUser(e?.message || e)}` : `I can’t access an application page yet: ${forUser(e?.message || e)} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`;
         }
         // The tab was another company's job: open the real posting and read again.
         if (lost && reply == null && pass === 0) { await openPosting(); continue; }
@@ -1102,7 +1144,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     // 6. A Submit went out this turn: Muse finds out whether it went through
     // (the page, then Gmail) and says so itself; the job's status follows.
     await settleSubmit();
-    if (confirmedNote) msg.text = confirmedNote + (msg.text || "");
+    if (confirmedNote && !/^Yes: /.test(msg.text || "")) msg.text = confirmedNote + (msg.text || "");
     // The model repeats old lines like "Gmail isn't connected" without checking.
     // Only when Gmail really worked this turn: a true "reconnect Google" stays.
     const gmailFailedNow = ctx.gmailFailed || (msg.acts || []).some(x => x.tool === "mail_search" && x.error);

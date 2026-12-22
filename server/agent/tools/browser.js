@@ -6,7 +6,7 @@ import { S } from "./schema.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
-import { isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../applicant.js";
+import { isPlaceholder, unanswered, tidyFields, requiredQuestions, checkboxGroup, boxesNamed, DELEGATE } from "../applicant.js";
 import { isCodeStep, codeField } from "../confirm.js";
 
 // Once per turn, before any browser action: back to the tab of the application
@@ -28,13 +28,26 @@ const relay = async (ctx, name, input) => {
 // required field that's still empty. Sensitive fields are never shown.
 const MAX_ROWS = 14;
 // Why a submit didn't go through, from submitAndWatch's report, or "".
+// "invalid" is read just before the click, so it's a prediction; the page moving
+// on, or the server accepting, is what happened (Motive, Dec 22: the page moved
+// on and Motive emailed a confirmation, while Muse said "Not submitted").
 export function refusal(out) {
   if (!out || typeof out !== "object") return "";
+  if (out.ended === "navigated" || out.turbo?.success === true) return "";
   if (out.invalid?.length) return out.invalid.map(i => `${i.field || "a field"}: ${i.message}`).join("; ");
   if (out.turbo && out.turbo.success === false) return `the server answered ${out.turbo.status || "with an error"}${out.errors?.length ? ` (“${out.errors.join("”, “")}”)` : ""}`;
   if (out.errors?.length) return `the page shows: “${out.errors.join("”, “")}”`;
   if (out.submitEvent === false && out.ended === "timeout") return "the form never submitted (the click didn't start a submission)";
   return "";
+}
+// Without the "check this box" messages for a "pick any" question that already
+// has a box ticked: the browser asks for all ten, the site needs one.
+export function realInvalid(invalid, form) {
+  const name = t => String(t || "").replace(/[\s*]+$/, "").trim().toLowerCase();
+  const boxes = (form?.fields || []).filter(checkboxGroup);
+  const answered = new Set(boxes.filter(b => b.checked).map(checkboxGroup));
+  const fine = new Set(boxes.filter(b => answered.has(checkboxGroup(b))).map(b => name(b.label)));
+  return (invalid || []).filter(i => !fine.has(name(i.field)));
 }
 // What a site says after taking an application.
 const CONFIRMED = /\b(?:thank you for (?:applying|your (?:application|interest))|application (?:has been |was )?(?:submitted|received|sent)|we(?:'ve| have) received your application|successfully (?:submitted|applied)|you(?:'ve| have) applied)\b/i;
@@ -80,7 +93,7 @@ export function submitSummary(form, selector) {
   const filled = fields.filter(f => shown(f));
   for (const f of filled.slice(0, MAX_ROWS)) rows.push([label(f), f.type === "file" ? `${shown(f)} (attached)` : shown(f).slice(0, 80)]);
   if (filled.length > MAX_ROWS) rows.push(["…", `and ${filled.length - MAX_ROWS} more filled fields`]);
-  const missing = fields.filter(f => f.required && !shown(f)).map(label);
+  const missing = requiredQuestions({ fields }).map(label);
   if (missing.length) rows.push(["Still empty (required)", missing.join(", ")]);
   if (!filled.length) rows.push(["Filled", "Nothing filled yet"]);
   return rows;
@@ -231,8 +244,14 @@ export default {
         const out = await relay(ctx, "browser_click", { selector: String(selector), watch: submits });
         if (!submits) return out;
         // What the site answered (extension 0.9.0+): say exactly why it didn't go.
-        const why = refusal(out);
-        if (why) { h.act(`clicked Submit; the site didn't accept it: ${why}`); return { ...out, submitted: false, reason: why, note: `The site did not accept the application: ${why}. Fix that (browser_fill) and submit again, or tell the user exactly this.` }; }
+        const why = refusal(out?.invalid ? { ...out, invalid: realInvalid(out.invalid, form) } : out);
+        // The page outranks the report: a thank-you with the form gone means it went.
+        let went = false;
+        if (why) {
+          const seen = await relay(ctx, "browser_snapshot", {}).catch(() => null);
+          went = CONFIRMED.test(`${seen?.title || ""} ${String(seen?.text || "").slice(0, 6000)}`) && !filledCount(await relay(ctx, "browser_fields", {}).catch(() => form));
+        }
+        if (why && !went) { h.act(`clicked Submit; the site didn't accept it: ${why}`); return { ...out, submitted: false, reason: why, note: `The site did not accept the application: ${why}. Fix that (browser_fill) and submit again, or tell the user exactly this.` }; }
         // Did it go through? Read the page again: a confirmation, or the form
         // still there (often with a required field it rejected).
         // Sites often show their thank-you a few seconds later: look for ~10s.
@@ -250,7 +269,7 @@ export default {
         }
         h.act("clicked Submit; no confirmation on the page yet");
         const still = await relay(ctx, "browser_fields", {}).catch(() => null);
-        const missing = (still?.fields || []).filter(f => f.required && !f.sensitive && !(f.attached || f.checked || String(f.value || "").trim())).map(f => f.label || f.selector);
+        const missing = requiredQuestions(still).map(f => f.label || f.selector);
         return { ...out, submitted: "unconfirmed", page: pageName(after), still_required: missing,
           note: missing.length ? `The form is still there and these required fields are empty: ${missing.join(", ")}. Fill them (browser_fill), then submit again; tell the user it hasn't gone through yet.` : "No confirmation on the page yet. Tell the user to check the tab (or their email) for the site's confirmation; don't say it was submitted." };
       } }

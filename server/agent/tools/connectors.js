@@ -1,6 +1,7 @@
 // Connectors: Gmail, Google Calendar (server/google.js; OAuth tokens stay in the
 // HttpOnly cookie of the request that started the turn) and Contacts (user_state).
 // A connector's tools are offered only while it is connected.
+import { companyKeys, confirmationQuery } from "../confirm.js";
 import { randomBytes } from "node:crypto";
 import { S } from "./schema.js";
 
@@ -45,6 +46,15 @@ const mail = [
       const wider = !out.messages.length ? broaden(q) : "";
       if (wider) { out = await ctx.services.google("mail/search", { query: wider }); h.act(`${out.messages.length} Gmail messages (searched “${wider}”)`); }
       else h.act(`${out.messages.length} Gmail messages`);
+      // "application confirmation" while an application is open: Gmail matched
+      // shop promotions and missed "Thank you for applying to Motive", already
+      // there (Dec 22). Look by the company's name too, its mail first.
+      const job = ctx.applyingTo;
+      if (job?.company && /\b(?:appl(?:y|ied|ying|ication)|confirm)/i.test(q) && !/\b(?:from|subject):/i.test(q) && !companyKeys(job).some(k => q.toLowerCase().replace(/[^a-z0-9]/g, "").includes(k))) {
+        const about = await ctx.services.google("mail/search", { query: confirmationQuery(job) }).catch(() => null);
+        const ids = new Set((about?.messages || []).map(m => m.id));
+        if (ids.size) return [...about.messages, ...out.messages.filter(m => !ids.has(m.id))];
+      }
       return out.messages;
     } },
   { name: "mail_read", parallel: true, connector: "mail", writes: false, description: "Gmail connector. Read one Gmail message in full by id.", inputSchema: { type: "object", properties: { id: S }, required: ["id"] },

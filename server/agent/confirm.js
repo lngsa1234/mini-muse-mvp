@@ -8,6 +8,8 @@
  * stayed "drafted". Gmail was connected the whole time.
  */
 
+import { boardSlug } from "../../public/js/agent/jobpage.js";
+
 const squash = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // What a confirmation email says.
@@ -22,8 +24,14 @@ export function companyKeys(job) {
     const name = host.split(".")[0];
     if (name.length >= 3 && !/greenhouse|lever|ashbyhq|myworkdayjobs|workday|smartrecruiters|icims|jobvite|workable/.test(name)) keys.add(squash(name));
   } catch {}
+  // "gomotive" in job-boards.greenhouse.io/gomotive is often its email domain too.
+  if (squash(boardSlug(job?.url)).length >= 3) keys.add(squash(boardSlug(job.url)));
   return [...keys];
 }
+
+// Is the company named here, from the start of a word? "motive" is in
+// "Motive" and "motive.com", not in "automotive".
+const named = (text, keys) => keys.some(k => new RegExp(`(?<![a-z0-9])${[...k].join("[^a-z0-9]*")}`, "i").test(String(text || "")));
 
 // The company's confirmation among Gmail messages, sent since the submit.
 export function findConfirmation(messages, job, since) {
@@ -31,8 +39,7 @@ export function findConfirmation(messages, job, since) {
   const after = since ? new Date(since).getTime() - 5 * 60_000 : 0;
   return (messages || []).find(m => {
     if (after && m.date && new Date(m.date).getTime() < after) return false;
-    const who = squash(`${m.from} ${m.subject} ${m.preview}`);
-    return keys.some(k => who.includes(k)) && CONFIRMATION.test(`${m.subject} ${m.preview}`);
+    return named(`${m.from} ${m.subject} ${m.preview}`, keys) && CONFIRMATION.test(`${m.subject} ${m.preview}`);
   }) || null;
 }
 
@@ -71,7 +78,7 @@ export function codeIn(text) {
 export function findCodeEmail(messages, job, since) {
   const keys = companyKeys(job);
   const after = since ? new Date(since).getTime() - 10 * 60_000 : 0;
-  return (messages || []).filter(m => (!after || !m.date || new Date(m.date).getTime() >= after) && keys.some(k => squash(`${m.from} ${m.subject} ${m.preview}`).includes(k)) && /code/i.test(`${m.subject} ${m.preview}`) && codeIn(`${m.subject} ${m.preview}`))
+  return (messages || []).filter(m => (!after || !m.date || new Date(m.date).getTime() >= after) && named(`${m.from} ${m.subject} ${m.preview}`, keys) && /code/i.test(`${m.subject} ${m.preview}`) && codeIn(`${m.subject} ${m.preview}`))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
 }
 export const codeQuery = job => `newer_than:1d (${companyKeys(job).map(k => `"${k}"`).join(" OR ") || "application"}) code`;
