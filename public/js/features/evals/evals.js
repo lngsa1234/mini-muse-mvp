@@ -73,7 +73,7 @@ function attentionCard(b) {
   const item = (kind, to, title, text, attrs = "") => `<button class="ev-row ev-wrap" data-ev-tab="${to}"${attrs}><div class="r1"><span class="dot ${kind}"></span><span class="nm">${esc(title)}</span></div><div class="r2">${esc(text)}</div></button>`;
   const items = [
     failing.length && item("err", "tests", `${plural(failing.length, "test")} failing`, names(failing), ` data-filter="attention"`),
-    top && item("err", "failures", `Most common problem: ${top.title.charAt(0).toLowerCase() + top.title.slice(1)}`, `${top.week} in real chats this week, ${top.priorWeek} the week before. Mostly ${top.areas[0].area}.`, ` data-cause="${esc(top.id)}"`),
+    top && item("err", "failures", `Most common problem: ${top.title.charAt(0).toLowerCase() + top.title.slice(1)}`, `This week: ${weekly(top, b.modes).text} of real chat turns. Mostly ${top.areas[0].area}.`, ` data-cause="${esc(top.id)}"`),
     flaky.length && item("wait", "tests", `${plural(flaky.length, "flaky test")}`, names(flaky), ` data-filter="attention"`),
     drafts.length && item("wait", "tests", `${plural(drafts.length, "golden test draft")} not running yet`, names(drafts)),
     b.pendingReview && item("wait", "runs", `${b.pendingReview} waiting for your review`, "Graded chats and judged replies from the last 7 days. Open a run and mark each one pass or fail.")
@@ -180,11 +180,18 @@ function runRows(runs) {
 const ago = t => { const midnight = x => new Date(x).setHours(0, 0, 0, 0), d = Math.round((midnight(Date.now()) - midnight(t)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+// This week against the week before, as shares of the turns graded in each:
+// the number graded changes a lot (20 one week, 57 the other), so counts mislead.
+// Called up or down only from 2 failures and 5 points; less is likely chance.
+function weekly(x, m) {
+  const now = m?.weekTurns ? x.week / m.weekTurns : null, was = m?.priorTurns ? x.priorWeek / m.priorTurns : null;
+  const d = now == null || was == null ? 0 : now - was, clear = Math.abs(d) >= 0.05 && Math.max(x.week, x.priorWeek) >= 2;
+  return { now, was, dir: clear ? (d > 0 ? "up" : "down") : "flat", text: now == null ? "nothing graded" : `${x.week} of ${m.weekTurns} (${pct(now)})${was == null ? "" : `, ${clear ? (d > 0 ? "up from" : "down from") : "was"} ${pct(was)}`}` };
+}
 function causeTrend(g) {
   if (g.testsFailing) return `<span class="ev-badge bad">${plural(g.testsFailing, "test")} failing now</span>`;
-  if (!g.week) return `<span class="ev-badge good">not in real chats this week</span>`;
-  if (g.week > g.priorWeek) return `<span class="ev-badge bad">${g.week} in chats this week, up from ${g.priorWeek}</span>`;
-  return `<span class="ev-badge">${g.week} in chats this week, ${g.week < g.priorWeek ? "down from" : "same as"} ${g.priorWeek}</span>`;
+  const w = weekly(g, board.modes);
+  return `<span class="ev-badge ${{ up: "bad", down: "good", flat: "" }[w.dir]}">this week: ${w.text}</span>`;
 }
 
 // One bar per cause, longest first: real chats and tests stacked. A row opens
@@ -200,12 +207,26 @@ function failuresChart(groups) {
     <p class="note">A test that failed many times counts once. Click a bar to see the details.</p></div>`;
 }
 
+// Failure mode analysis: mode, its causes, and how often each occurs in real chats.
+function modesCard(b) {
+  const m = b.modes;
+  if (!m?.modes.length) return "";
+  const often = x => `<b>${x.n}</b> <span class="muted">of ${m.turns} (${pct(x.rate)})</span>`;
+  const trend = x => { const w = weekly(x, m); return w.dir === "up" ? `<span class="ev-why">${w.text}</span>` : w.text; };
+  return `<section class="ev-card" id="evModes"><div class="ev-head"><h3>Failure mode analysis</h3><span class="note">${m.turns} graded real chat turns, last ${b.days} days</span></div>
+    <div class="ev-scroll"><table class="ev-table ev-modes"><thead><tr><th scope="col">Failure mode and cause</th><th scope="col">Occurrence</th><th scope="col">This week</th></tr></thead>
+    ${m.modes.map(x => `<tbody><tr class="mode"><th scope="rowgroup">${esc(x.title)}<div class="muted">Action: ${esc(x.action)}</div></th><td>${often(x)}</td><td>${trend(x)}</td></tr>
+      ${x.causes.map(c => `<tr><td><button class="ev-link" data-ev-open="${esc(c.latest.runId + "|" + c.latest.id)}" aria-label="${esc(`${c.title}: open the latest example`)}">${esc(c.title)}</button></td><td>${often(c)}</td><td>${trend(c)}</td></tr>`).join("")}</tbody>`).join("")}</table></div>
+    <p class="note">Occurrence counts every graded turn, passed ones too. Each failed turn has one mode and one likely cause. This week has ${plural(m.weekTurns, "graded turn")} and the week before ${m.priorTurns}, so weeks are compared by share, and small changes may be chance. Choose a cause to open its latest example.</p>
+  </section>`;
+}
+
 // Which part of Muse real-chat failures most likely came from.
 function sourcesCard(b, example) {
   const s = b.sources;
   if (!s?.list.length) return "";
   const max = s.list[0].count;
-  return `<section class="ev-card" id="evSources"><div class="ev-head"><h3>Where they came from</h3><span class="note">likely source of ${plural(s.total, "failed real chat turn")}, last ${b.days} days</span></div>
+  return `<section class="ev-card" id="evSources"><div class="ev-head"><h3>Failure causes</h3><span class="note">where it most likely came from, ${plural(s.total, "failed real chat turn")}, last ${b.days} days</span></div>
     <div class="ev-chartbox">${s.list.map(g => { const on = openSource === g.id; return `<button class="ev-bar${on ? " on" : ""}" data-ev-source="${esc(g.id)}" aria-expanded="${on}" aria-label="${esc(`${g.title}: ${g.count} of ${s.total}, ${g.week} this week. Show details.`)}">
       <span class="lb">${esc(g.title)}</span>
       <span class="tr"><span class="fill" style="width:${(g.count / max) * 100}%"><i class="chat" style="flex-grow:1" title="${esc(`${g.count} of ${s.total}, ${g.week} this week`)}"></i></span><b>${g.count}</b></span>
@@ -229,8 +250,9 @@ function failuresCard(b) {
       ${draft?.resultId === x.id && draft.at === where ? draftForm() : ""}
     </div>`;
   };
-  return `<section class="ev-card" id="evFailChart"><div class="ev-head"><h3>Failures by cause</h3><span class="note">last ${b.days} days</span></div>${failuresChart(groups)}</section>
+  return `<section class="ev-card" id="evFailChart"><div class="ev-head"><h3>Failure modes</h3><span class="note">what went wrong, last ${b.days} days</span></div>${failuresChart(groups)}</section>
   ${sourcesCard(b, example)}
+  ${modesCard(b)}
   <section class="ev-card" id="evFailures"><div class="ev-head"><h3>Details</h3><span class="note">biggest current problems first</span></div>
     ${groups.map(g => { const on = openCause === g.id; return `<div class="ev-cause${on ? " open" : ""}">
       <button class="ev-row" data-ev-cause="${esc(g.id)}" aria-expanded="${on}">

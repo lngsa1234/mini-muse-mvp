@@ -150,6 +150,35 @@ export function failureSources(results, { now = Date.now() } = {}) {
   return { list, total: list.reduce((n, s) => n + s.count, 0), unknown };
 }
 
+/*
+ * Failure mode analysis over real chats: each failure mode (what went wrong,
+ * CAUSES above) by cause (where it came from, SOURCES), with how often it
+ * occurs. Occurrence is out of every graded turn, passes included, so it reads
+ * as "1 in 10 chats" and doesn't grow just because more turns were graded.
+ */
+export function failureModes(results, { now = Date.now() } = {}) {
+  const week = now - 7 * DAY, before = now - 14 * DAY;
+  const turns = results.filter(r => r.tier === "trajectory" && (r.verdict === "pass" || r.verdict === "fail"));
+  const inWeek = r => r.startedAt >= week, inPrior = r => r.startedAt < week && r.startedAt >= before;
+  const occurrence = list => ({ n: list.length, rate: turns.length ? list.length / turns.length : 0, week: list.filter(inWeek).length, priorWeek: list.filter(inPrior).length });
+  const modes = new Map();
+  for (const r of turns.filter(isFailure)) {
+    const mode = causeOf(r), cause = sourceOf(r) || "unknown";
+    if (!modes.has(mode)) modes.set(mode, new Map());
+    const causes = modes.get(mode);
+    if (!causes.has(cause)) causes.set(cause, []);
+    causes.get(cause).push(r);
+  }
+  return {
+    turns: turns.length, weekTurns: turns.filter(inWeek).length, priorTurns: turns.filter(inPrior).length,
+    modes: [...modes].map(([id, causes]) => ({
+      id, title: byId[id].title, action: byId[id].fix, ...occurrence([...causes.values()].flat()),
+      causes: [...causes].map(([c, list]) => ({ id: c, title: SOURCES.find(s => s.id === c)?.title || "Not recorded", ...occurrence(list), latest: { id: list[0].id, runId: list[0].runId } }))
+        .sort((a, b) => b.n - a.n)
+    })).sort((a, b) => b.n - a.n)
+  };
+}
+
 // A run where the test failed, or only passed on a retry.
 const wobbled = r => r.verdict === "fail" || (Number(r.snapshot?.trials) > Number(r.snapshot?.passes)) || (r.snapshot?.flaky_failures || []).length > 0;
 const HISTORY = 10, WINDOW = 10, FLAKY = 2;

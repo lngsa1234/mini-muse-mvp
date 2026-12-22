@@ -184,3 +184,13 @@ test("evals: failure sources show which part of Muse a real chat's failure came 
   await card.locator("[data-ev-draft]").first().click();
   await expect(card.locator("#evdPrompt")).toBeVisible();
 });
+
+test("evals: the failure mode analysis lists mode, cause and occurrence, and a cause opens an example", async ({ page }) => {
+  await open(page, { evals: seedEvals() });
+  await goTo(page, "evals");
+  await evTab(page, "Failures");
+  const card = page.locator("#evModes");
+  await expect(card.locator("tr.mode").first()).toContainText(/\d+ of 168 \(\d+%\)/);
+  await card.locator("[data-ev-open]").first().click();
+  await expect(page.locator("#evRunDetail .ev-detail")).toBeVisible();
+});
