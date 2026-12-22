@@ -19,7 +19,7 @@
  * is unit-tested without a database.
  */
 import { neon } from "@neondatabase/serverless";
-import { failureGroups, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "./eval-insights.js";
+import { failureGroups, failureSources, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "./eval-insights.js";
 
 let _raw = null;
 function raw() {
@@ -212,7 +212,8 @@ export async function loadScoreboard({ days = 30, tz, userId = null } = {}) {
   const runs = await s`select * from eval_runs where started_at >= ${cutoff} order by started_at desc limit 300`;
   const results = await s`
     select id, run_id, tier, case_id, started_at, prompt, verdict, scores, skills, tool_path, summary,
-           author_verdict, issues, jsonb_build_object('trials', snapshot->'trials', 'passes', snapshot->'passes', 'flaky_failures', snapshot->'flaky_failures') as snapshot
+           author_verdict, issues, jsonb_build_object('trials', snapshot->'trials', 'passes', snapshot->'passes', 'flaky_failures', snapshot->'flaky_failures',
+             'steps', case when tier = 'trajectory' and verdict = 'fail' then (select jsonb_agg(jsonb_build_object('type', s->'type', 'name', s->'name', 'ok', s->'ok', 'output', case when s->>'ok' = 'false' then left(s->>'output', 200) end)) from jsonb_array_elements(case when jsonb_typeof(snapshot->'steps') = 'array' then snapshot->'steps' else '[]'::jsonb end) s) end) as snapshot
     from eval_results where started_at >= ${cutoff} order by started_at desc limit 5000`;
   const board = scoreboard(runs.map(toRun), results.map(toResult), { days, tz });
   return { ...board, drafts: coveredBy(await listDrafts(userId), board.tests) };
@@ -356,7 +357,7 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
       priorWeek: { passed: passOf(prior), total: prior.length, rate: rate(passOf(prior), prior.length) }
     },
     trend, dimensions, skills, tiers, agreement, worst, pendingReview, planning,
-    failures: failureGroups(results, { now, runs }), tests: testHealth(runs, results),
+    failures: failureGroups(results, { now, runs }), sources: failureSources(results, { now }), tests: testHealth(runs, results),
     runs: runs.slice(0, 40)
   };
 }

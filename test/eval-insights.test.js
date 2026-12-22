@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { causeOf, areaOf, failureGroups, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "../server/eval-insights.js";
+import { causeOf, areaOf, failureGroups, failureSources, sourceOf, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "../server/eval-insights.js";
 import { handleEvalDraft } from "../server/trace.js";
 
 const NOW = Date.parse("2026-12-22T20:00:00Z"), at = d => NOW - d * 86400000;
@@ -70,4 +70,20 @@ test("the draft endpoint suggests, saves, deletes, and says what's wrong", async
   assert.deepEqual((await call({ resultId: "r1", draft: {} })).json, { error: "Add what you said." });
   assert.equal((await call({ remove: "draft:r1" })).status, 200);
   assert.equal((await call({ remove: "x" })).status, 404);
+});
+
+test("a failure's likely source is read from the steps the turn recorded", () => {
+  const model = { type: "model" }, ok = { type: "tool", name: "mail_search", ok: true }, bad = output => ({ type: "tool", name: "x", ok: false, output });
+  const of = (steps, extra) => sourceOf(real("a", 1, "s", { snapshot: { steps }, ...extra }));
+  // From real traces, Dec 13-22.
+  assert.equal(of([ok, bad("Not ready to submit: these required fields are empty")]), "code", "12:47 on Dec 22: no model step");
+  assert.equal(of([model, bad("Mini Muse Browser Bridge is installed but did not respond — reload this tab"), model], { issues: [{ problem: "Used an unknown tool fill_application" }] }), "service", "a real outage outranks the judge's slip");
+  assert.equal(of([model, bad("Bad Request")]), "service");
+  assert.equal(of([model, ok], { issues: [{ problem: "Used an unknown tool fill_application" }] }), "judge");
+  assert.equal(of([model, bad("No document Resume.pdf. Use docs_search")]), "bad_call");
+  assert.equal(of([model]), "no_tool");
+  assert.equal(of([model, ok, model]), "model");
+  assert.equal(of([]), null);
+  const s = failureSources([real("a", 1, "s", { snapshot: { steps: [model] } }), real("b", 9, "s", { snapshot: { steps: [model] } }), real("c", 1, "s"), real("d", 1, "s", { snapshot: { steps: [model] }, authorVerdict: "pass" }), res(1, 1, "golden-a", "fail", { steps: [model] })], { now: NOW });
+  assert.deepEqual([s.total, s.unknown, s.list[0].count, s.list[0].week], [2, 1, 2, 1]);
 });

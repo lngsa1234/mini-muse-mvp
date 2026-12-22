@@ -5,6 +5,8 @@
  *
  *   failureGroups(results)  failures of real turns and fixed tests, grouped by
  *                           cause, with where they happen and the trend
+ *   failureSources(results) failures of real turns by the part of Muse they most
+ *                           likely came from, read from the turn's recorded steps
  *   testHealth(runs, results)  every golden, smoke and plan test: failing,
  *                           flaky, healthy or retired, with its recent history
  *   draftFrom(result)       a starting point for a golden test from a failed turn
@@ -104,6 +106,48 @@ export function failureGroups(results, { now = Date.now(), runs = [] } = {}) {
         .map(r => ({ id: r.id, runId: r.runId, caseId: r.caseId, tier: r.tier, startedAt: r.startedAt, prompt: r.prompt, why: r.summary || r.issues?.[0]?.problem || "", times: r.times || 1 }))
     };
   }).sort((a, b) => b.active - a.active || b.week + b.testsFailing - (a.week + a.testsFailing) || b.count - a.count);
+}
+
+/* ---------- where a failure came from ---------- */
+// Read from the turn's steps, not the judge's opinion, so it's the likely source:
+// a model misled by missing data still counts as the model. Tests don't record
+// their model steps, so this covers real turns only.
+export const SOURCES = [
+  { id: "service", title: "An outside service (Chrome, Gmail)", fix: "Check what really happened after an error, and tell the user which connection to fix.",
+    test: t => t.failed.some(s => /did not respond|didn'?t run the browser tool|bad request|connection has expired|reconnect google|timed out|rate limit|unavailable/i.test(s.output || "")) },
+  { id: "judge", title: "Maybe the judge's mistake", fix: "Open it and mark it Pass if Muse was right.",
+    test: (t, r) => (r.issues || []).some(i => /unknown tool/i.test(i.problem || "")) },
+  { id: "code", title: "Muse's own code", fix: "Fix the rule or message in code: the AI model never ran in these turns.",
+    test: t => !t.models && t.tools.length > 0 },
+  { id: "no_tool", title: "The AI model answered without looking anything up", fix: "Run the first lookup in code when the request needs one.",
+    test: t => t.models > 0 && !t.tools.length },
+  { id: "bad_call", title: "The AI model used a tool the wrong way", fix: "Accept more forms of input, or let code fill in ids and details.",
+    test: t => t.failed.length > 0 },
+  { id: "model", title: "The AI model's choice or wording", fix: "Move the decision into code, or give the model a clearer result to report.", test: t => t.models > 0 }
+];
+export function sourceOf(result) {
+  const steps = Array.isArray(result.snapshot?.steps) ? result.snapshot.steps : [];
+  if (!steps.length) return null;
+  const tools = steps.filter(s => s.type === "tool");
+  const t = { models: steps.filter(s => s.type === "model").length, tools, failed: tools.filter(s => s.ok === false) };
+  return SOURCES.find(s => s.test(t, result))?.id || null;
+}
+export function failureSources(results, { now = Date.now() } = {}) {
+  const week = now - 7 * DAY, groups = new Map();
+  let unknown = 0;
+  for (const r of results) if (r.tier === "trajectory" && isFailure(r)) {
+    const id = sourceOf(r);
+    if (!id) { unknown++; continue; }
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(r);
+  }
+  const list = [...groups].map(([id, rs]) => {
+    const { title, fix } = SOURCES.find(s => s.id === id);
+    return { id, title, fix, count: rs.length, week: rs.filter(r => r.startedAt >= week).length,
+      examples: rs.slice(0, 5).map(r => ({ id: r.id, runId: r.runId, caseId: r.caseId, tier: r.tier, startedAt: r.startedAt, prompt: r.prompt, why: r.summary || "", times: 1,
+        error: (r.snapshot.steps.find(s => s.type === "tool" && s.ok === false) || {}).output || "" })) };
+  }).sort((a, b) => b.count - a.count);
+  return { list, total: list.reduce((n, s) => n + s.count, 0), unknown };
 }
 
 // A run where the test failed, or only passed on a retry.

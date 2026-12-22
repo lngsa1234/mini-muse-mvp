@@ -96,7 +96,7 @@ test("evals: failures are grouped by cause, and a real chat's failure becomes a 
   await goTo(page, "evals");
   await evTab(page, "Failures");
   const card = page.locator("#evFailures");
-  await expect(card).toContainText("Why Muse fails");
+  await expect(card).toContainText("biggest current problems first");
   await card.locator("[data-ev-cause]").first().click();
   await expect(card).toContainText("What usually fixes it");
   await card.locator("[data-ev-draft]").first().click();
@@ -160,4 +160,27 @@ test("evals: on a phone the open tab stays in view", async ({ page }) => {
   await expect(page.locator(".ev-tabs").getByRole("tab", { name: "Runs" })).toBeInViewport({ ratio: 0.95 });
   await expect(page.locator("#evPanel [data-ev-run]").first()).toBeInViewport({ ratio: 0.95 });
   await expect(page.locator("#evPanel table")).toBeVisible();
+});
+
+test("evals: failures are charted by cause, longest first, and a bar opens its cause", async ({ page }) => {
+  await open(page, { evals: seedEvals() });
+  await goTo(page, "evals");
+  await evTab(page, "Failures");
+  const bars = page.locator("#evFailChart [data-ev-bar]"), totals = (await bars.locator("b").allTextContents()).map(Number);
+  expect(totals.length).toBeGreaterThan(1);
+  expect(totals).toEqual([...totals].sort((a, b) => b - a));
+  const id = await bars.last().getAttribute("data-ev-bar");
+  await bars.last().click();
+  await expect(page.locator(`[data-ev-cause="${id}"]`)).toHaveAttribute("aria-expanded", "true");
+});
+
+test("evals: failure sources show which part of Muse a real chat's failure came from", async ({ page }) => {
+  await open(page, { evals: seedEvals() });
+  await goTo(page, "evals");
+  await evTab(page, "Failures");
+  const card = page.locator("#evSources");
+  await card.locator("[data-ev-source]").first().click();
+  await expect(card).toContainText("What usually fixes it");
+  await card.locator("[data-ev-draft]").first().click();
+  await expect(card.locator("#evdPrompt")).toBeVisible();
 });
