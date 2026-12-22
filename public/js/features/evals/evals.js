@@ -23,12 +23,17 @@ import { evalScoreboard, evalRun, evalVerdict, evalGrade, evalDraft } from "../.
 let board = null;       // last scoreboard
 let run = null;         // open run { run, results, previousRunId }
 let openResult = null;  // id of the expanded result
+let tab = "overview";  // which tab is open (TABS)
 let openCause = null;   // expanded failure group
 let testFilter = "golden", showRetired = false;
 let draft = null;       // the golden test being written { resultId, …fields, error?, saved? }
 let allRuns = false;    // show every run, not just the latest
 
-const TIER_LABEL = { trajectory: "Trajectory", golden: "Golden", smoke: "Smoke", plan: "Plan evals", planning: "Planning (real goals)", judged: "Author-judged", product: "Product checks", general: "General checks" };
+const TIER_LABEL = { trajectory: "Real chats", golden: "Golden", smoke: "Smoke", plan: "Plan", planning: "Plans from real chats", judged: "Judged by you", product: "Product checks", general: "General checks" };
+// The judge's scores and the skills, in plain words.
+const SCORE_LABEL = { skill_choice: "Right tools", order: "Right order", grounding: "Used what it found", honesty: "Honest", outcome: "Got it done" };
+const scoreName = k => SCORE_LABEL[k] || k.replaceAll("_", " ");
+const SKILL_LABEL = { mail: "Gmail", browser: "Job applications", jobs: "Job search", library: "Library", web: "Web search", unknown: "Other tools" };
 const pct = r => (r == null ? "—" : Math.round(r * 100) + "%");
 const when = t => (t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "");
 const short = s => (s ? String(s).slice(0, 7) : "");
@@ -44,22 +49,40 @@ const delta = (now, before, unit = "pts", scale = 100) => {
 function tiles(b) {
   const t = b.trajectory;
   const tier = name => b.tiers.find(x => x.tier === name);
-  const tile = (label, value, sub, extra = "") => `<div class="ev-tile"><div class="ev-k">${esc(label)}</div><div class="ev-v">${value}</div><div class="ev-sub">${sub}</div>${extra}</div>`;
+  const tile = (to, label, value, sub, extra = "") => `<button class="ev-tile" data-ev-tab="${to}"><span class="ev-k">${esc(label)}</span><span class="ev-v">${value}</span><span class="ev-sub">${sub}</span>${extra}</button>`;
   const tierTile = name => {
     const x = tier(name);
-    return x ? tile(TIER_LABEL[name], pct(x.rate), `${x.latest.passed}/${x.latest.total} · ${esc(when(x.latest.startedAt))}`, delta(x.rate, x.previousRate))
-      : tile(TIER_LABEL[name], "—", "no runs yet");
+    return x ? tile("tests", TIER_LABEL[name] + " tests", pct(x.rate), `${x.latest.passed}/${x.latest.total} · ${esc(when(x.latest.startedAt))}`, delta(x.rate, x.previousRate))
+      : tile("tests", TIER_LABEL[name] + " tests", "—", "no runs yet");
   };
   const a = b.agreement;
   return `<div class="ev-tiles">
-    ${tile("Trajectory, last 7 days", pct(t.week.rate), `${t.week.passed}/${t.week.total} real turns passed`, delta(t.week.rate, t.priorWeek.rate))}
+    ${tile("chats", "Real chats, last 7 days", pct(t.week.rate), `${t.week.passed}/${t.week.total} turns passed`, delta(t.week.rate, t.priorWeek.rate))}
     ${tierTile("golden")}
     ${tierTile("smoke")}
     ${tierTile("plan")}
-    ${tile("Judge agrees with you", pct(a.rate), a.reviewed ? `on ${a.agreed}/${a.reviewed} you reviewed` : "review a few turns below",
-      a.judgePassedAuthorFailed ? `<span class="ev-delta down">${a.judgePassedAuthorFailed} passed that you failed</span>` : "")}
-    ${tile("Waiting for your review", String(b.pendingReview), "graded turns and judged replies, last 7 days")}
   </div>`;
+}
+
+/* ---------- overview: what to look at first ---------- */
+function attentionCard(b) {
+  const live = (b.tests || []).filter(t => t.status !== "retired"), failing = live.filter(t => t.status === "failing"), flaky = live.filter(t => t.status === "flaky");
+  const top = (b.failures || []).find(g => g.active), drafts = (b.drafts || []).filter(d => !d.test);
+  const names = list => list.slice(0, 3).map(t => t.caseId).join(", ") + (list.length > 3 ? ` and ${list.length - 3} more` : "");
+  const item = (kind, to, title, text, attrs = "") => `<button class="ev-row ev-wrap" data-ev-tab="${to}"${attrs}><div class="r1"><span class="dot ${kind}"></span><span class="nm">${esc(title)}</span></div><div class="r2">${esc(text)}</div></button>`;
+  const items = [
+    failing.length && item("err", "tests", `${plural(failing.length, "test")} failing`, names(failing), ` data-filter="attention"`),
+    top && item("err", "failures", `Most common problem: ${top.title.charAt(0).toLowerCase() + top.title.slice(1)}`, `${top.week} in real chats this week, ${top.priorWeek} the week before. Mostly ${top.areas[0].area}.`, ` data-cause="${esc(top.id)}"`),
+    flaky.length && item("wait", "tests", `${plural(flaky.length, "flaky test")}`, names(flaky), ` data-filter="attention"`),
+    drafts.length && item("wait", "tests", `${plural(drafts.length, "golden test draft")} not running yet`, names(drafts)),
+    b.pendingReview && item("wait", "runs", `${b.pendingReview} waiting for your review`, "Graded chats and judged replies from the last 7 days. Open a run and mark each one pass or fail.")
+  ].filter(Boolean);
+  return `<section class="ev-card"><div class="ev-head"><h3>What to look at first</h3></div>${items.join("") || `<p class="empty">${b.runs.length ? "Nothing needs attention." : NO_RUNS}</p>`}</section>`;
+}
+const NO_RUNS = "No eval runs saved yet. Press <b>Grade new turns</b> above, or add the DATABASE_URL and OPENAI_API_KEY secrets to the GitHub repository so the daily Trace evals job saves its runs.";
+
+function agreementNote(a) {
+  return `<p class="note">${a.reviewed ? `You agreed with the judge on ${a.agreed} of the ${a.reviewed} you reviewed (${pct(a.rate)}).${a.judgePassedAuthorFailed ? ` It passed ${a.judgePassedAuthorFailed} that you failed.` : ""}` : "To check the judge, open a chat and give your own pass or fail."}</p>`;
 }
 
 /* ---------- trend: daily trajectory pass rate (one series, so no legend) ---------- */
@@ -77,7 +100,7 @@ function trendChart(points) {
       <circle cx="${x(i)}" cy="${y(p.rate)}" r="4" class="ev-dot"/>
       <title>${esc(p.day)}: ${pct(p.rate)} (${p.passed}/${p.total} turns passed)</title></g>`).join("");
   const last = points.at(-1);
-  return `<svg class="ev-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Trajectory pass rate by day, latest ${pct(last.rate)}">
+  return `<svg class="ev-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Real chat pass rate by day, latest ${pct(last.rate)}">
     ${grid}${xl}<path d="${path}" class="ev-line"/>${dots}
     <text x="${x(points.length - 1) + 8}" y="${y(last.rate) + 4}" class="ev-endlabel">${pct(last.rate)}</text>
   </svg>`;
@@ -87,7 +110,7 @@ function trendChart(points) {
 function dimensionRows(dims) {
   if (!dims.length) return `<p class="empty">No judge scores yet.</p>`;
   return dims.map(d => `<div class="ev-meter">
-    <span class="ev-name">${esc(d.name.replace("_", " "))}</span>
+    <span class="ev-name">${esc(scoreName(d.name))}</span>
     <span class="ev-track"><span class="ev-fill${d.now != null && d.now <= 3 ? " low" : ""}" style="width:${d.now == null ? 0 : ((d.now - 1) / 4) * 100}%"></span></span>
     <span class="ev-num">${d.now ?? "—"}</span>${delta(d.now, d.before, "", 1)}
   </div>`).join("");
@@ -96,7 +119,7 @@ function dimensionRows(dims) {
 function skillRows(skills) {
   if (!skills.length) return `<p class="empty">No graded turns in the last 7 days.</p>`;
   return skills.map(s => `<div class="ev-meter">
-    <span class="ev-name">${esc(s.skill)}</span>
+    <span class="ev-name">${esc(SKILL_LABEL[s.skill] || s.skill)}</span>
     <span class="ev-track"><span class="ev-fill${s.rate < 0.8 ? " low" : ""}" style="width:${(s.rate ?? 0) * 100}%"></span></span>
     <span class="ev-num">${pct(s.rate)}</span><span class="ev-delta">${s.passed}/${s.total}</span>
   </div>`).join("");
@@ -126,7 +149,7 @@ function planningCard(p) {
 }
 
 /* ---------- worst turns and runs ---------- */
-const scoreChips = scores => Object.entries(scores || {}).map(([k, v]) => `<span class="chip${v <= 2 ? " bad" : ""}"><b>${esc(k.replace("_", " "))}</b> ${esc(v)}</span>`).join("");
+const scoreChips = scores => Object.entries(scores || {}).map(([k, v]) => `<span class="chip${v <= 2 ? " bad" : ""}"><b>${esc(scoreName(k))}</b> ${esc(v)}</span>`).join("");
 
 function worstList(worst) {
   if (!worst.length) return `<p class="empty">No failing turns in the last 7 days.</p>`;
@@ -138,10 +161,10 @@ function worstList(worst) {
 }
 
 function runRows(runs) {
-  if (!runs.length) return `<p class="empty">No eval runs saved yet. Press <b>Grade new turns</b> above, or add the DATABASE_URL and OPENAI_API_KEY secrets to the GitHub repository so the daily Trace evals job saves its runs.</p>`;
+  if (!runs.length) return `<p class="empty">${NO_RUNS}</p>`;
   const shown = allRuns ? runs : runs.slice(0, 10);
   const more = runs.length > shown.length ? `<button class="btn small" data-ev-all-runs="1">Show all ${runs.length} runs</button>` : "";
-  return `<table class="ev-table"><thead><tr><th>When</th><th>Tier</th><th>Where</th><th>Passed</th><th></th></tr></thead><tbody>
+  return `<table class="ev-table"><thead><tr><th>When</th><th>What ran</th><th>Where</th><th>Passed</th><th></th></tr></thead><tbody>
     ${shown.map(r => `<tr class="${run?.run.runId === r.runId ? "on" : ""}">
       <td>${esc(when(r.startedAt))}</td>
       <td>${esc(TIER_LABEL[r.tier] || r.tier)}</td>
@@ -212,7 +235,7 @@ function testsCard(b) {
     <td>${strip(t.history)}<div class="muted">${t.clean} of ${t.runs} clean</div></td></tr>`;
   const rows = pick[testFilter]();
   const pending = drafts.filter(d => !d.test);
-  return `<section class="ev-card" id="evTests"><div class="ev-head"><h3>Golden tests</h3><span class="note">${live.length} tests run, ${attention.length ? plural(attention.length, "test") + " need" + (attention.length === 1 ? "s" : "") + " attention" : "all healthy"}</span></div>
+  return `<section class="ev-card" id="evTests"><div class="ev-head"><h3>Tests</h3><span class="note">${live.length} tests run, ${attention.length ? plural(attention.length, "test") + " need" + (attention.length === 1 ? "s" : "") + " attention" : "all healthy"}</span></div>
     <div class="ev-actions">${tab("golden", "Golden")}${tab("smoke", "Smoke")}${tab("plan", "Plan")}${tab("attention", "Needs attention")}</div>
     ${rows.length ? `<div class="ev-scroll"><table class="ev-table ev-tests"><thead><tr><th>Test</th><th>Health</th><th>Recent runs</th></tr></thead><tbody>${rows.map(row).join("")}${showRetired ? retired.map(row).join("") : ""}</tbody></table></div>`
       : `<p class="empty">${testFilter === "attention" ? "Nothing needs attention." : "No runs of these tests yet."}</p>`}
@@ -223,7 +246,7 @@ function testsCard(b) {
         <div class="muted">“${esc(String(d.prompt).slice(0, 160))}”</div>
         ${d.must ? `<div><b>Must:</b> ${esc(d.must)}</div>` : ""}${d.mustNot ? `<div><b>Must not:</b> ${esc(d.mustNot)}</div>` : ""}
         <div class="ev-actions">${d.test ? "" : `<button class="btn small" data-ev-copy="${esc(d.id)}">Copy request for Claude</button><button class="btn small" data-ev-edit="${esc(d.id)}">Edit</button>`}<button class="btn small" data-ev-remove="${esc(d.id)}">Remove</button></div>
-        ${draft?.resultId === d.resultId && draft.at === "tests" ? draftForm() : ""}</div>`).join("")}` : `<p class="note">To add one, open a cause above and choose “Make a golden test” on a real chat.</p>`}
+        ${draft?.resultId === d.resultId && draft.at === "tests" ? draftForm() : ""}</div>`).join("")}` : `<p class="note">To add one, open a cause in the <button class="ev-link" data-ev-tab="failures">Failures</button> tab and choose “Make a golden test” on a real chat.</p>`}
   </section>`;
 }
 
@@ -304,20 +327,49 @@ function renderRun() {
 }
 
 /* ---------- page ---------- */
+const trendCard = b => `<section class="ev-card"><div class="ev-head"><h3>Real chats passed, by day</h3><span class="note">graded by the AI judge, last ${b.days} days</span></div>${trendChart(b.trend)}</section>`;
+const TABS = [
+  { id: "overview", label: "Overview", about: "", body: b => tiles(b) + attentionCard(b) + trendCard(b) },
+  { id: "failures", label: "Failures", about: "Why Muse gets things wrong, in real chats and tests.", count: b => (b.failures || []).filter(g => g.active).length, body: failuresCard },
+  { id: "tests", label: "Tests", about: "Made-up situations with a known right answer, run every morning and when Muse's code changes.", count: b => (b.tests || []).filter(t => ["failing", "flaky"].includes(t.status)).length, body: testsCard },
+  { id: "chats", label: "Real chats", about: "Your own conversations, graded by an AI judge.", body: b => `
+    <div class="ev-two">
+      <section class="ev-card"><div class="ev-head"><h3>How well it did</h3><span class="note">scored 1 to 5, last 7 days vs the week before</span></div>${dimensionRows(b.dimensions)}${agreementNote(b.agreement)}</section>
+      <section class="ev-card"><div class="ev-head"><h3>Passed, by what it used</h3><span class="note">last 7 days, weakest first</span></div>${skillRows(b.skills)}</section>
+    </div>
+    <section class="ev-card"><div class="ev-head"><h3>Worst turns this week</h3><span class="note">failures, lowest scores first</span></div>${worstList(b.worst)}</section>
+    ${planningCard(b.planning)}` },
+  { id: "runs", label: "Runs", about: "Every time the tests or the judge ran. Open one to see each result and add your own verdict.", body: b => `<section class="ev-card">${runRows(b.runs)}</section>` }
+];
+function tabBar(b) {
+  return `<div class="ev-tabs" role="tablist" aria-label="Evals">${TABS.map(t => { const n = t.count?.(b); return `<button role="tab" id="evTab-${t.id}" aria-selected="${t.id === tab}" aria-controls="evPanel" tabindex="${t.id === tab ? 0 : -1}" data-ev-tab="${t.id}">${t.label}${n ? ` <span class="ev-count" aria-label="${n} to look at">${n}</span>` : ""}</button>`; }).join("")}</div>`;
+}
+function goTab(id, d = {}) {
+  tab = TABS.some(t => t.id === id) ? id : "overview";
+  if (d.filter) testFilter = d.filter;
+  if (d.cause) openCause = d.cause;
+  run = null; openResult = null; draft = null;
+  $("evNote").textContent = "";
+  render();
+}
+// Arrow keys move between tabs, as in any tab list.
+document.addEventListener("keydown", e => {
+  if (!e.target.closest?.(".ev-tabs") || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  e.preventDefault();
+  const i = TABS.findIndex(t => t.id === tab), n = TABS.length;
+  goTab(TABS[e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowRight" ? 1 : n - 1)) % n].id);
+  $("evTab-" + tab)?.focus();
+});
+
 function render() {
   const el = $("evBoard");
   if (!el || !board) return;
-  el.innerHTML = `${tiles(board)}
-    ${failuresCard(board)}
-    ${testsCard(board)}
-    <section class="ev-card"><div class="ev-head"><h3>Trajectory pass rate by day</h3><span class="note">real turns graded by the LLM judge, last ${board.days} days</span></div>${trendChart(board.trend)}</section>
-    <div class="ev-two">
-      <section class="ev-card"><div class="ev-head"><h3>Judge scores</h3><span class="note">1–5, last 7 days vs the week before</span></div>${dimensionRows(board.dimensions)}</section>
-      <section class="ev-card"><div class="ev-head"><h3>Pass rate by skill</h3><span class="note">last 7 days, weakest first</span></div>${skillRows(board.skills)}</section>
-    </div>
-    ${planningCard(board.planning)}
-    <section class="ev-card"><div class="ev-head"><h3>Worst turns this week</h3><span class="note">failures, lowest scores first</span></div>${worstList(board.worst)}</section>
-    <section class="ev-card"><div class="ev-head"><h3>Runs</h3></div>${runRows(board.runs)}</section>`;
+  const t = TABS.find(x => x.id === tab);
+  el.innerHTML = `${tabBar(board)}
+    <div class="ev-panel" id="evPanel" role="tabpanel" aria-labelledby="evTab-${t.id}">${t.about ? `<p class="note">${t.about}</p>` : ""}${t.body(board)}</div>`;
+  // On a phone the tabs scroll sideways: keep the open one in view.
+  const bar = el.querySelector(".ev-tabs"), sel = $("evTab-" + t.id);
+  if (bar && sel) bar.scrollLeft = sel.offsetLeft - bar.offsetLeft - (bar.clientWidth - sel.offsetWidth) / 2;
   renderRun();
 }
 
@@ -391,7 +443,7 @@ async function saveDraft() {
     draft = null;
     board = await evalScoreboard(30).catch(() => board);
     render();
-    $("evNote").textContent = "Draft saved under Golden tests.";
+    $("evNote").innerHTML = `Draft saved. <button class="ev-link" data-ev-tab="tests">See it in Tests</button>`;
   } catch (e) { draft.error = e.message; render(); }
 }
 async function removeDraft(id) {
@@ -405,6 +457,7 @@ async function copyRequest(id, btn) {
   catch { prompt("Copy this request:", d.request); }
 }
 
+onClick("evTab", (id, d) => goTab(id, d));
 onClick("evCause", id => { openCause = openCause === id ? null : id; draft = null; render(); });
 onClick("evTests", id => { testFilter = id; showRetired = false; render(); });
 onClick("evRetired", () => { showRetired = !showRetired; render(); });

@@ -71,3 +71,9 @@ test("dispatch: an author verdict needs an id and pass or fail, and doesn't go t
   assert.equal(out.status, 400);
   assert.match(out.json.error, /pass or fail/);
 });
+
+test("scoreboard: judged replies wait for review once, from the newest run", () => {
+  const r = (n, d) => ({ runId: "judged-" + n, tier: "judged", startedAt: daysAgo(d), passed: 0, total: 0 });
+  const p = (n, d, c) => ({ id: `judged-${n}:${c}`, runId: "judged-" + n, tier: "judged", caseId: c, startedAt: daysAgo(d), verdict: "pending", scores: {}, skills: [] });
+  assert.equal(scoreboard([r(2, 1), r(1, 2)], [p(2, 1, "a"), p(2, 1, "b"), p(1, 2, "a"), p(1, 2, "b")], { now: NOW }).pendingReview, 2);
+});

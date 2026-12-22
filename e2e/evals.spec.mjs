@@ -54,25 +54,31 @@ export function seedEvals() {
   return { runs, results };
 }
 
+const evTab = (page, name) => page.locator(".ev-tabs").getByRole("tab", { name }).click();
+
 test("evals: the scoreboard shows the week's trajectory pass rate, the latest golden and smoke runs, and judge agreement", async ({ page }) => {
   await open(page, { evals: seedEvals() });
   await goTo(page, "evals");
   const tiles = page.locator(".ev-tile");
-  await expect(tiles.nth(0)).toContainText("Trajectory, last 7 days");
+  await expect(tiles.nth(0)).toContainText("Real chats, last 7 days");
   await expect(tiles.nth(1)).toContainText("0%");          // golden-b failed
   await expect(tiles.nth(2)).toContainText("4/5");
-  await expect(tiles.nth(4)).toContainText("Judge agrees with you");
   await expect(page.locator(".ev-chart")).toBeVisible();
+  await evTab(page, "Real chats");
+  await expect(page.locator("#evPanel")).toContainText("You agreed with the judge");
   await expect(page.locator(".ev-meter .ev-name").first()).toBeVisible();
 });
 
 test("evals: a golden run shows what newly fails against the previous run, and you can grade a turn", async ({ page }) => {
   await open(page, { evals: seedEvals() });
   await goTo(page, "evals");
+  await evTab(page, "Runs");
   await page.locator('[data-ev-run="smoke-b"]').click();
   await expect(page.locator("#evRunDetail")).toContainText("1 newly failing, 1 fixed");
   await expect(page.locator("#evRunDetail .ev-result").first()).toContainText("newly failing");
 
+  await evTab(page, "Real chats");
+  await expect(page.locator("#evRunDetail")).toBeEmpty();
   await page.locator(".ev-row[data-ev-open]").first().click();
   await expect(page.locator(".ev-detail")).toContainText("Judge:");
   await page.locator(".ev-detail [data-ev-pass]").click();
@@ -88,6 +94,7 @@ test("evals: with nothing saved yet, it says how runs get saved", async ({ page 
 test("evals: failures are grouped by cause, and a real chat's failure becomes a golden test draft", async ({ page }) => {
   await open(page, { evals: seedEvals() });
   await goTo(page, "evals");
+  await evTab(page, "Failures");
   const card = page.locator("#evFailures");
   await expect(card).toContainText("Why Muse fails");
   await card.locator("[data-ev-cause]").first().click();
@@ -99,9 +106,10 @@ test("evals: failures are grouped by cause, and a real chat's failure becomes a 
   await page.locator("#evdPrompt").fill("Put my interview on the calendar");
   await page.locator("#evdName").fill("reads the email first");
   await page.locator("[data-ev-draft-save]").click();
+  await expect(card).toContainText("golden test drafted");
+  await page.locator("#evNote [data-ev-tab]").click();
   const tests = page.locator("#evTests");
   await expect(tests).toContainText("golden-reads-the-email-first");
-  await expect(card).toContainText("golden test drafted");
   await tests.locator("[data-ev-edit]").click();
   await page.locator("#evdMust").fill("Read the email before adding the event");
   await page.locator("[data-ev-draft-save]").click();
@@ -114,6 +122,7 @@ test("evals: failures are grouped by cause, and a real chat's failure becomes a 
 test("evals: each golden test shows its health, history and why it fails", async ({ page }) => {
   await open(page, { evals: seedEvals() });
   await goTo(page, "evals");
+  await evTab(page, "Tests");
   const tests = page.locator("#evTests");
   await expect(tests.locator("tbody tr")).toHaveCount(1);
   await expect(tests).toContainText("failing");
@@ -124,4 +133,30 @@ test("evals: each golden test shows its health, history and why it fails", async
   await expect(tests.locator("tbody tr")).toHaveCount(2);
   await tests.locator("tbody .ev-link").first().click();
   await expect(page.locator("#evRunDetail .ev-detail")).toBeVisible();
+});
+
+test("evals: the overview points to what needs attention, and tabs work from the keyboard", async ({ page }) => {
+  await open(page, { evals: seedEvals() });
+  await goTo(page, "evals");
+  const panel = page.locator("#evPanel"), tab = n => page.locator(".ev-tabs").getByRole("tab", { name: n });
+  await expect(panel).toContainText("What to look at first");
+  await panel.locator("[data-cause]").click();
+  await expect(tab("Failures")).toHaveAttribute("aria-selected", "true");
+  await expect(panel).toContainText("What usually fixes it");
+  await tab("Failures").press("ArrowRight");
+  await expect(tab("Tests")).toBeFocused();
+  await expect(page.locator("#evTests")).toBeVisible();
+  await expect(page.locator("#evFailures")).toHaveCount(0);
+  await tab("Overview").click();
+  await panel.locator("[data-filter]").first().click();
+  await expect(page.locator('[data-ev-tests="attention"]')).toHaveAttribute("aria-pressed", "true");
+});
+
+test("evals: on a phone the open tab stays in view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, { evals: seedEvals() });
+  await page.locator('[data-tab="evals"]').click();
+  await page.locator(".ev-tabs").getByRole("tab", { name: "Runs" }).click();
+  await expect(page.locator(".ev-tabs").getByRole("tab", { name: "Runs" })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#evPanel table")).toBeVisible();
 });

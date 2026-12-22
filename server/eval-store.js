@@ -345,8 +345,9 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
     recent: live.filter(r => r.startedAt >= week).slice(0, 8).map(({ id, runId, caseId, startedAt, prompt, verdict, scores, summary }) => ({ id, runId, caseId, startedAt, prompt, verdict, scores, summary }))
   };
 
+  // The judged replies repeat every run: only the newest run's need a look.
   const pendingReview = results.filter(r => r.startedAt >= week &&
-    ((r.tier === "trajectory" && graded(r) && !r.authorVerdict) || (r.tier === "judged" && r.verdict === "pending"))).length;
+    ((r.tier === "trajectory" && graded(r) && !r.authorVerdict) || (r.tier === "judged" && r.verdict === "pending" && (!latest.judged || r.runId === latest.judged.runId)))).length;
 
   return {
     days,
