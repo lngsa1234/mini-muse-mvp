@@ -10,6 +10,7 @@
  *   isPlaceholder(value)    -> "[Your Email]", "your phone", "example.com"…
  */
 
+import { isFollowUp } from "./estimates.js";
 import { cleanProfile, withoutLinks } from "../../public/js/features/jobs/profile.js";
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
@@ -248,8 +249,13 @@ export const checkboxGroup = f => f?.type === "checkbox" ? (String(f.selector ||
 // checkbox group is one question, answered once any of its boxes is ticked.
 export function requiredQuestions(form) {
   const out = [], groups = new Map();
+  let before = null;
   for (const f of form?.fields || []) {
     const g = checkboxGroup(f);
+    // "If you selected other above…" isn't a question until the one above it
+    // is answered (Tekmetric, Dec 23: both were asked).
+    if (isFollowUp(f)) { if (before && unanswered(before)) continue; }
+    else if (f.type !== "file") before = f;
     if (g) { if (!groups.has(g)) { groups.set(g, { boxes: [], required: false }); out.push(groups.get(g)); } const x = groups.get(g); x.boxes.push(f); x.required ||= !!f.required; continue; }
     if (f.required && !f.sensitive && unanswered(f)) out.push(f);
   }
@@ -305,7 +311,10 @@ export const unanswered = f => !(f.attached || f.checked || f.chosen || (String(
 // Same question in other words: most of the question's words are in the label.
 // A short one ("Desired salary?", "Notice period?") must be the same words.
 const words = t => String(t || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(w => w.length > 3);
+// "How did you hear about this opportunity?" and "…about us?" (Dec 23: asked again).
+const HEARD = /\bhow (?:did|have) you (?:first )?(?:hear|heard|learn|learned|find out|found out)\b/i;
 export function sameQuestion(q, label) {
+  if (HEARD.test(q) && HEARD.test(label)) return true;
   if (squash(q).length >= 3 && squash(q) === squash(label)) return true;
   const a = words(q), b = new Set(words(label));
   if (a.length < 3 || !b.size) return false;

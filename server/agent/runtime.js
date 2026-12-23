@@ -37,7 +37,8 @@ import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
 import { expandAnswers, answersNumbered, answersToSave, learnProfile } from "./applicant.js";
 import { withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
-import { jobFromPage } from "../../public/js/agent/jobpage.js";
+import { jobFromPage, looksLikeJobPage } from "../../public/js/agent/jobpage.js";
+import { withLog, repoWithLog } from "./job-log.js";
 import { makeApply } from "./apply.js";
 import { openFields } from "./estimates.js";
 import { readyToSubmit, filledEnough, isApplicationForm, nthPosting, picksFromList, requiredEmpty, stillEmpty, missingQuestions, submitButton, sameUrl, SUBMIT_NOW, ASKING, CONTINUE, APPLICATION_TALK, waitingAnswer, USE_ORIGINAL } from "./application-form.js";
@@ -174,7 +175,10 @@ export function makeIntents(chatBefore, goals = []) {
   // "Please apply the first 1", "apply to #2" right after a numbered list of
   // postings with links: that posting (Dec 21: no rule matched it, and the
   // model sometimes searched for jobs again instead).
-  const pickedPosting = message => nthPosting(message, lastAssistantText);
+  // Not only right after the list: "proceed with 2" also came after an answer
+  // about something else (Tekmetric, Dec 23). The newest numbered list counts.
+  const lastList = [...chatBefore].reverse().filter(m => m.role === "assistant" && m.text).slice(0, 8).find(m => (m.text.match(/^\s*\**\d+[.)]\s/gm) || []).length >= 2)?.text || "";
+  const pickedPosting = message => nthPosting(message, lastAssistantText) || nthPosting(message, lastList);
   const answersForm = message => (answersNumbered(message, lastAssistantText) || picksFromList(message, lastAssistantText)) && APPLICATION_TALK.test(lastAssistantText);
   // The application Muse's last message was working on, from its saved step:
   // the plain answer to the one question it waits for, "use my original
@@ -342,7 +346,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   const cancelPoll = setInterval(() => { store.getWait(userId, "cancel_" + msg.id).then(w => { if (w) ctl.abort(); }).catch(() => {}); }, 2000);
 
   const ctx = {
-    userId, data, env: deps.env || {}, tz: input.tz || "UTC", now, signal, llm, repo, userText: text,
+    userId, data, env: deps.env || {}, tz: input.tz || "UTC", now, signal, llm, userText: text,
+    repo: repoWithLog(repo, data, jobs => ctx.setData({ jobs })),
     // The application this conversation is on (company, role, link), for the browser tools.
     applyingTo: withCompany([...chatBefore].reverse().slice(0, 12).find(m => m.role === "assistant" && m.applyingTo)?.applyingTo || null),
     // Muse's previous message, so a tool can tell when the user is answering its question.
@@ -350,7 +355,8 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     services: deps.services || {}, googleConnected: !!deps.googleConnected,
     docs: cached("docs", () => repo.listDocs()),
     ideas: cached("ideas", () => repo.listIdeas()),
-    goals: cached("plans", () => repo.listGoals()),
+    // The goals, then the applications tracked without one (job-log.js).
+    goals: cached("plans", async () => withLog(await repo.listGoals(), data.jobs)),
     // A tool changed docs / ideas / plans: drop the cache, tell the page to reload it.
     changed: key => { delete caches[key]; changedKeys.add(key); },
     // A tool changed user_state keys (memory, contacts).
@@ -541,13 +547,15 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
       // just found (golden eval, Dec 22). Kept when the user asks for a goal or to
       // save or track something.
       const canTrack = freshGoals.some(g => isJobGoal(g.goal) || (g.applications || []).length);
-      if (!canTrack && !planning && !research && !intents.planningRequest(text) && !/\b(?:goals?|track|tracker|save|add|log)\b/i.test(text)) loopTools = loopTools.filter(t => t.name !== "track_application");
+      if (!canTrack && !planning && !research && !intents.planningRequest(text) && !/\b(?:goals?|track|tracker|save|add|log|not interested|skip|(?:i|i've|we)(?: have| just| already)* (?:applied|submitted))\b/i.test(text)) loopTools = loopTools.filter(t => t.name !== "track_application");
       // Backstop: the model read an application form's fields before anything
       // filled it this turn (no apply rule matched its wording): fill it in code
       // first, and give the model the filled form (Dec 21, "Please apply the first 1").
       if (tool("fill_application")) loopTools = loopTools.map(t => t.name !== "browser_fields" ? t : { ...t, execute: async input => {
         const form = await t.execute(input);
-        if (apply.s.application?.form || !isApplicationForm(form)) return form;
+        // A posting whose form isn't open yet counts too: code presses Apply
+        // (Samsara, Dec 23: the model kept filling the page's region menu).
+        if (apply.s.application?.form || !(isApplicationForm(form) || (looksLikeJobPage(form, { byAddress: true }) && !(form?.page?.password_fields > 0)))) return form;
         return tool("fill_application").execute({});
       } });
       const out = await runLoop({

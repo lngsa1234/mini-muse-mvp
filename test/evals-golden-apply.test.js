@@ -113,9 +113,16 @@ test("any wording: the form is filled even when no apply rule matches (Dec 21, '
   // The intended run: one fill_application call, then a summary.
   const good = await runInApp(ID, [[["fill_application", {}]]], "I filled the Conviva application from your résumé and saved answers and attached your résumé. Please review it in Chrome; I haven't submitted anything.");
   assert.deepEqual(good.failures, []);
-  // Never touching the browser fails.
+  // Code finds the posting in the list even when Muse's last message was about
+  // something else, so a model that only asks questions no longer matters (Dec 23).
   const none = await runInApp(ID, [], "Sure! What's your first name and email?");
-  assert.ok(none.failures.some(f => /“First Name”/.test(f)), none.failures.join("\n"));
+  assert.deepEqual(none.failures, []);
+  // Wording no rule matches still goes through the model, and is graded.
+  const c = { ...byId(ID), user: "Conviva sounds good, let's get that one moving" };
+  const viaModel = await runApp({ ...scripted([[["browser_open", { url: "https://job-boards.greenhouse.io/conviva/jobs/8214282003" }]], [["browser_fields", {}]]], "x").llm, json: tailorsResume }, c);
+  assert.deepEqual(gradeGolden(c, viaModel), []);
+  const idle = await runApp({ ...scripted([], "Sure! What's your first name and email?").llm, json: tailorsResume }, c);
+  assert.ok(gradeGolden(c, idle).some(f => /“First Name”/.test(f)));
 });
 
 test("isApplicationForm tells an application from a search box", async () => {

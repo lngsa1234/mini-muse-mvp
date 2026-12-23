@@ -49,7 +49,7 @@ export function suggestPrompt({ questions, company, role, posting, resume, notes
 
 For each question give:
 - answer: short and direct. With options, copy one option's text exactly.
-- basis: "resume" if the résumé or the notes say it; "estimate" if it's your best estimate of a preference or a practical detail; "unknown" if it asks for a fact neither says.
+- basis: "resume" if the résumé or the notes say it (never write "notes"); "estimate" if it's your best estimate of a preference or a practical detail; "unknown" if it asks for a fact neither says.
 
 Rules:
 - Facts about the applicant (employers, years, skills, tools, whether they ever worked somewhere) come only from the résumé and notes. Never invent one: use "unknown".
@@ -87,7 +87,7 @@ export function acceptAnswers(out, questions) {
   for (const a of Array.isArray(out?.answers) ? out.answers : []) {
     const q = questions[Number(a?.n) - 1];
     let value = String(a?.answer ?? "").replace(/\s+/g, " ").trim();
-    if (!q || done.some(d => d.q === q) || !value || !["resume", "estimate"].includes(a.basis) || NEVER_GUESS.test(q.label || "") || isPlaceholder(value) || value.length > 600 || /^(?:unknown|not (?:sure|specified|stated)|n\/?a)\b/i.test(value)) continue;
+    if (!q || done.some(d => d.q === q) || !value || !["resume", "notes", "estimate"].includes(a.basis) || NEVER_GUESS.test(q.label || "") || isPlaceholder(value) || value.length > 600 || /^(?:unknown|not (?:sure|specified|stated)|n\/?a)\b/i.test(value)) continue;
     const estimate = a.basis === "estimate";
     if (q.group) {
       const picks = q.boxes.filter(b => squash(b.label) && squash(value).includes(squash(b.label))).slice(0, 3);
@@ -107,6 +107,25 @@ export function acceptAnswers(out, questions) {
     if (value) done.push({ q, fields: [{ selector: q.selector, value }], value, estimate });
   }
   return done;
+}
+
+// "If you selected “other” above, please share the source", "If yes, please
+// explain": required on the form, but only when the answer before it says so.
+const ONLY_IF = /^\s*if\s+(?:(?:you(?:'ve| have)?\s+)?(?:selected|chose|chosen|picked|answered|marked|checked|said)\s+|(?:so|applicable|not applicable)\b|(?=["'“‘]?(?:yes|no|other)\b))["'“‘]?(other|yes|no)?/i;
+export const isFollowUp = q => ONLY_IF.test(q?.label || "");
+// The follow-ups that don't apply, as fills: [{ selector, value }]. One whose
+// condition is met, or whose question isn't answered yet, is left alone.
+export function notApplicable(form) {
+  const out = []; let before = null;
+  for (const f of form?.fields || []) {
+    const m = String(f.label || "").match(ONLY_IF);
+    if (!m) { if (f.type !== "file") before = f; continue; }
+    const said = String(before?.selected || before?.value || "").trim(), want = (m[1] || "yes").toLowerCase();
+    if (!f.required || f.sensitive || String(f.value || "").trim() || !said || new RegExp(`\\b${want}\\b`, "i").test(said)) continue;
+    if (f.options?.length) { const o = f.options.find(x => /^\s*(?:n\/?a|not applicable)\b/i.test(x.label || "")); if (o) out.push({ selector: f.selector, value: o.label }); }
+    else if (!["number", "date", "checkbox", "radio", "file"].includes(f.type)) out.push({ selector: f.selector, value: "Not applicable" });
+  }
+  return out;
 }
 
 // Only what the model needs of a form: the fields still open, and how many are done.

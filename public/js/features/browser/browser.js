@@ -29,7 +29,9 @@ const RUN = {
   browser_open: async ({ url }) => { const out = await request({ type: "open", url: String(url) }); await new Promise(r => setTimeout(r, 2000)); return out; },
   browser_snapshot: () => request({ type: "snapshot" }),
   browser_focus: ({ url, company }) => request({ type: "focus", url: url ? String(url) : "", company: company ? String(company) : "" }),
-  browser_fields: () => request({ type: "fields" }),
+  // Listing every dropdown's choices can be slow, above all when the form is in
+  // a frame or its tab is in the background (Samsara gave up at 12s, Dec 23).
+  browser_fields: () => request({ type: "fields" }, 40_000),
   // Dropdowns and type-and-pick fields take a few seconds each: Motive's form
   // took 12.6s and the page gave up at 12 (Dec 21). Stays under the server's 45s.
   browser_fill: ({ fields }) => { const list = Array.isArray(fields) ? fields : []; return request({ type: "fill", fields: list }, fillWait(list.length)); },

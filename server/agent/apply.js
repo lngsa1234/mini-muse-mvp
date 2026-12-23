@@ -19,7 +19,8 @@ import { isEmailRequest, asksApplicationStatus } from "../../public/js/agent/int
 import { requiredQuestions, checkboxGroup, groupAnswers, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, unanswered, answersNumbered } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
-import { NEVER_GUESS, SALARY, postedRange, askWithin, salaryValue, salaryReason, suggestPrompt, acceptAnswers, openFields } from "./estimates.js";
+import { NEVER_GUESS, SALARY, postedRange, askWithin, salaryValue, salaryReason, suggestPrompt, acceptAnswers, openFields, isFollowUp, notApplicable } from "./estimates.js";
+import { LOG_ID } from "./job-log.js";
 import { ANSWER_PREFIX } from "./applicant.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { findResume } from "./tools/jobs.js";
@@ -104,6 +105,25 @@ async function ensureTailored(job, page) {
     return `I couldn't tailor your résumé for ${job.company}${job.role ? ` “${job.role}”` : ""}, so I haven't filled anything in.${busy ? ` ${busy}` : ""} Say “try again”, or “use my original résumé” and I'll apply with that one.`;
   } finally { msg.text = before; }
 }
+// Read the form, pressing the posting's own Apply button first when the form
+// isn't there yet (Samsara: "Apply Now" on its careers site loads Greenhouse's
+// form in a frame). Only a button the page says opens the application, which
+// sends nothing. A form that's still loading is read again.
+async function openTheForm(app) {
+  const read = async () => { try { app.form = await tool("browser_fields").execute({}); delete app.formError; } catch (e) { if (stop(e)) throw e; app.formError = e?.message || String(e); } };
+  await read();
+  if (isApplicationForm(app.form) || app.form?.page?.password_fields > 0) return;
+  // Its Submit button is already on the page: the form is open, nothing to press.
+  if (submitButton(app.page)) { if (!app.form) await read(); return; }
+  const opener = (app.page?.buttons || []).find(b => !b.submits && /^\s*(?:apply(?: now| here| today| online| for (?:this|the) (?:job|role|position))?|start (?:your |my )?application|i['’]m interested)\s*[!→>]*\s*$/i.test(b.text || ""));
+  if (!opener) return;
+  const what = await ctx.clientTool("browser_describe", { selector: opener.selector }).catch(e => { if (stop(e)) throw e; return null; });
+  if (!(what?.opensApplication === true && what.submits === false)) return;
+  await tool("browser_click").execute({ selector: opener.selector, description: `Open the application form (${opener.text})` });
+  for (let i = 0; i < 4 && !isApplicationForm(app.form); i++) { await sleep(T.pageLoad ?? 2500); await read(); }
+  // The Submit button is on the page as it is now.
+  app.page = await tool("browser_snapshot").execute({}).catch(e => { if (stop(e)) throw e; return app.page; });
+}
 // Fill the open application form from what Muse knows, in code: attach the
 // résumé, then name, email, phone, location, work authorization… from the
 // résumé, saved application answers and what the user said. The model only
@@ -113,7 +133,7 @@ async function ensureTailored(job, page) {
 // first 1" matched no rule, and the model listed every field back with
 // "[Your First Name]" placeholders).
 async function fillOpenForm(app, job, { tailor = true } = {}) {
-  try { app.form = await tool("browser_fields").execute({}); } catch (e) { app.formError = e?.message || String(e); }
+  await openTheForm(app);
   // Remember the application this conversation is on, link included, and
   // make an untracked one a tracked job (Toast never was, so later turns
   // had nothing to find its tab with).
@@ -126,8 +146,8 @@ async function fillOpenForm(app, job, { tailor = true } = {}) {
     const pageUrl = /^https?:/i.test(app.page?.url || "") ? app.page.url : "";
     msg.applyingTo = { company: cv?.company || "", role: cv?.role || app.page?.title || "", url: pageUrl || job?.url || "", goal_id: job?.goal_id };
     if (cv?.company && (!job || job.untracked)) {
-      const goal = goals.find(g => g.id === job?.goal_id) || goals.find(g => isJobGoal(g.goal));
-      if (goal && !(goal.applications || []).some(x => String(x.company).toLowerCase() === cv.company.toLowerCase())) {
+      const goal = goals.find(g => g.id === job?.goal_id) || goals.find(g => isJobGoal(g.goal)) || { id: LOG_ID, applications: [] };
+      if (!(goal.applications || []).some(x => String(x.company).toLowerCase() === cv.company.toLowerCase())) {
         await ctx.repo.updateGoal(goal.id, { application: { company: cv.company, role: cv.role || "", status: "drafted", url: pageUrl, note: "Added when Muse started this application." } }).catch(() => {});
         ctx.changed("plans");
         msg.applyingTo.goal_id = goal.id;
@@ -201,6 +221,12 @@ async function fillOpenForm(app, job, { tailor = true } = {}) {
     }
   }
   await answerRest(app, job, cvText);
+  // Then the "if you selected other" kind, now that the question before is answered.
+  const skip = notApplicable(app.form);
+  if (skip.length && tool("browser_fill")) {
+    try { await tool("browser_fill").execute({ fields: skip }); } catch (e) { if (stop(e)) throw e; }
+    app.form = await tool("browser_fields").execute({}).catch(() => app.form);
+  }
   await noteForm(app.form);
   return app;
 }
@@ -210,7 +236,7 @@ async function fillOpenForm(app, job, { tailor = true } = {}) {
 async function answerRest(app, job, cvText) {
   if (!tool("browser_fill") || !isApplicationForm(app.form)) return;
   const stuck = new Set((app.stuck || []).map(x => x.selector));
-  const open = requiredQuestions(app.form).filter(q => !stuck.has(q.selector) && !NEVER_GUESS.test(q.label || ""));
+  const open = requiredQuestions(app.form).filter(q => !stuck.has(q.selector) && !isFollowUp(q) && !NEVER_GUESS.test(q.label || ""));
   if (!open.length) return;
   const company = job?.company || msg.applyingTo?.company || "", role = job?.role || msg.applyingTo?.role || "";
   const posting = s.posting?.text || app.page?.text || "", range = postedRange(s.posting?.facts, posting);

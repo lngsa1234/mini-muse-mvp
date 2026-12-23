@@ -107,16 +107,14 @@ test("the simulated Gmail searches the way Gmail does", async () => {
   assert.equal(searchMail(mail, "").length, 3);
 });
 
-test("marking an application with no job goal doesn't send the model off to create one", async () => {
-  const { setup, call, toolReply } = await import("../testkit/agent.js");
-  const track = call("track_application", { goal_id: "", company: "Motive", role: "Sr PM", status: "applied" });
-  const t = setup({ script: [{ tools: [track] }, { text: "Motive confirmed it." }] });
-  const msg = await t.turn({ text: "save the Motive application" });
-  assert.match(toolReply(t.llm), /^Not saved: there's no job goal .*Don't create a goal/);
-  assert.equal(msg.text, "Motive confirmed it.");
-  const asked = setup({ script: [{ tools: [track] }, { text: "ok" }] });
-  await asked.turn({ text: "add Motive to my job goal" });
-  assert.match(toolReply(asked.llm), /create one first/, "asked about a goal: the model may offer one");
+test("marking an application with no job goal saves it in the log, and never sends the model off to create one", async () => {
+  const { setup, call, toolReply, U } = await import("../testkit/agent.js");
+  const t = setup({ script: [{ tools: [call("track_application", { goal_id: "", company: "Motive", role: "Sr PM", status: "applied" })] }, { text: "Saved." }] });
+  await t.turn({ text: "save the Motive application, I applied yesterday" });
+  assert.doesNotMatch(toolReply(t.llm), /create one/);
+  const { jobs } = await t.store.getState(U);
+  assert.deepEqual(jobs.map(a => [a.company, a.status]), [["Motive", "applied"]]);
+  assert.equal((await t.repo.listGoals()).length, 0);
 });
 
 test("the tracker tool is offered only when there's something to track on, or the user asks", async () => {

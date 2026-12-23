@@ -6,8 +6,10 @@ import { rankDocs, masterResume } from "../../../public/js/features/library/rank
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { rankJobs } from "../jobrank.js";
 import { findJobs } from "../findjobs.js";
+import { isOn } from "./connectors.js";
+import { SENT_QUERY, sentBefore, LOG_ID } from "../job-log.js";
 import { saveShortlist, alreadyDecided } from "../shortlist.js";
-import { tailorPrompt, checkTailored } from "../../../public/js/features/jobs/tailor.js";
+import { tailorPrompt, checkTailored, lostFacts } from "../../../public/js/features/jobs/tailor.js";
 import { sharpen, planThemes, tooFew, missesHeading, wantsStartup } from "../themes.js";
 
 // Every job scored this turn: score_fit calls and the jobs find_jobs scored.
@@ -72,13 +74,28 @@ export default {
             prompt => ctx.llm.json(prompt, { tier: "default", signal: ctx.signal, purpose: "Choose search themes", using: resume.title }), { keep: few }));
         }
         const startup = company === "startup" || wantsStartup(ctx.userText);
+        // What Gmail shows was already sent, tracked or not (applied by hand, or
+        // the goal it was on is gone).
+        const tracked = alreadyDecided(await ctx.goals()), sent = new Map(), elsewhere = new Map();
+        const mails = isOn(ctx, "mail") ? await ctx.services.google("mail/search", { query: SENT_QUERY, max: 50 }).then(r => r?.messages || []).catch(() => []) : [];
+        const decided = p => {
+          if (tracked(p)) return true;
+          const hit = sentBefore(p, mails);
+          if (hit?.same) sent.set(p.url || p.title, { p, mail: hit.mail });
+          else if (hit) elsewhere.set(p.url || p.title, hit.mail);
+          return !!hit?.same;
+        };
         const out = await findJobs({ themes: sharp.themes, location, days: days || 30, company: startup ? "startup" : "" }, {
           search: async q => call(ctx.services.jobsSearch({ boards: [], keywords: q.keywords, location: q.location, days: q.days, region: "US", limit: 60, ...(q.company ? { company: q.company } : {}) })),
           score: async p => (await scoreJob(ctx, { company: p.company, role: p.role, url: p.url })).fit,
-          decided: alreadyDecided(await ctx.goals()),
+          decided,
           now: +ctx.now()
         });
         const { scored, ...result } = out;
+        for (const { p, mail } of sent.values()) await ctx.repo.updateGoal(LOG_ID, { application: { company: p.company, role: p.title, url: p.url, status: "applied", confirmation: `email: ${mail.subject}` } }).catch(() => {});
+        if (sent.size) { ctx.changed("plans"); result.already_applied = [...sent.values()].map(({ p, mail }) => `${p.title} at ${p.company} (Gmail: “${mail.subject}”): left out`); }
+        const again = (out.ranked || []).filter(j => elsewhere.has(j.url || j.role));
+        if (again.length) result.applied_there_before = again.map(j => `${j.role} at ${j.company}: Gmail has “${elsewhere.get(j.url || j.role).subject}”. Tell the user it may be this role.`);
         if (planned) result.themes_note = "The themes you passed were too few, too broad, or left out where the user is heading, so Muse chose these from the résumé and the request. Name them in your reply, so the user can change them.";
         // Saving the good fits is code's job: left to the model it never happened
         // (Dec 14: Via, ParallelPartners, Bounteous ranked; only Toast tracked).
@@ -86,7 +103,7 @@ export default {
           const { saved, goal_id } = await saveShortlist(ctx, h, out.ranked);
           result.saved = saved;
           result.next = String(result.next || "").replace(/,? and save them with track_application \(status saved\)/, "") +
-            (saved.length ? ` Muse already saved ${saved.length} of them on the goal's tracker (status saved) — don't call track_application for them.` : goal_id ? " They're already on the goal's tracker." : " There's no job goal to save them on yet; the user can create one.");
+            (saved.length ? ` Muse already saved ${saved.length} of them on the tracker (status saved) — don't call track_application for them.` : goal_id ? " They're already on the tracker." : "");
         }
         h.act(`${out.searched.postings} postings for ${out.themes.length} theme${out.themes.length === 1 ? "" : "s"}, scored ${out.searched.scored}${out.broadened ? " (broadened)" : ""}: ${out.good} good fit${out.good === 1 ? "" : "s"}${out.ranked[0] && out.good ? `, top ${out.ranked[0].company}` : ""}`, { scored, themes: out.themes });
         return result;
@@ -102,20 +119,25 @@ export default {
         const ask = { maxTokens: 4096, tier: "default", signal: ctx.signal, purpose: "Write tailored résumé", about: `${company} · ${role}`, using: resume.title };
         let out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }), ask);
         let problems = checkTailored(out?.resume, resume.text);
-        if (problems.length) {
+        const lost = problems.length ? [] : lostFacts(out?.resume, resume.text);
+        if (problems.length || lost.length) {
+          const first = lost.length ? out : null;
           // One more try, told what was wrong.
-          out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }) + `\n\nYour last attempt was rejected: ${problems.join("; ")}. Write the complete résumé.`, { ...ask, purpose: "Rewrite tailored résumé" });
+          out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }) + `\n\nYour last attempt was rejected: ${[...problems, ...lost].join("; ")}. Write the complete résumé.`, { ...ask, purpose: "Rewrite tailored résumé" });
           problems = checkTailored(out?.resume, resume.text);
+          // Never worse than the first: keep whichever lost less.
+          if (first && (problems.length || lostFacts(out?.resume, resume.text).length > lost.length)) { out = first; problems = []; }
           if (problems.length) throw new Error(`Couldn't write a usable tailored résumé (${problems.join("; ")}). Tell the user, and don't save a placeholder.`);
         }
         const title = `Résumé — ${company} · ${role}`;
         const doc = await ctx.repo.createDoc(title, String(out.resume).trim());
         ctx.changed("docs");
         let tracked = null;
-        if (goal_id) {
+        {
           try {
-            const g = (await ctx.goals()).find(x => x.id === String(goal_id));
-            const app = g && (g.applications || []).find(a => String(a.company).toLowerCase().replace(/[^a-z0-9]/g, "") === String(company).toLowerCase().replace(/[^a-z0-9]/g, ""));
+            const sq = v => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, ""), link = u => String(u || "").replace(/[?#].*$/, "");
+            const all = (await ctx.goals()).filter(x => !goal_id || x.id === String(goal_id)).flatMap(g => (g.applications || []).map(app => ({ g, app })));
+            const { g, app } = all.find(x => url && link(x.app.url) === link(url)) || all.find(x => sq(x.app.company) === sq(company) && (!!goal_id || sq(x.app.role) === sq(role))) || {};
             if (app && app.status === "saved") { await ctx.repo.updateGoal(g.id, { application: { ...app, status: "drafted", note: `tailored résumé: ${title}` } }); ctx.changed("plans"); tracked = "drafted"; }
           } catch (_) { /* tracking is a bonus; the document is saved */ }
         }

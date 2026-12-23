@@ -14,6 +14,7 @@ import { CONNECTORS } from "./registry.js";
 export const blank = () => ({
   memory: [],                 // features/memory   { id, fact, t }
   applicant: {},              // features/jobs     application profile, see features/jobs/profile.js
+  jobs: [],                   // features/goals    applications tracked without a goal (server/agent/job-log.js)
   ideas: [],                  // features/ideas    { id, title, why, kind, basedOn, action, status, by, t, goalId?, ruleKey? }
   plans: [],                  // features/goals    { id, goal, steps: [{ text, status }], target?, deadline?, applications, t }
   goalSuggs: [], goalRuleDone: [], // features/goals suggestions

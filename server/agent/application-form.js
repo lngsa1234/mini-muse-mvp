@@ -4,7 +4,7 @@
  */
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
 import { looksLikeResume, isTailored } from "../../public/js/features/library/rank.js";
-import { NEVER_GUESS } from "./estimates.js";
+import { NEVER_GUESS, isFollowUp } from "./estimates.js";
 import { requiredQuestions, sameQuestion, expandAnswers } from "./applicant.js";
 
 // Tool errors carry notes for the model ("Don't retry browser tools this turn…").
@@ -31,13 +31,13 @@ export function filledEnough(form) {
 // Never a fact Muse mustn't guess, nor a yes/no question: drafted as prose, "Do
 // you hold a security clearance?" got an invented "I do not…" (evals, Dec 23).
 const YES_NO = /^\s*(?:are|is|do|does|did|have|has|had|will|would|can|could|may|were|was)\b/i;
-export const openQuestions = form => requiredQuestions(form).filter(q => !q.group && !NEVER_GUESS.test(q.label || "") && !YES_NO.test(q.label || "") && !q.options && (q.type === "textarea" || /\?\s*$/.test(q.label || ""))
+export const openQuestions = form => requiredQuestions(form).filter(q => !q.group && !isFollowUp(q) && !NEVER_GUESS.test(q.label || "") && !YES_NO.test(q.label || "") && !q.options && (q.type === "textarea" || /\?\s*$/.test(q.label || ""))
   && !/hear about|referr|salary|compensation|pay\b|start date|notice period|available|relocat|visa|sponsor|authori[sz]ed|years of experience|gpa|date of birth|address/i.test(q.label || "")).map(q => q.label);
 // A form that asks for the applicant's own details (not a search box or a sign-in).
 export const isApplicationForm = form => (form?.fields || []).filter(f => /\b(?:first name|last name|full name|e-?mail|phone|r[ée]sum[ée]|cv)\b/i.test(f.label || "")).length >= 2;
 const ORDINAL = { first: 1, top: 1, second: 2, third: 3, fourth: 4, fifth: 5, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, "5th": 5 };
 export function nthPosting(message, assistantText) {
-  const m = String(message || "").match(/\b(?:apply(?: to| for)?|go with|let'?s do|start (?:with|on))\s+(?:to\s+)?(?:the\s+)?(?:job\s+)?(?:#|no\.?\s*|number\s+)?(first|top|second|third|fourth|fifth|[1-5](?:st|nd|rd|th)?)\b(?:\s+(?:one|1|job|posting))?/i);
+  const m = String(message || "").match(/\b(?:apply(?: to| for)?|go with|let'?s do|start (?:with|on)|(?:proceed|continue|move forward|go ahead) with)\s+(?:to\s+)?(?:the\s+)?(?:job\s+)?(?:#|no\.?\s*|number\s+)?(first|top|second|third|fourth|fifth|[1-5](?:st|nd|rd|th)?)\b(?:\s+(?:one|1|job|posting))?/i);
   if (!m || /\?\s*$/.test(String(message))) return null;
   const n = ORDINAL[m[1].toLowerCase()] || parseInt(m[1], 10);
   const line = String(assistantText || "").split("\n").find(l => new RegExp(`^\\s*\\**${n}[.)]\\s`).test(l));
@@ -146,6 +146,7 @@ export function waitingAnswer(message, prev) {
   if (!a || /\?/.test(a)) return "";
   const fits = /\bsalary|compensation\b/i.test(q) ? /\d/.test(a) && !/\b(?:job|apply|find)\b/i.test(a)
     : /notice period|start date|when (?:can|could) you start/i.test(q) ? /\d|\bimmediate|\bweeks?\b|\bmonths?\b/i.test(a)
+    : /\bhear (?:about|of)\b|\bfind (?:out about|this)|\blearn about\b/i.test(q) ? a.split(/\s+/).length <= 5 && !/^(?:skip|later|no|yes|ok|thanks|idk)\b/i.test(a) && !/\b(?:job|apply|submit|find|search|sure|know)\b/i.test(a)
     : /^\s*(?:are|do|does|will|would|can|have|is)\b/i.test(q) ? /^(?:yes|no|yep|yeah|nope)\b[\s.!]*$/i.test(a) : false;
   return fits ? `${q.replace(/[\s*:?]+$/, "")}? ${a.replace(/[.!]+$/, "")}` : "";
 }

@@ -8,6 +8,8 @@
  * single-step change ({ step, status }, step is 1-based), or an application to
  * add or update ({ application: { company, role, status, url?, note? } }).
  */
+import { dbStore } from "./userdata.js";
+import { keepApplications } from "./agent/job-log.js";
 import { listGoals, getGoal, createGoal, updateGoal, deleteGoal } from "./db.js";
 import { normTarget, normDeadline, normApplication, upsertApplication, normPlanStep } from "../public/js/features/goals/model.js";
 
@@ -75,8 +77,12 @@ export async function handleUpdate(userId, id, body) {
   return { status: 200, json: { goal: updated } };
 }
 
-export async function handleDelete(userId, id) {
+export async function handleDelete(userId, id, { store = dbStore } = {}) {
+  // What was applied to outlives the goal it was tracked on.
+  const apps = (await getGoal(userId, String(id)))?.applications || [];
+  let jobs = null;
+  if (apps.length) { jobs = keepApplications((await store().getState(userId)).jobs, apps); await store().patchState(userId, { jobs }); }
   const removed = await deleteGoal(userId, String(id));
   if (!removed) return err(404, "no such goal");
-  return { status: 200, json: { removed: removed.id } };
+  return { status: 200, json: { removed: removed.id, ...(jobs ? { jobs } : {}) } };
 }

@@ -168,7 +168,7 @@ export function diffPlan(before, after) {
 // applications, so the model can plan check-ins and look for replies.
 export function goalContext(g, now = new Date()) {
   const who = s => (s.owner === "user" ? ` (you${s.why ? ": " + s.why.replace("_", " ") : ""})` : s.owner === "muse" ? ` (Muse${s.tools?.length ? ": " + s.tools.join(", ") : ""})` : "");
-  const lines = [`Goal ${g.id}: ${g.goal}`, ...g.steps.map((s, i) => `  ${i + 1}. [${s.status}] ${s.text}${who(s)}${s.doneWhen ? ` — done when ${s.doneWhen}` : ""}`)];
+  const lines = [g.log ? `Applications tracked without a goal (goal_id "${g.id}" for track_application only):` : `Goal ${g.id}: ${g.goal}`, ...g.steps.map((s, i) => `  ${i + 1}. [${s.status}] ${s.text}${who(s)}${s.doneWhen ? ` — done when ${s.doneWhen}` : ""}`)];
   const pr = goalProgress(g, now);
   if (pr) lines.push(`  Target: ${pr.done}/${pr.count} ${pr.metric}${g.deadline ? `, deadline ${g.deadline} (${pr.daysLeft} days left)` : ""}`);
   else if (g.deadline) lines.push(`  Deadline: ${g.deadline}`);

@@ -5,7 +5,7 @@ import { $, esc } from "../../core/dom.js";
 import { fmtDay } from "../../core/format.js";
 import { state, rt } from "../../core/state.js";
 import { defineFeature, onClick, renderMine } from "../../core/registry.js";
-import { save } from "../../core/storage.js";
+import { save, adopt } from "../../core/storage.js";
 import { audit } from "../../core/activity.js";
 import { say } from "../../agent/run.js";
 import { updateStep, removeGoal, saveApplication } from "../../core/api.js";
@@ -41,6 +41,7 @@ function renderGoals() {
       <ul class="steps">${g.steps.map((s, i) => `<li><button class="s-${s.status}" data-step="${g.id}:${i}" title="${esc((s.doneWhen ? "Done when " + s.doneWhen + ". " : "") + "Click to mark done or undo")}"><span class="dot"></span><span class="t">${esc(s.text)}</span>${s.owner === "user" ? `<span class="own you" title="${esc(USER_WHY[s.why] || "Needs you")}">You</span>` : s.owner === "muse" ? `<span class="own muse" title="${esc("Muse does this with " + (s.tools || []).join(", "))}">Muse</span>` : ""}${s.status === "doing" || s.status === "blocked" ? `<span class="st">${s.status}</span>` : ""}</button></li>`).join("")}</ul>
       ${appsHtml(g)}${all ? "" : `<div><button class="btn small" data-nudge="${g.id}">Ask Muse to move this forward</button></div>`}</article>`;
   }).join("") : `<p class="empty">No goals yet. Type one above and Muse will plan it.</p>`;
+  if (state.jobs?.length) $("goalList").innerHTML += `<article class="goal"><div class="head"><h3>Job applications</h3></div><div class="sub">Tracked without a goal</div>${appsHtml({ id: "jobs", applications: state.jobs })}</article>`;
 }
 
 export function initGoals() {
@@ -54,7 +55,7 @@ export function initGoals() {
 }
 
 onClick("nudge", id => { const g = state.plans.find(x => x.id === id); if (g && rt.sample && !rt.busy) say(`Move my goal ${g.id} ("${g.goal}") forward: do the next steps you can, update them, and tell me what you need from me.`); });
-onClick("delPlan", async id => { const g = state.plans.find(x => x.id === id); try { await removeGoal(id); } catch (e) {} state.plans = state.plans.filter(x => x.id !== id); audit("delete_goal", g?.goal, "Deleted by you", "you"); renderMine(); save(); });
+onClick("delPlan", async id => { const g = state.plans.find(x => x.id === id); try { const r = await removeGoal(id); if (r?.jobs) adopt({ jobs: r.jobs }); } catch (e) {} state.plans = state.plans.filter(x => x.id !== id); audit("delete_goal", g?.goal, "Deleted by you", "you"); renderMine(); save(); });
 onClick("step", async v => {
   const [gid, i] = v.split(":"); const g = state.plans.find(p => p.id === gid); const s = g?.steps[+i];
   if (!s) return;
@@ -65,9 +66,10 @@ onClick("step", async v => {
 onClick("app", v => setStatus(v, a => nextStatus(a.status)));
 onClick("appSkip", v => setStatus(v, () => "skipped"));
 async function setStatus(v, to) {
-  const [gid, i] = v.split(":"); const g = state.plans.find(p => p.id === gid); const a = g?.applications?.[+i];
+  const [gid, i] = v.split(":"); const g = gid === "jobs" ? { applications: state.jobs } : state.plans.find(p => p.id === gid); const a = g?.applications?.[+i];
   if (!a) return;
   const status = to(a);
+  if (gid === "jobs") { a.status = status; a.t = Date.now(); audit("track_application", `${a.company} · ${a.role}`, status + " (by you)", "you"); renderMine(); save(); return; }
   try { replaceGoal(await saveApplication(gid, { ...a, status })); audit("track_application", `${a.company} · ${a.role}`, status + " (by you)", "you"); renderMine(); save(); } catch (e) {}
 }
 

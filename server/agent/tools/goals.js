@@ -3,6 +3,7 @@
 // The evidence rules (a step is only doing/done when a tool really did its work
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
+import { LOG_ID, logGoal } from "../job-log.js";
 import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem, fillObviousTools } from "../plan.js";
 import { masterResume } from "../../../public/js/features/library/rank.js";
 import { CONNECTORS, isOn } from "./connectors.js";
@@ -43,13 +44,18 @@ const approvedSubmit = h => h.turnActions().find(a => a.tool === "browser_click"
 // of the right kind; otherwise the error lists the goals to pick from.
 async function resolveGoal(ctx, h, id, { jobOnly = false } = {}) {
   const goals = await ctx.goals();
-  const exact = goals.find(g => g.id === String(id || ""));
+  const exact = goals.find(g => g.id === String(id || "") && (jobOnly || !g.log));
+  if (!exact && jobOnly && id === LOG_ID) return logGoal([]);
   if (exact) return exact;
   const made = [...h.turnActions()].reverse().find(a => a.tool === "create_goal" && a.goal_id);
   const fresh = made && goals.find(g => g.id === made.goal_id);
   if (fresh) return fresh;
-  const pool = jobOnly ? goals.filter(g => isJobGoal(g.goal) || (g.applications || []).length) : goals;
+  const pool = jobOnly ? goals.filter(g => isJobGoal(g.goal) || (g.applications || []).length) : goals.filter(g => !g.log);
   if (pool.length === 1) return pool[0];
+  // Applications don't need a goal: they're tracked in the log (job-log.js).
+  if (jobOnly && !pool.length) return logGoal([]);
+  const real = pool.filter(g => !g.log);
+  if (jobOnly && real.length === 1) return real[0];
   throw new Error(`${id ? `There's no goal ${id}` : "goal_id is missing"}. Use one of: ${goals.map(g => `${g.id} (“${g.goal}”)`).join(", ") || "no goals yet — create one first"}.`);
 }
 
@@ -85,7 +91,7 @@ export default {
       inputSchema: { type: "object", properties: { goal: { type: "string", description: "The goal in the user's words." } }, required: ["goal"] },
       run: async ({ goal }, ctx, h) => {
         const { activeTools, allTools } = await import("./index.js");
-        const out = planContext({ goal: String(goal || ""), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: await ctx.goals(), memory: ctx.data?.memory || [], userText: ctx.userText || "", lastAssistantText: ctx.lastAssistantText || "" });
+        const out = planContext({ goal: String(goal || ""), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: (await ctx.goals()).filter(g => !g.log), memory: ctx.data?.memory || [], userText: ctx.userText || "", lastAssistantText: ctx.lastAssistantText || "" });
         h.act(`Planning “${short(goal)}”: ${Array.isArray(out.resume_in_library) ? "résumé found" : "no résumé"}, ${out.not_connected.length ? out.not_connected.length + " app(s) not connected" : "all apps connected"}`);
         return out;
       } },
@@ -95,7 +101,7 @@ export default {
         separate_from_existing: { type: "boolean", description: "Only when a goal like this already exists and the user asked for a separate, new one." } }, required: ["goal", "steps"] },
       run: async ({ goal, steps, idea_id, target_metric, target_count, days, separate_from_existing }, ctx, h) => {
         if (!goal) throw new Error("need a goal");
-        const same = separate_from_existing ? [] : sameGoals(goal, await ctx.goals());
+        const same = separate_from_existing ? [] : sameGoals(goal, (await ctx.goals()).filter(g => !g.log));
         if (same.length) throw new Error(`A goal like this already exists: “${same[0].goal}” (${same[0].id}). Don't create a duplicate, and don't tell the user you created one. Tell them it exists${oldPlan(same[0]) ? " and offer to replan it with revise_plan (its plan is in the old format)" : " and continue it"}. Only if the user asked for a separate goal, call create_goal again with separate_from_existing: true.`);
         const facts = await factsFor(ctx);
         // A Muse step whose wording names its tools (“Set target…”) gets them.
@@ -111,7 +117,7 @@ export default {
         if (!gathered("plan_context")) {
           problems.unshift("You hadn't called plan_context: its result is below as plan_context.");
           const { activeTools, allTools } = await import("./index.js");
-          const pc = planContext({ goal: String(goal), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: await ctx.goals(), memory: ctx.data?.memory || [], userText: ctx.userText || "", lastAssistantText: ctx.lastAssistantText || "" });
+          const pc = planContext({ goal: String(goal), tools: activeTools(ctx), all: allTools(), connectors: CONNECTORS, isOn: k => isOn(ctx, k), docs: await ctx.docs(), goals: (await ctx.goals()).filter(g => !g.log), memory: ctx.data?.memory || [], userText: ctx.userText || "", lastAssistantText: ctx.lastAssistantText || "" });
           handBack.plan_context = { can_do_now: pc.can_do_now, not_connected: pc.not_connected, about_user: pc.about_user, ...(pc.direction_from_user ? { direction_from_user: pc.direction_from_user } : {}), playbook: pc.playbook, checklist: pc.checklist };
         }
         if (isJobGoal(goal) && facts.hasResume && !gathered("docs_read")) {
@@ -194,11 +200,9 @@ export default {
     { name: "track_application", description: "Add or update a job application on a goal's tracker, matched by company and role. Statuses: saved (a posting score_fit rated strong or possible without dealbreakers this turn, or one the user asked to save), drafted (a tailored résumé was written with tailor_resume, or a cover letter saved with docs_add, this turn), applied (right after the user approved your browser_click on Submit this turn, when the user said this turn that they applied, or after mail_search / mail_read found the company's application confirmation email this turn; put the email's subject in note), interview / offer / rejected (only after mail_search or mail_read found the employer's email this turn; interview and offer also ask the user to confirm), skipped (the user said this turn they are not interested in that job). The tool refuses a status the turn's actions don't prove; then ask the user to click the status on the Goals page instead.",
       inputSchema: { type: "object", properties: { goal_id: S, company: S, role: S, status: { type: "string", enum: APP_STATUSES }, url: S, note: S }, required: ["goal_id", "company", "role", "status"] },
       run: async ({ goal_id, company, role, status, url, note }, ctx, h) => {
-        // No job goal to save it on, and the user didn't ask for one: say so and
-        // move on. "Create one first" made the model call create_goal nine times
-        // for a question about an email, and never answer (evals, Dec 22).
-        const tracked = (await ctx.goals()).some(x => isJobGoal(x.goal) || (x.applications || []).length);
-        if (!tracked && !/\bgoals?\b/i.test(ctx.userText || "")) return `Not saved: there's no job goal to track ${company} on. That's fine. Don't create a goal (the user didn't ask for one) and don't say it was saved. Answer what the user asked now.`;
+        // With no job goal it goes in the applications log, never "create one
+        // first": that made the model call create_goal nine times for a question
+        // about an email, and never answer (evals, Dec 22).
         const g = await resolveGoal(ctx, h, goal_id, { jobOnly: true });
         const app = normApplication({ company, role, status, url, note });
         const job = `${app.company} · ${app.role}`;

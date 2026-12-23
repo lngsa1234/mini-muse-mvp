@@ -103,7 +103,7 @@ export async function updateStep(id, step, status) {
   return data.goal;
 }
 export async function removeGoal(id) {
-  await jcall("/api/goals/" + encodeURIComponent(id), { method: "DELETE" });
+  return jcall("/api/goals/" + encodeURIComponent(id), { method: "DELETE" });
 }
 
 /* ---------- Job search (/api/jobs → public job boards) ---------- */

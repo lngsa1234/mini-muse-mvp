@@ -6,6 +6,7 @@
 // saveShortlist: find_jobs saves its good fits on the job goal itself.
 // nextJobs: the tracked jobs still to apply to, best first.
 import { isJobGoal } from "./plan.js";
+import { LOG_ID, logGoal } from "./job-log.js";
 import { findApplication } from "../../public/js/features/goals/model.js";
 
 export const MAX_SAVED = 5;
@@ -34,8 +35,8 @@ export function toSave(goal, ranked) {
 
 export async function saveShortlist(ctx, h, ranked) {
   const made = [...(h.turnActions?.() || [])].reverse().find(a => a.tool === "create_goal" && a.goal_id)?.goal_id;
-  const goal = jobGoal(await ctx.goals(), made);
-  if (!goal) return { saved: [], goal_id: null };
+  // With no job goal, in the applications log.
+  const all = await ctx.goals(), goal = jobGoal(all.filter(g => !g.log), made) || all.find(g => g.log) || logGoal([]);
   const saved = [];
   for (const app of toSave(goal, ranked)) {
     try { await ctx.repo.updateGoal(goal.id, { application: app }); saved.push(`${app.company} · ${app.role}`); } catch (_) {}

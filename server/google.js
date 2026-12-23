@@ -127,7 +127,7 @@ const header = (m, n) => (m.payload?.headers || []).find(h => h.name.toLowerCase
 
 export async function googleMailSearch(req, body, env) {
   const q = String(body?.query || "").trim();
-  const list = await google(req, env, `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({ maxResults: String(Math.min(25, Math.max(1, Number(body?.max) || 10))), ...(q ? { q } : {}) })}`);
+  const list = await google(req, env, `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({ maxResults: String(Math.min(50, Math.max(1, Number(body?.max) || 10))), ...(q ? { q } : {}) })}`);
   const messages = await Promise.all((list.data.messages || []).map(async x => (await google(req, env, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(x.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`)).data));
   return json(200, { messages: messages.map(m => ({ id: m.id, from: header(m, "from"), subject: header(m, "subject"), date: m.internalDate ? new Date(Number(m.internalDate)).toISOString() : "", unread: (m.labelIds || []).includes("UNREAD"), preview: m.snippet || "" })) }, list.cookie);
 }

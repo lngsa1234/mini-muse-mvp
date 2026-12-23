@@ -43,8 +43,13 @@ export function withLinks(text, links) {
 // One PDF page: pdf-parse's own text, with the page's links put back.
 async function pdfPage(page) {
   const { items } = await page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false });
-  let lastY, text = "";
-  for (const it of items) { text += (lastY === it.transform[5] || !lastY ? "" : "\n") + it.str; lastY = it.transform[5]; }
+  let lastY, end = 0, text = "";
+  for (const it of items) {
+    // Two pieces of a line set apart ("Iowa State University      2019"): keep them apart.
+    const gap = lastY === it.transform[5] ? it.transform[4] - end : 0;
+    text += (lastY === it.transform[5] || !lastY ? (gap > 2 && !/\s$/.test(text) && !/^\s/.test(it.str) ? (gap > 14 ? " | " : " ") : "") : "\n") + it.str;
+    lastY = it.transform[5]; end = it.transform[4] + it.width;
+  }
   try {
     const found = (await page.getAnnotations()).filter(a => a.subtype === "Link" && webLink(a.url || a.unsafeUrl));
     if (!found.length) return text;
