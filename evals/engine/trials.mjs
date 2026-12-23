@@ -7,10 +7,13 @@
  * once() -> { failures: [...], ... }. A thrown error (rate limit, network) isn't
  * a verdict: that run is retried, and the error is rethrown if it keeps failing.
  */
-export async function settle(once, trials = 1, { wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
-  const need = Math.floor(trials / 2) + 1, runs = [];
+// retry: one try, and a second only after a failure; either pass counts, and a
+// case that needed it is reported as flaky.
+export async function settle(once, trials = 1, { retry: again = false, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  if (again) trials = 2;
+  const need = again ? 1 : Math.floor(trials / 2) + 1, runs = [];
   const count = ok => runs.filter(r => !r.failures.length === ok).length;
-  while (runs.length < trials && count(true) < need && count(false) < need) runs.push(await retry(once, wait));
+  while (runs.length < trials && count(true) < need && (again || count(false) < need)) runs.push(await retry(once, wait));
   const passes = count(true), pass = passes >= need;
   return { pass, passes, runs, flaky: passes > 0 && passes < runs.length, shown: runs.find(r => !r.failures.length === pass),
     failures: [...new Set(runs.flatMap(r => r.failures))] };

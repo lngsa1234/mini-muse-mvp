@@ -15,7 +15,10 @@
  * Options:
  *   --trials N     run each golden, plan and smoke case up to N times; the
  *                  majority decides (default 1; CI uses 3, see engine/trials.mjs)
+ *   --retry        one try per case, a second only if it fails (CI on a push)
  *   --only <id>    run one case (any tier)
+ *   --changed <commit>  only the cases that the files changed since then could
+ *                  affect (engine/pick-cases.mjs)
  *
  * Requires OPENAI_API_KEY in .env. It makes paid model requests and exits
  * non-zero when a golden, smoke or check case regresses.
@@ -35,6 +38,8 @@ import { runAgent } from "./run-model-only.mjs";
 import { runApp, planApp } from "./run-full-app.mjs";
 import { settle } from "./trials.mjs";
 import { gradeGolden, gradeTrajectory, gradePlan } from "./score.mjs";
+import { execFileSync } from "node:child_process";
+import { pickCases } from "./pick-cases.mjs";
 import { skillOf } from "./run-model-only.mjs";
 import { runContext, trySaveRun } from "../../server/eval-store.js";
 
@@ -55,7 +60,16 @@ const sets = new Set(flag("all") ? ["golden", "smoke", "judged", "plan", "produc
   : flag("suite") || !picked.length ? ["golden", "smoke", "judged", "plan", ...picked] : picked);
 const trials = Math.max(1, parseInt(opt("trials") || "1", 10));
 const only = opt("only");
-const keep = list => (only ? list.filter(c => c.id === only) : list);
+const retry = flag("retry");
+const since = opt("changed");
+let changed = null;
+if (since) {
+  const files = execFileSync("git", ["diff", "--name-only", since, "HEAD"], { encoding: "utf8" }).split("\n").filter(Boolean);
+  changed = pickCases(files);
+  console.log(changed.ids.size ? `${changed.ids.size} case${changed.ids.size === 1 ? "" : "s"} for this change (${changed.areas.join(", ")})\n` : "Nothing in this change affects the model's behavior: no cases to run.");
+  if (!changed.ids.size) process.exit(0);
+}
+const keep = list => list.filter(c => (!only || c.id === only) && (!changed || changed.ids.has(c.id)));
 
 const shown = text => String(text || "").slice(0, 600)
   .replace(/[^\x20-\x7E\n]/g, ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0").toUpperCase())
@@ -90,11 +104,12 @@ const row = (c, pass, failures, run, extra = {}) => ({
 // One tier: every case to a verdict, printed and kept for the scoreboard.
 // once(c) -> { run, failures, extra?, note? }
 async function runTier(label, title, cases, once) {
-  console.log(title + (trials > 1 ? ` (up to ${trials} tries each, the majority decides)` : ""));
+  if (changed && !keep(cases).length) return;
+  console.log(title + (retry ? " (one try, a second if it fails)" : trials > 1 ? ` (up to ${trials} tries each, the majority decides)` : ""));
   const t0 = Date.now();
   const results = [];
   for (const c of keep(cases)) {
-    const { pass, passes, runs, flaky, shown: s, failures } = await settle(() => once(c), trials);
+    const { pass, passes, runs, flaky, shown: s, failures } = await settle(() => once(c), trials, { retry });
     results.push({ ...row(c, pass, pass ? [] : failures, s.run, { trials: runs.length, passes, ...(flaky ? { flaky_failures: failures } : {}), ...(s.extra?.snapshot || {}) }), ...(s.extra?.scores ? { scores: s.extra.scores } : {}) });
     const paths = [...new Set(runs.map(r => trail(r.run.calls)))].join(" | ");
     console.log((pass ? "PASS" : "FAIL") + "  " + c.id + (trials > 1 ? ` (${passes}/${runs.length})` : "") + (flaky ? " FLAKY" : "") + "   [" + paths + "]" + (s.note ? "  " + s.note : ""));
@@ -123,7 +138,7 @@ if (sets.has("smoke")) await runTier("smoke", "Smoke cases (mocked tools)", SMOK
   return { run, failures: gradeTrajectory(c.expect, run) };
 });
 
-if (sets.has("judged")) {
+if (sets.has("judged") && !changed) {
   console.log("Author-judged cases (recorded for review)");
   const runId = runStamp;
   const t0 = Date.now();
@@ -170,7 +185,7 @@ console.log(summary.join("\n") + `\nmodel: ${model}`);
 if (toSave.length && !only) {
   const ctx = await runContext();
   for (const t of toSave) {
-    await trySaveRun({ runId: `${t.tier}-${runStamp}`, tier: t.tier, ...ctx, model, startedAt: t.startedAt, meta: { trials } },
+    await trySaveRun({ runId: `${t.tier}-${runStamp}`, tier: t.tier, ...ctx, model, startedAt: t.startedAt, meta: { trials: retry ? 2 : trials, ...(changed ? { partial: true, areas: changed.areas } : {}) } },
       t.results.map(({ pass, ...r }) => r));
   }
 }

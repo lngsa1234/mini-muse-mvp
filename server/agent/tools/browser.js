@@ -76,7 +76,7 @@ async function assertJobPage(ctx) {
   return page;
 }
 const filledCount = form => (form?.fields || []).filter(f => !f.sensitive && (f.attached || f.checked || String(f.value || "").trim())).length;
-export function submitSummary(form, selector) {
+export function submitSummary(form, selector, estimates = []) {
   if (!form?.fields) return [["Form", "Couldn't read the form; check it in the tab"]];
   const frame = String(selector).match(/^frame:\d+ /)?.[0] || "";
   const mine = form.fields.filter(f => !f.sensitive && (frame ? f.selector.startsWith(frame) : !/^frame:\d+ /.test(f.selector)));
@@ -90,12 +90,18 @@ export function submitSummary(form, selector) {
     return String(f.value || "").trim();
   };
   const rows = [["Page", form.title || form.url || "your Chrome tab"]];
-  const filled = fields.filter(f => shown(f));
+  // Muse's estimates first and marked, so they can't be missed; not once the
+  // user changed them.
+  const sq = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const guess = f => estimates.find(e => (e.selectors || []).includes(f.selector) && (f.type === "checkbox" ? f.checked : sq(shown(f)) === sq(e.value)));
+  const all = fields.filter(f => shown(f)), marked = all.filter(guess);
+  for (const f of marked) rows.push([label(f), `${shown(f).slice(0, 80)} (my estimate, please check)`]);
+  const filled = all.filter(f => !marked.includes(f));
   for (const f of filled.slice(0, MAX_ROWS)) rows.push([label(f), f.type === "file" ? `${shown(f)} (attached)` : shown(f).slice(0, 80)]);
   if (filled.length > MAX_ROWS) rows.push(["…", `and ${filled.length - MAX_ROWS} more filled fields`]);
   const missing = requiredQuestions({ fields }).map(label);
   if (missing.length) rows.push(["Still empty (required)", missing.join(", ")]);
-  if (!filled.length) rows.push(["Filled", "Nothing filled yet"]);
+  if (!all.length) rows.push(["Filled", "Nothing filled yet"]);
   return rows;
 }
 
@@ -238,7 +244,7 @@ export default {
         // never by the model) finishes that same application: no second card.
         const codeOnly = ctx.codeApproved === true && /verification code/i.test(String(description));
         const ok = codeOnly ? true : await h.ask("browser_click", submits
-          ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector)), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
+          ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector), ctx.estimates?.() || []), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });
         if (ok !== true) return h.refusal(ok);
         const out = await relay(ctx, "browser_click", { selector: String(selector), watch: submits });

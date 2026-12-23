@@ -62,7 +62,7 @@ test("12:47 'can you submit the application': boxes picked in an earlier message
 
 test("12:47 with nothing picked yet: one plain question, no click, no notes meant for the model", async () => {
   const out = await run({ text: "can you submit the application", chat: [{ role: "assistant", text: "Ready to submit the application?", applyingTo: OLD_JOB }] });
-  assert.match(out.msg.text, /^Almost ready to submit\. To finish the application, I need:\n1\. Pick any that apply: Career Growth/);
+  assert.match(out.msg.text, /^I filled in the Motive application\.\n\nTo finish the application, I need:\n1\. Pick any that apply: Career Growth/);
   assert.doesNotMatch(out.msg.text, /browser_fill|can.t access an application page|Browser Bridge/);
   assert.ok(!out.clicked);
   assert.equal(out.msg.applyingTo.company, "Motive");

@@ -314,7 +314,7 @@ export function scoreboard(runs, results, { days = 30, now = Date.now(), tz = "U
 
   // Latest run of each case-based tier.
   const latest = {};
-  for (const r of runs) if (!latest[r.tier]) latest[r.tier] = r;
+  for (const r of runs) if (!r.meta?.partial && !latest[r.tier]) latest[r.tier] = r;  // partial: a push ran only some cases
   const tierRuns = tier => runs.filter(r => r.tier === tier);
   const tiers = ["golden", "smoke", "plan", "judged", "product", "general"].filter(t => latest[t]).map(t => {
     const [last, prev] = tierRuns(t);

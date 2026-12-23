@@ -74,7 +74,7 @@ test.describe("J1 Land interviews within a deadline", () => {
   test("J1-T1 goal to submitted application", async ({ page }) => {
     await fakeExtension(page);
     await open(page, {
-      docs: [resume], jobs, fit, google: true, page: { title: "Senior Product Manager – Acme", url: jobs[0].url, text: posting.padEnd(260, " Work with design and engineering.") },
+      state: { applicant: { full: "Ling", email: "ling@lingmail.net" } }, docs: [resume], jobs, fit, google: true, page: { title: "Senior Product Manager – Acme", url: jobs[0].url, text: posting.padEnd(260, " Work with design and engineering.") },
       script: [
         { tools: [call("plan_context", { goal: "Land 3 interviews in 30 days" })] },
         { tools: [call("docs_read", { doc_id: resume.id })] },
@@ -88,11 +88,8 @@ test.describe("J1 Land interviews within a deadline", () => {
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "saved", url: jobs[0].url })] },
         { text: "Acme is a strong fit. Want me to tailor your résumé and apply?" },
         // (Code tailored the résumé and marked the job drafted before Chrome was touched.)
-        { tools: [call("browser_fields", {})] },
-        { tools: [call("browser_fill", { fields: [{ selector: "#name", value: "Ling" }, { selector: "#email", value: "ling@lingmail.net" }] })] },
-        { tools: [call("browser_click", { selector: "#submit", description: "Submit the Acme application" })] },
-        { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "applied" })] },
-        { text: "Submitted." }
+        // Then it fills the form from the profile and shows the Submit card: no model step.
+        { text: "The model isn't asked about a filled form." }
       ]
     });
     // The script refers to the new goal as g1: the memory repo numbers the first goal g1.
@@ -120,7 +117,7 @@ test.describe("J1 Land interviews within a deadline", () => {
     // (browser_fill reads the form again after filling to check every value stuck.)
     // (The empty résumé upload is attached in code right after the first read: snapshot and fields
     // to find the real upload field, upload, then fields again.)
-    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "snapshot", "fields", "upload", "fields", "fields", "snapshot", "fields", "fill", "fields", "describe", "fields"]);
+    expect(await extRequests(page)).toEqual(["focus", "snapshot", "fields", "snapshot", "fields", "upload", "fields", "snapshot", "fields", "fill", "fields", "fields", "describe", "fields"]);
     expect((await goals(page))[0].applications[0].status).toBe("drafted");
 
     await card.getByRole("button", { name: "Submit now" }).click();

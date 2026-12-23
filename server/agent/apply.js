@@ -19,11 +19,13 @@ import { isEmailRequest, asksApplicationStatus } from "../../public/js/agent/int
 import { requiredQuestions, checkboxGroup, groupAnswers, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, unanswered, answersNumbered } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
+import { NEVER_GUESS, SALARY, postedRange, askWithin, salaryValue, salaryReason, suggestPrompt, acceptAnswers, openFields } from "./estimates.js";
+import { ANSWER_PREFIX } from "./applicant.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { findResume } from "./tools/jobs.js";
 import { isTailored } from "../../public/js/features/library/rank.js";
 import { looksLikeJobPage, pageName, jobFromPage } from "../../public/js/agent/jobpage.js";
-import { forUser, filledEnough, openQuestions, picksFromList, requiredEmpty, stillEmpty, missingQuestions, resumeTexts, DOUBLE_CHECK, DOUBTS_MAIL, SAID_ABOUT_MAIL, APPLICATION_TALK, boardGuesses, mentions, resumeUpload, pickResume, submitButton, sameUrl, saidWithAnswers, tailoredDoc, USE_ORIGINAL } from "./application-form.js";
+import { forUser, filledEnough, isApplicationForm, openQuestions, picksFromList, requiredEmpty, stillEmpty, missingQuestions, resumeTexts, DOUBLE_CHECK, DOUBTS_MAIL, SAID_ABOUT_MAIL, APPLICATION_TALK, boardGuesses, mentions, resumeUpload, pickResume, submitButton, sameUrl, saidWithAnswers, tailoredDoc, USE_ORIGINAL } from "./application-form.js";
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -66,6 +68,7 @@ async function prepare(job, url = job?.url) {
   if (job) await setStep(job, "picked");
   const posting = url && ctx.services.jobPosting ? await ctx.services.jobPosting({ url }).catch(() => null) : null;
   if (posting?.status === 200) {
+    s.posting = posting.json;
     if (posting.json.closed) return closed(job);
     if (job) await setStep(job, "checked");
   }
@@ -170,6 +173,8 @@ async function fillOpenForm(app, job, { tailor = true } = {}) {
         delete app.fillError;
       } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
       app.form = await tool("browser_fields").execute({}).catch(() => app.form);
+      // Known answers the site won't keep: the user has to set these.
+      app.stuck = left.map(a => ({ ...a, label: (app.form?.fields || []).find(f => f.selector === a.selector && unanswered(f))?.label })).filter(a => a.label);
     }
   }
   // The whole résumé, header included (name, email, phone, city): search
@@ -195,8 +200,74 @@ async function fillOpenForm(app, job, { tailor = true } = {}) {
       app.form = await tool("browser_fields").execute({}).catch(() => app.form);
     }
   }
+  await answerRest(app, job, cvText);
   await noteForm(app.form);
   return app;
+}
+// The required questions still open after the facts and the drafts: one model
+// call that sees only those, and only returns text. Code checks it and fills
+// it. Pay comes from the posting's own range when it has one.
+async function answerRest(app, job, cvText) {
+  if (!tool("browser_fill") || !isApplicationForm(app.form)) return;
+  const stuck = new Set((app.stuck || []).map(x => x.selector));
+  const open = requiredQuestions(app.form).filter(q => !stuck.has(q.selector) && !NEVER_GUESS.test(q.label || ""));
+  if (!open.length) return;
+  const company = job?.company || msg.applyingTo?.company || "", role = job?.role || msg.applyingTo?.role || "";
+  const posting = s.posting?.text || app.page?.text || "", range = postedRange(s.posting?.facts, posting);
+  const got = [];
+  for (const q of open) if (range && SALARY.test(q.label || "") && q.selector) {
+    const value = salaryValue(q, askWithin(range));
+    if (value) got.push({ q, fields: [{ selector: q.selector, value }], value, estimate: true, why: salaryReason(range) });
+  }
+  const rest = open.filter(q => !got.some(g => g.q === q)).slice(0, 15);
+  if (rest.length && cvText && ctx.llm?.json) {
+    const notes = (ctx.data?.memory || []).map(f => (typeof f === "string" ? f : f?.fact || "")).filter(f => f && !f.startsWith(ANSWER_PREFIX)).slice(0, 30);
+    try { got.push(...acceptAnswers(await ctx.llm.json(suggestPrompt({ questions: rest, company, role, posting, resume: cvText, notes, request: text }), { tier: "default", signal, purpose: "Answer what's left on the form", about: `${company || "application"} · ${rest.length} question${rest.length === 1 ? "" : "s"}`, using: app.resume?.title || "résumé" }), rest)); }
+    catch (e) { if (stop(e)) throw e; }
+  }
+  if (!got.length) return;
+  try { await tool("browser_fill").execute({ fields: got.flatMap(g => g.fields) }); }
+  catch (e) { if (stop(e)) throw e; }
+  app.form = await tool("browser_fields").execute({}).catch(() => app.form);
+  // Only what the form kept counts as answered.
+  const kept = got.filter(g => g.fields.some(f => { const x = (app.form?.fields || []).find(y => y.selector === f.selector); return x && !unanswered(x); }));
+  app.estimates = kept.filter(g => g.estimate).map(g => ({ label: g.q.group ? "Pick any that apply" : g.q.label, value: g.value, selectors: g.fields.map(f => f.selector), ...(g.why ? { why: g.why } : {}) }));
+  app.fromResume = kept.filter(g => !g.estimate).map(g => ({ label: g.q.label, value: g.value }));
+  if (msg.applyingTo) msg.applyingTo.estimates = [...estimated().filter(e => !app.estimates.some(x => x.label === e.label)), ...app.estimates];
+}
+// Muse's estimates on this application, also from earlier messages, so the
+// Submit card can mark them.
+const estimated = () => msg.applyingTo?.estimates || (prev?.estimates && (!msg.applyingTo || lower(prev.company) === lower(msg.applyingTo.company)) ? prev.estimates : []);
+ctx.estimates = estimated;
+
+// What the user hears once the form is filled, written by code: what Muse
+// estimated or drafted, then the questions only they can answer, or the Submit
+// card. null: not something code can finish (a next page, a sign-in,
+// no form yet), so the model takes it from here.
+async function finish(app) {
+  const form = app.form, clean = l => String(l || "").replace(/[\s*:]+$/, "");
+  if (!(isApplicationForm(form) || filledEnough(form)) || form.page?.password_fields > 0) return null;
+  const stuck = (app.stuck || []).filter(x => (form.fields.find(f => f.selector === x.selector) || {}).required && unanswered(form.fields.find(f => f.selector === x.selector)));
+  const need = requiredQuestions(form).filter(q => !stuck.some(x => x.selector === q.selector));
+  const button = submitButton(app.page);
+  if (!need.length && !stuck.length && !button) return null;
+  const at = msg.applyingTo || {}, name = at.company ? `${at.company} application` : "application";
+  const guesses = estimated(), drafts = app.drafted || [];
+  const parts = [`I filled in the ${name}${app.attached ? ` and attached “${app.attached}”` : ""}.`];
+  if (guesses.length) parts.push(`**My estimates, please check:**\n${guesses.map(e => `- ${clean(e.label)}: **${e.value}**${e.why ? ` (${e.why})` : ""}`).join("\n")}`);
+  if (app.fromResume?.length) parts.push(`**From your résumé:**\n${app.fromResume.map(e => `- ${clean(e.label)}: ${e.value}`).join("\n")}`);
+  if (drafts.length) parts.push(`**Drafted for you:**\n${drafts.map(d => `- “${clean(d.q)}” → “${d.a}”`).join("\n")}`);
+  if (stuck.length) parts.push(`**The site didn't keep these, so please set them in Chrome:**\n${stuck.map(x => `- ${clean(x.label)}: ${x.value}`).join("\n")}`);
+  const change = guesses.length || drafts.length ? "To change anything, tell me (like “make my salary $210k”) or edit it in Chrome. " : "";
+  if (need.length) return [...parts, missingQuestions("", need.map(q => q.label)), change.trim()].filter(Boolean).join("\n\n");
+  if (stuck.length) return [...parts, `${change}Then say “continue” and I'll get it ready to submit.`].join("\n\n");
+  if (/\b(?:don'?t|do not|without|not yet)\b[^.?!]{0,25}\bsubmit/i.test(text)) return [...parts, `${change}It's ready: say “submit it” when you want the Submit card.`].join("\n\n");
+  msg.text = [...parts, `${change}Nothing is sent until you press Submit now on the card.`].join("\n\n"); show();
+  const out = await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
+  // Approved or not, settleSubmit() (end of turn) says what happened and sets
+  // the job's status only on a confirmation.
+  if (typeof out === "string") return `${/did not answer/i.test(out) ? "I didn't get an answer, so I didn't submit it." : "OK, I didn't submit it."} The form is still filled in your Chrome tab.${[...parts.slice(1), change.trim()].filter(Boolean).map(x => `\n\n${x}`).join("")}`;
+  return guesses.length ? `Sent with my estimates: ${guesses.map(e => `${clean(e.label)}: ${e.value}`).join("; ")}.` : "";
 }
 // With "use my original résumé", that one, even if another job's exists.
 const resumeFor = (docs, job) => s.original ? pickResume(docs.filter(d => !isTailored(d)), null) : pickResume(docs, job);
@@ -225,13 +296,20 @@ if (tool("browser_fields") && tool("browser_fill") && tool("browser_snapshot")) 
         if (!s.application) s.application = app; else Object.assign(s.application, app);
         const filled = (app.autofill?.filled || []).length;
         act("fill_application", `filled ${filled} field${filled === 1 ? "" : "s"} from your résumé and saved answers${app.attached ? ", attached your résumé" : ""}`);
+        // Code finishes the turn (the questions only the user can answer, or the
+        // Submit card): the model has nothing to add to a filled form.
+        const said = await finish(app);
+        if (said != null) {
+          span?.set({ "tool.output": capContent({ filled_from_facts: filled, estimates: app.estimates || [], drafted: app.drafted || [], still_empty: requiredEmpty(app.form), reply: said }) }).end("ok");
+          throw Object.assign(new Error("answered"), { code: "answered", text: said });
+        }
         const out = { page: { title: app.page?.title, url: app.page?.url }, filled_from_facts: filled, attached_resume: app.attached || null,
-          buttons: app.page?.buttons, drafted: app.drafted || [], still_empty: requiredEmpty(app.form), form: app.form, resume: app.resume,
+          buttons: app.page?.buttons, drafted: app.drafted || [], still_empty: requiredEmpty(app.form), form: openFields(app.form), resume: app.resume,
           next: (app.form?.fields || []).length ? `${app.drafted?.length ? `You drafted and filled these answers from the résumé and the posting: quote each one to the user as your draft, so they can edit it in Chrome: ${app.drafted.map(d => `“${d.q}” → “${d.a}”`).join("; ")}. ` : ""}${stillEmpty(app.form)}${openQuestions(app.form).length ? ` Open questions you can draft yourself from the résumé and the posting (2-4 sentences each, first person, only what the résumé supports): ${openQuestions(app.form).map(q => `“${q}”`).join(", ")}. Fill your drafts with browser_fill and tell the user you drafted them so they can edit; don't ask them these.` : ""} Don't submit; summarise what was filled and ask the user to review the form in Chrome.` : "No application fields on this page: if it's a posting with an Apply button (see buttons), click it with browser_click (it opens the form and needs no approval), then call fill_application again. Don't submit." };
         span?.set({ "tool.output": capContent(out) }).end("ok");
         await audit("fill_application", { url }, out);
         return out;
-      } catch (e) { span?.set({ "tool.output": capContent(e?.message || String(e)) }).fail(e); throw e; }
+      } catch (e) { if (e?.code !== "answered") span?.set({ "tool.output": capContent(e?.message || String(e)) }).fail(e); throw e; }
     }
   });
 }
@@ -568,21 +646,8 @@ for (let pass = 0; pass < 2 && s.reply == null && !resume && !s.lost && (s.opene
     }
     await fillOpenForm(s.application, job, { tailor: intents.wantsToApply(text) });
     if (s.application.blocked) { s.reply = s.application.blocked; s.application = null; break; }
-    // "Go" / "submit it" on a form that's already filled: straight to the
-    // final card (live summary + Submit now), no model step in between.
-    const button = intents.wantsToSubmit(text) && filledEnough(s.application.form) ? submitButton(s.application.page) : null;
-    // Asked to submit with only a "pick any that apply" question open: ask
-    // it, before any click. Anything else still empty goes to the model,
-    // which can answer from the résumé.
-    const open = button ? requiredQuestions(s.application.form) : [];
-    if (button && open.length && open.every(q => q.group)) s.reply = "Almost ready to submit. " + missingQuestions("", open.map(q => q.label));
-    else if (button && !open.length) {
-      msg.text = "Here's the final preview. Press Submit now on the card when it looks right."; show();
-      const out = await tool("browser_click").execute({ selector: button.selector, description: `Submit the application (${button.text})` });
-      // Approved or not, settleSubmit() (end of turn) says what happened and
-      // sets the job's status only on a confirmation.
-      s.reply = typeof out === "string" ? "OK, I didn't submit it. The form is still filled in your Chrome tab." : "";
-    }
+    // Opened only to look at: the model answers. Otherwise code finishes it.
+    if (intents.wantsToApply(text)) s.reply = await finish(s.application);
   } catch (e) {
     if (e?.code === "cancelled" || e?.code === "parked") throw e;
     if (e?.code === "not_job_page") { /* reply already says which page */ } else

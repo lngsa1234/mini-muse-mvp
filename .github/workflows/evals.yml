@@ -1,25 +1,23 @@
 name: Evals
 
 # Live model evals (evals/): Muse's real prompt and tools against the real model.
-# Default set is golden + smoke + judged + plan (evals/test-situations/); the trajectory tier
-# (real traces, LLM judge) runs daily in trace-evals.yml; the judged replies are
-# uploaded as an artifact: download it and run npm run evals:judge -- <file>.
-# They cost a little per run and the model's answers vary, so they don't run on
-# every PR: only on PRs and pushes to main that change what Muse is told or can
-# do, every morning, and by hand.
+# A push or PR runs only the cases its files could affect (evals/engine/pick-cases.mjs),
+# one try each and a second if it fails. The whole set runs by hand, before a
+# model change or a big release: Actions → Evals → Run workflow. Real
+# conversations are graded in trace-evals.yml.
+# They cost money per run and the model's answers vary.
 # Needs the OPENAI_API_KEY repository secret; without it the run is skipped with a note.
 # With the DATABASE_URL secret too, each tier's results go to the eval scoreboard.
 on:
-  # Every morning after Trace evals (06:17), so Golden, Smoke and Plan on the
-  # Evals page are never more than a day old.
-  schedule:
-    - cron: "47 11 * * *"   # 06:47 Detroit (EST)
   # Changes pushed straight to main (the usual way here) are checked too.
   push:
     branches: [main]
     paths:
       - "server/agent/**"
       - "public/js/agent/policy.js"
+      - "public/js/agent/jobpage.js"
+      - "public/js/agent/intent.js"
+      - "public/js/features/jobs/**"
       - "public/js/workflow/checkin-prompt.js"
       - "server/routing.js"
       - "server/proxy.js"
@@ -28,6 +26,9 @@ on:
     paths:
       - "server/agent/**"
       - "public/js/agent/policy.js"
+      - "public/js/agent/jobpage.js"
+      - "public/js/agent/intent.js"
+      - "public/js/features/jobs/**"
       - "public/js/workflow/checkin-prompt.js"
       - "server/routing.js"
       - "server/proxy.js"
@@ -61,6 +62,8 @@ jobs:
           if [ -n "$KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "No OPENAI_API_KEY secret: evals skipped. Add it under Settings → Secrets and variables → Actions." >> "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         if: steps.key.outputs.present == 'true'
         with:
@@ -78,11 +81,15 @@ jobs:
           OPENAI_MODEL_QUICK: ${{ vars.OPENAI_MODEL_QUICK }}
           OPENAI_EVAL_MODEL: ${{ vars.OPENAI_EVAL_MODEL }}
           SET: ${{ github.event.inputs.set || 'suite' }}
-          # The model's answers vary, so each case gets up to 3 tries and passes on 2.
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # By hand: up to 3 tries per case, passing on 2.
           TRIALS: ${{ github.event.inputs.trials || '3' }}
         run: |
           set -o pipefail
-          { echo '```'; npm run --silent evals -- "--$SET" --trials "$TRIALS" 2>&1; status=$?; echo '```'; exit $status; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = workflow_dispatch ]; then ARGS="--$SET --trials $TRIALS"
+          else git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=HEAD~1; ARGS="--suite --retry --changed $BEFORE"; fi
+          { echo '```'; npm run --silent evals -- $ARGS 2>&1; status=$?; echo '```'; exit $status; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload replies for author review
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v4

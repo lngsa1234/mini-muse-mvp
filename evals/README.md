@@ -82,7 +82,8 @@ own code yet.
 npm run evals                         # golden + smoke + plan + judged
 npm run evals -- --golden             # one type (--smoke, --plan, --judged)
 npm run evals -- --only <id>          # one case
-npm run evals -- --trials 3           # pass = 2 of 3 tries, as in CI
+npm run evals -- --trials 3           # pass = 2 of 3 tries
+npm run evals -- --changed main --retry  # only what your change affects, as on a push
 npm run evals:traces                  # grade the latest 50 real turns
 npm run evals:traces -- --trace <id>  # one real turn
 npm run evals:judge                   # review replies, or check the AI judge
@@ -92,8 +93,9 @@ npm run evals -- --product            # the older checks (also --general, --all)
 
 These call the real model, so each run costs a little and needs
 `OPENAI_API_KEY`. The model varies: a case marked FLAKY again and again is worth
-fixing. On GitHub, situations run every morning and when Muse's code changes on
-`main` or in a PR (`evals.yml`); real conversations are graded every morning
+fixing. On GitHub, a push or PR runs only the situations its files could affect
+(`engine/pick-cases.mjs`), one try each and a second if it fails; run the whole
+set by hand from Actions → Evals (`evals.yml`); real conversations are graded every morning
 (`trace-evals.yml`).
 
 ## How real conversations are graded

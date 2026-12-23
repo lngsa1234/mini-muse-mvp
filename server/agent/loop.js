@@ -19,7 +19,7 @@ async function runOne(tools, tu) {
     const out = await tool.execute(tu.input);
     return { content: typeof out === "string" ? out : JSON.stringify(out), isError: false };
   } catch (e) {
-    if (e?.code === "cancelled" || e?.code === "parked") throw e;
+    if (e?.code === "cancelled" || e?.code === "parked" || e?.code === "answered") throw e;
     return { content: e?.message || String(e), isError: true };
   }
 }
@@ -70,7 +70,13 @@ export async function runLoop({ llm, messages, tools, tier = "quick", signal, on
     }
     called = true;
     messages.push(turn.assistantMessage);
-    const results = await runToolCalls(tools, turn.toolUses);
+    let results;
+    try { results = await runToolCalls(tools, turn.toolUses); }
+    catch (e) {
+      // A tool that finished the turn itself, reply included (fill_application).
+      if (e?.code === "answered") return { text: e.text, truncated: false, steps: step + 1 };
+      throw e;
+    }
     turn.toolUses.forEach((tu, i) => messages.push({ role: "tool", tool_call_id: tu.id, content: results[i].isError ? `Error: ${results[i].content}` : results[i].content }));
   }
   // Out of steps with tools still being called: one last turn without tools, so

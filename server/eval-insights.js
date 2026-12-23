@@ -162,7 +162,7 @@ const ORDER = { failing: 0, flaky: 1, healthy: 2, retired: 3 };
 export function testHealth(runs, results) {
   const run = new Map(runs.map(r => [r.runId, r]));
   const latest = {};
-  for (const r of runs) if (TEST_TIERS.includes(r.tier) && !latest[r.tier]) latest[r.tier] = r.runId;
+  for (const r of runs) if (TEST_TIERS.includes(r.tier) && !r.meta?.partial && !latest[r.tier]) latest[r.tier] = r.runId;
   const cases = new Map();
   for (const r of results) if (TEST_TIERS.includes(r.tier) && (r.verdict === "pass" || r.verdict === "fail")) {
     const k = r.tier + "|" + r.caseId;
@@ -172,7 +172,7 @@ export function testHealth(runs, results) {
   return [...cases.values()].map(list => {
     const [last] = list, recent = list.slice(0, WINDOW), shaky = recent.filter(wobbled).length;
     // Gone from the newest run of its kind: renamed or removed.
-    const status = latest[last.tier] && last.runId !== latest[last.tier] ? "retired" : last.verdict === "fail" ? "failing" : shaky >= FLAKY ? "flaky" : "healthy";
+    const status = latest[last.tier] && !run.get(last.runId)?.meta?.partial && !list.some(r => r.runId === latest[last.tier]) ? "retired" : last.verdict === "fail" ? "failing" : shaky >= FLAKY ? "flaky" : "healthy";
     // The commit that broke it: the oldest failure of the current streak.
     let since = null;
     if (status === "failing") { let i = 0; while (list[i + 1]?.verdict === "fail") i++; since = { startedAt: list[i].startedAt, gitSha: run.get(list[i].runId)?.gitSha || null }; }

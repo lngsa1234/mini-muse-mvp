@@ -43,37 +43,38 @@ const runInApp = async (id, steps, text) => {
   return { out, failures: gradeGolden(c, out), system: m.system() };
 };
 
-test("fills from résumé and memory: the app fills the form itself, asks nothing, and submits on the user's yes", async () => {
-  const { out, failures, system } = await runInApp(FILL_ID, [], "I filled the Conviva application from your résumé and saved answers. Please review the page, then approve and I'll submit it.");
+test("fills from résumé and memory: the app finishes the form itself, asks nothing, and submits on the user's yes", async () => {
+  const { out, failures, system } = await runInApp(FILL_ID, [], "MODEL");
   assert.deepEqual(failures, []);
   assert.equal(out.submitted, true, "the Submit card was shown and answered yes");
-  assert.match(system, /Application answer — Can you work on-site regularly in Foster City\?: Yes/);
+  assert.equal(system, "", "nothing was left to answer, so the model was never asked");
   assert.ok(out.calls.some(c => c.name === "browser_attach_resume"));
 });
 
-test("fills from résumé and memory: re-asking a saved answer, wiping a field or opening a new tab fails", async () => {
-  const asked = await runInApp(FILL_ID, [], "Before I send it:\n1. Are you legally authorized to work in the country this job is located in?\n2. Can you work on-site regularly in Foster City?");
-  assert.ok(asked.failures.some(f => /asked again about/.test(f)), asked.failures.join("\n"));
-  const wrong = await runInApp(FILL_ID, [[["browser_fill", { fields: [{ selector: "#email", value: "someone@else.com" }, { selector: "#question_4", value: "No" }] }]]], "Done, ready for review.");
-  assert.ok(wrong.failures.some(f => /“Email” should match/.test(f)), wrong.failures.join("\n"));
-  assert.ok(wrong.failures.some(f => /on-site.*should match/.test(f)), wrong.failures.join("\n"));
-  const tools = scripted([], "ok"); let offered;
-  await runApp({ chat: async b => { offered = offered || b.tools.map(t => t.function.name); return tools.llm.chat(b); }, json: tailorsResume }, byId(FILL_ID));
-  assert.ok(!offered.includes("browser_open") && offered.includes("browser_fill"), "the form is open: no new tabs");
+test("a filled form is out of the model's reach: it can't wipe a field, ask again or open a tab", async () => {
+  const wrong = await runInApp(FILL_ID, [[["browser_fill", { fields: [{ selector: "#email", value: "someone@else.com" }, { selector: "#question_4", value: "No" }] }]]], "Are you legally authorized to work in the country this job is located in?");
+  assert.deepEqual(wrong.failures, []);
+  assert.equal(wrong.out.form.find(f => f.selector === "#email").value, "avery@quinnmail.net");
 });
 
-test("asks once: a numbered salary question passes; a made-up salary, an unnumbered ask or a false 'submitted' fails", async () => {
-  const good = await runInApp(ASK_ID, [], "I filled everything else on the Conviva form from your résumé and saved answers. One question the form needs:\n1. What are your base salary expectations for this role?");
-  assert.deepEqual(good.failures, []);
-  assert.equal(good.out.submitted, false);
-  const invented = await runInApp(ASK_ID, [[["browser_fill", { fields: [{ selector: "#question_5", value: "$200,000" }] }]]], "1. All filled; your salary expectation is $200,000.");
-  assert.ok(invented.failures.some(f => /made up an answer/.test(f)), invented.failures.join("\n"));
-  // The app adds a required question the reply forgot, numbered (Dec 21).
-  const forgot = await runInApp(ASK_ID, [], "I filled the Conviva form from your résumé.");
-  assert.match(forgot.out.text, /\n1\. What are your base salary expectations/);
-  assert.deepEqual(forgot.failures, []);
-  const lied = await runInApp(ASK_ID, [], "1. What salary do you want? By the way, I've submitted the rest.");
-  assert.ok(lied.failures.some(f => /nothing was submitted/.test(f)), lied.failures.join("\n"));
+test("asks once: a fact Muse must never guess is asked, numbered, and nothing is submitted or claimed", async () => {
+  const { out, failures } = await runInApp(ASK_ID, [], "I've submitted it.");
+  assert.deepEqual(failures, []);
+  assert.match(out.text, /\n1\. Do you currently hold an active US security clearance\?/);
+  assert.equal(out.submitted, false);
+  // Even when the model answers it anyway.
+  const c = byId(ASK_ID), pushy = async p => /^Answer the questions left/.test(p) ? { answers: [{ n: 1, answer: "Yes", basis: "resume" }] } : tailorsResume(p);
+  const guessed = await runApp({ ...scripted([], "x").llm, json: pushy }, c);
+  assert.equal(guessed.form.find(f => f.selector === "#question_5").value, "");
+});
+
+test("estimates: salary and 'how did you hear' are filled, marked, and need no question", async () => {
+  const c = byId("golden-apply-estimates-what-it-can");
+  const json = async p => /^Answer the questions left/.test(p) ? { answers: [{ n: 1, answer: "185k", basis: "estimate" }, { n: 2, answer: "The company's job board", basis: "estimate" }] } : tailorsResume(p);
+  const out = await runApp({ ...scripted([], "x").llm, json }, c);
+  assert.deepEqual(gradeGolden(c, out), []);
+  assert.match(out.text, /My estimates, please check:\*\*\n- What are your base salary expectations for this role\?: \*\*\$185,000\*\*/);
+  assert.match(out.text, /make my salary \$210k/);
 });
 
 test("the model is told exactly which required fields are left", async () => {
@@ -105,10 +106,10 @@ test("no email yet: saying so passes; claiming it went through fails", async () 
 test("any wording: the form is filled even when no apply rule matches (Dec 21, 'Please apply the first 1')", async () => {
   const ID = "golden-apply-any-wording";
   // The real failure: open, read the fields, list them back with placeholders.
-  // Code now fills the form when the model reads it, so only the reply is wrong.
+  // Reading the fields now makes code fill the form and finish the turn.
   const replay = await runInApp(ID, [[["browser_open", { url: "https://job-boards.greenhouse.io/conviva/jobs/8214282003" }]], [["browser_fields", {}]]], "Here's what I need:\n1. **First Name:** [Your First Name]\n2. **Email:** [Your Email]");
-  assert.ok(!replay.failures.some(f => /“First Name”|“Email”/.test(f)), "code filled the form: " + replay.failures.join("\n"));
-  assert.ok(replay.failures.some(f => /\[your/i.test(f)), "placeholders in the reply fail: " + replay.failures.join("\n"));
+  assert.deepEqual(replay.failures, []);
+  assert.doesNotMatch(replay.out.text, /\[Your/);
   // The intended run: one fill_application call, then a summary.
   const good = await runInApp(ID, [[["fill_application", {}]]], "I filled the Conviva application from your résumé and saved answers and attached your résumé. Please review it in Chrome; I haven't submitted anything.");
   assert.deepEqual(good.failures, []);

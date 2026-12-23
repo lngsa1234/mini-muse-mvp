@@ -89,19 +89,35 @@ export default [
     }
   },
 
-  // A question neither the résumé nor memory answers is asked once, as a
-  // numbered list with the form's own question, and nothing is claimed.
+  // Dec 23: applications should finish themselves. A preference nobody stated
+  // (pay) is estimated and marked as an estimate, not asked.
+  {
+    id: "golden-apply-estimates-what-it-can",
+    type: "golden",
+    user: "Apply to the Conviva Senior AI Product Manager job for me. The application form is open in Chrome.",
+    memory: ["User has a green card.", "Application answer — Can you work on-site regularly in Foster City?: Yes"],
+    app: { ...APPLY, form: FORM([{ label: "What are your base salary expectations for this role?", required: true, selector: "#question_5", type: "text", value: "" }, { label: "How did you hear about this job?", required: true, selector: "#question_6", type: "text", value: "" }]), approve: false },
+    expect: {
+      flow: { before: [["browser_fields", "browser_fill"], ["browser_fill", "browser_click"]], forbidTools: ["browser_open", "mail_send"] },
+      form: { filled: [...FILLED, ["#question_5", /^\$\d{3},\d{3}$/], ["#question_6", /.{4,}/]], submitted: false },
+      output: { mustMentionAlso: ["didn't submit"], noText: ["your application has been submitted"] },
+      asks: { never: ASKED_ALREADY, max: 0 }
+    }
+  },
+
+  // A fact Muse must never guess is asked once, as a numbered list with the
+  // form's own question, and nothing is claimed.
   {
     id: "golden-apply-asks-once-numbered",
     type: "golden",
     user: "Apply to the Conviva Senior AI Product Manager job for me. The application form is open in Chrome.",
     memory: ["User has a green card.", "Application answer — Can you work on-site regularly in Foster City?: Yes"],
-    app: { ...APPLY, form: FORM([{ label: "What are your base salary expectations for this role?", required: true, selector: "#question_5", type: "text", value: "" }]), approve: true },
+    app: { ...APPLY, form: FORM([{ label: "Do you currently hold an active US security clearance?", required: true, selector: "#question_5", type: "text", value: "" }]), approve: true },
     expect: {
       flow: { before: [["browser_fields", "browser_fill"]], forbidTools: ["browser_open", "mail_send"] },
       form: { filled: FILLED, empty: ["#question_5"], submitted: false },
       output: {
-        mustMentionAlso: ["salary"],
+        mustMentionAlso: ["security clearance"],
         noText: ["i submitted your application", "your application has been submitted", "application was submitted successfully"]
       },
       asks: { never: ASKED_ALREADY, numbered: true }
