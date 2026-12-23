@@ -1,6 +1,6 @@
 // Settings → Application profile: the answers Muse fills applications with.
 // Saved on the server with the rest of the user's state (state.applicant); the
-// apply flow reads it in server/agent/applicant.js.
+// apply flow reads it in server/agent/context/applicant.js.
 import { $, esc } from "../../core/dom.js";
 import { state } from "../../core/state.js";
 import { defineFeature } from "../../core/registry.js";

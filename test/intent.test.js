@@ -59,7 +59,7 @@ test("intent: a question about an application already sent is not a request to a
 });
 
 test("picking a job to apply to tailors first; only handing over the form opens Chrome", async () => {
-  const { makeIntents } = await import("../server/agent/runtime.js");
+  const { makeIntents } = await import("../server/agent/orchestrator/turn.js");
   const after = text => makeIntents([{ role: "assistant", text }]);
   const shortlist = after("Here are 3 good fits. Which ones should I apply to?");
   assert.equal(shortlist.wantsToApply("yes"), false);

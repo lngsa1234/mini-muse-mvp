@@ -1,7 +1,7 @@
-// Web browsing: web_search / web_open (Tavily, server/web.js). Turned off by
+// Web browsing: web_search / web_open (Tavily, server/platform/web.js). Turned off by
 // Settings → Web search (prefs.webSearch === false).
 import { S } from "./schema.js";
-import * as web from "../../web.js";
+import * as web from "../../platform/web.js";
 
 const call = async p => { const r = await p; if (r.status >= 400) throw new Error(r.json?.message || r.json?.error || `web request failed (${r.status})`); return r.json; };
 

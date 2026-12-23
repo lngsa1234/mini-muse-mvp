@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { masterResume, isTailored } from "../public/js/features/library/rank.js";
 import { findResume } from "../server/agent/tools/jobs.js";
-import { pickResume, resumeTexts } from "../server/agent/runtime.js";
-import { isBroad, sharpen, tooFew, wantsStartup, themesPrompt } from "../server/agent/themes.js";
-import { findJobs, prefilter, themeKeywords } from "../server/agent/findjobs.js";
+import { pickResume, resumeTexts } from "../server/agent/orchestrator/turn.js";
+import { isBroad, sharpen, tooFew, wantsStartup, themesPrompt } from "../server/agent/workflows/find-jobs/themes.js";
+import { findJobs, prefilter, themeKeywords } from "../server/agent/workflows/find-jobs/find-jobs.js";
 import { fitPrompt, normFacts } from "../public/js/features/jobs/fit.js";
-import { handlePosting, handleSearch } from "../server/jobs.js";
+import { handlePosting, handleSearch } from "../server/platform/job-boards.js";
 import { setup, call, toolReply } from "../testkit/agent.js";
 
 const CV = "Avery Quinn\navery@quinnmail.net\n\nSUMMARY\nMASTER résumé text\n\nPROFESSIONAL EXPERIENCE\nAcme 2019 - 2025\nBolt 2015 - 2019\n\nEDUCATION\nPhD\n\nSKILLS\nWebRTC";

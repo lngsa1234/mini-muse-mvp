@@ -1,7 +1,7 @@
 /*
  * The applicant profile: the answers almost every application asks for, kept
  * once (user_state.applicant) and edited in Settings → Application profile.
- * Pure: shared by the Settings page and the server (server/agent/applicant.js).
+ * Pure: shared by the Settings page and the server (server/agent/context/applicant.js).
  *
  * The legal answers (authorized, sponsorship) are only ever what the user
  * chose or answered. Left blank, Muse asks; it never works them out.

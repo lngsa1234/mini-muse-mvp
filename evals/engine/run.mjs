@@ -23,7 +23,7 @@
  * Requires OPENAI_API_KEY in .env. It makes paid model requests and exits
  * non-zero when a golden, smoke or check case regresses.
  * With DATABASE_URL set, each tier's results are saved to the eval scoreboard
- * (server/eval-store.js); without it the run still works and just isn't saved.
+ * (server/observe/eval-store.js); without it the run still works and just isn't saved.
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -31,7 +31,7 @@ import { EVAL_CASES } from "../older-checks/product-checks.js";
 import { GENERAL_EVAL_CASES } from "../older-checks/general-checks.js";
 import { GOLDEN_CASES, SMOKE_CASES, JUDGED_CASES, PLAN_CASES } from "./collect-cases.js";
 import { planMocks } from "./simulated/plan-tools.mjs";
-import { makeLlm } from "../../server/agent/llm.js";
+import { makeLlm } from "../../server/agent/model/llm.js";
 import { askMuse } from "./muse.mjs";
 import { checkReply } from "./check-reply.mjs";
 import { runAgent } from "./run-model-only.mjs";
@@ -41,7 +41,7 @@ import { gradeGolden, gradeTrajectory, gradePlan } from "./score.mjs";
 import { execFileSync } from "node:child_process";
 import { pickCases } from "./pick-cases.mjs";
 import { skillOf } from "./run-model-only.mjs";
-import { runContext, trySaveRun } from "../../server/eval-store.js";
+import { runContext, trySaveRun } from "../../server/observe/eval-store.js";
 
 const args = process.argv.slice(2);
 const flag = name => args.includes("--" + name);

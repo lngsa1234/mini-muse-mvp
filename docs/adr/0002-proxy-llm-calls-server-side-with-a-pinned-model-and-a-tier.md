@@ -1,8 +1,8 @@
 ---
 status: accepted
 paths:
-  - server/proxy.js
-  - server/routing.js
+  - server/agent/model/proxy.js
+  - server/agent/model/routing.js
   - api/llm.js
 ---
 
@@ -21,7 +21,7 @@ The browser needs a model, but an API key must not reach it and the model choice
 
 ## Decision
 
-We route calls through server/proxy.js. It injects OPENAI_API_KEY, strips any client-sent model, and sets the model via routeModel from a tier (quick or default). A missing key returns 503 no_api_key. The proxy is runtime-neutral, so Express and the Vercel Edge function share it.
+We route calls through server/agent/model/proxy.js. It injects OPENAI_API_KEY, strips any client-sent model, and sets the model via routeModel from a tier (quick or default). A missing key returns 503 no_api_key. The proxy is runtime-neutral, so Express and the Vercel Edge function share it.
 
 ## Alternatives Considered
 
@@ -50,5 +50,5 @@ We route calls through server/proxy.js. It injects OPENAI_API_KEY, strips any cl
 
 ## Evidence in the code
 
-- `server/proxy.js`
-- `server/routing.js`
+- `server/agent/model/proxy.js`
+- `server/agent/model/routing.js`

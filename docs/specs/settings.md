@@ -65,7 +65,7 @@ _The code each criterion rests on is under Evidence, at the end._
 
 _For engineers: where the behavior above lives in the code._
 
-features/settings/settings.js renders the page and stores choices in state.prefs. The style switch sets rt.mode (quick or default), which server/routing.js maps to a model. Erase everything replaces state with blank() and keeps prefs.
+features/settings/settings.js renders the page and stores choices in state.prefs. The style switch sets rt.mode (quick or default), which server/agent/model/routing.js maps to a model. Erase everything replaces state with blank() and keeps prefs.
 
 ## Evidence
 

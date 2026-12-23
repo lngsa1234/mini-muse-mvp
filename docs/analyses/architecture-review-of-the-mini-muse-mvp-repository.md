@@ -8,7 +8,7 @@ _By Alex (Technical Lead) · 2026-11-17 · model claude-sonnet-5-5 · 12 files r
 
 ## Summary
 
-Mini Muse is a no-build ES-module browser app with a thin Express/Vercel proxy and Neon persistence. The agent loop, the /api/llm proxy and the pinned-model design match docs/ARCHITECTURE.md and the README. The main departures are these. Every API route, including the OpenAI proxy, resolves to one hardcoded user with no authentication, so a public deployment is effectively open. Both the loop and the proxy have no server-side limits on tool-use cost or request abuse. The docs omit several modules that now exist: browser, web, observability, policy, intent, trace, google and the extra api/ routes. Persistence is split three ways (Neon, localStorage or an optional host doc, and an encrypted cookie), and the localStorage layer keeps a legacy `agent.use("db")` path that the docs do not mention. The Chrome bridge is reasonably scoped (origin allowlist, optional host permissions, http(s)-only), but its allowlist is hardcoded to one Vercel domain. I did not read server/google.js, the Neon data-access files or most feature modules, so the Google cookie handling and SQL safety are unconfirmed.
+Mini Muse is a no-build ES-module browser app with a thin Express/Vercel proxy and Neon persistence. The agent loop, the /api/llm proxy and the pinned-model design match docs/ARCHITECTURE.md and the README. The main departures are these. Every API route, including the OpenAI proxy, resolves to one hardcoded user with no authentication, so a public deployment is effectively open. Both the loop and the proxy have no server-side limits on tool-use cost or request abuse. The docs omit several modules that now exist: browser, web, observability, policy, intent, trace, google and the extra api/ routes. Persistence is split three ways (Neon, localStorage or an optional host doc, and an encrypted cookie), and the localStorage layer keeps a legacy `agent.use("db")` path that the docs do not mention. The Chrome bridge is reasonably scoped (origin allowlist, optional host permissions, http(s)-only), but its allowlist is hardcoded to one Vercel domain. I did not read server/platform/google.js, the Neon data-access files or most feature modules, so the Google cookie handling and SQL safety are unconfirmed.
 
 ## Browser agent loop (public/js/agent)
 
@@ -16,11 +16,11 @@ Mini Muse is a no-build ES-module browser app with a thin Express/Vercel proxy a
 
 ## Express and Vercel API layer
 
-`server/index.js` serves `public/` and registers CRUD routes for docs, ideas and goals, plus web, jobs, google, trace and llm. `api/` mirrors these as Vercel functions. `/api/llm` is the only Edge function, and it shares `server/proxy.js` and `server/routing.js` (`api/llm.js:9-10`). The proxy strips the client `model` and `tier` and pins the model server-side (`server/proxy.js:18-23`). The `max_tokens` field is client-controlled with no upper bound. The Express route wraps handlers in `withTrace`, while the Vercel functions are separate files. The Google rewrite in `vercel.json:4-8` folds all Google actions into `api/google.js` for the Hobby plan. Per-user identity comes from `server/auth.js:11-13`, which always returns `dev`.
+`server/index.js` serves `public/` and registers CRUD routes for docs, ideas and goals, plus web, jobs, google, trace and llm. `api/` mirrors these as Vercel functions. `/api/llm` is the only Edge function, and it shares `server/agent/model/proxy.js` and `server/agent/model/routing.js` (`api/llm.js:9-10`). The proxy strips the client `model` and `tier` and pins the model server-side (`server/agent/model/proxy.js:18-23`). The `max_tokens` field is client-controlled with no upper bound. The Express route wraps handlers in `withTrace`, while the Vercel functions are separate files. The Google rewrite in `vercel.json:4-8` folds all Google actions into `api/google.js` for the Hobby plan. Per-user identity comes from `server/api/auth.js:11-13`, which always returns `dev`.
 
 ## Neon Postgres persistence
 
-Docs, ideas, goals and traces are stored in Neon. `db/schema.sql` carries the base schema, but `server/db.js` and `public/js/features/goals/goals.js` also contain `ALTER TABLE` statements. That means schema evolution happens at runtime as well as in `npm run db:init`, matching the commit "self-migrating goal columns". The README says only the Library uses Neon, but ideas, goals and traces are now DB-backed too.
+Docs, ideas, goals and traces are stored in Neon. `db/schema.sql` carries the base schema, but `server/platform/data/db.js` and `public/js/features/goals/goals.js` also contain `ALTER TABLE` statements. That means schema evolution happens at runtime as well as in `npm run db:init`, matching the commit "self-migrating goal columns". The README says only the Library uses Neon, but ideas, goals and traces are now DB-backed too.
 
 ## localStorage state
 
@@ -28,7 +28,7 @@ Docs, ideas, goals and traces are stored in Neon. `db/schema.sql` carries the ba
 
 ## Connectors and Chrome bridge (chrome-extension/)
 
-Gmail and Calendar go through server-side OAuth routes in `server/index.js:84-93`. I did not read `server/google.js`. The Contacts and sample connectors are client-side. The browser bridge is a page-to-content-script-to-service-worker chain. `muse-bridge.js` accepts only same-window, same-origin messages (`muse-bridge.js:4`). `background.js` checks the sender origin against a fixed allowlist (`background.js:1,12`), requires a per-site host permission, and opens only http(s) URLs (`background.js:23,41`). The bridge has no per-action user approval in the extension itself; approval relies on the web app's approval cards. The README and ARCHITECTURE.md don't describe the bridge in the architecture, only in setup guides.
+Gmail and Calendar go through server-side OAuth routes in `server/index.js:84-93`. I did not read `server/platform/google.js`. The Contacts and sample connectors are client-side. The browser bridge is a page-to-content-script-to-service-worker chain. `muse-bridge.js` accepts only same-window, same-origin messages (`muse-bridge.js:4`). `background.js` checks the sender origin against a fixed allowlist (`background.js:1,12`), requires a per-site host permission, and opens only http(s) URLs (`background.js:23,41`). The bridge has no per-action user approval in the extension itself; approval relies on the web app's approval cards. The README and ARCHITECTURE.md don't describe the bridge in the architecture, only in setup guides.
 
 ## Findings
 
@@ -42,7 +42,7 @@ Gmail and Calendar go through server-side OAuth routes in `server/index.js:84-93
 
 **Evidence**
 
-- `server/auth.js:11-13` ✓ — `export function currentUserId(_req) {
+- `server/api/auth.js:11-13` ✓ — `export function currentUserId(_req) {
   return DEV_USER_ID;`
 - `server/index.js:111-113` ✓ — `app.post("/api/llm", async (req, res) => {`
 
@@ -52,13 +52,13 @@ Gmail and Calendar go through server-side OAuth routes in `server/index.js:84-93
 
 ### F2. LLM proxy forwards arbitrary client payload and unbounded max_tokens — Medium
 
-**Area:** server/proxy.js · **Category:** security
+**Area:** server/agent/model/proxy.js · **Category:** security
 
 Everything except tier, model and max_tokens is spread into the upstream payload. Clients can therefore send any OpenAI parameters (n, tools, etc.) and any max_tokens value, and only the model is pinned. Combined with the lack of auth, this makes cost control weak. The 6mb JSON limit also applies to the proxy.
 
 **Evidence**
 
-- `server/proxy.js:19-23` ✓ — `const { tier, model, max_tokens, ...rest } = body || {};`
+- `server/agent/model/proxy.js:19-23` ✓ — `const { tier, model, max_tokens, ...rest } = body || {};`
 
 **Recommendation:** Allowlist fields (messages, tools, stream, stream_options) and clamp max_tokens to a server maximum.
 
@@ -113,7 +113,7 @@ The origins are hardcoded in both background.js and the manifest `content_script
 
 **Area:** Persistence · **Category:** reliability
 
-Goal columns migrate at runtime via ALTER TABLE in client-facing code paths (goals.js and server/db.js), not only via db:init, so deployed schema drift is possible. In localStorage, `flush` swallows write errors, so quota failures lose state silently.
+Goal columns migrate at runtime via ALTER TABLE in client-facing code paths (goals.js and server/platform/data/db.js), not only via db:init, so deployed schema drift is possible. In localStorage, `flush` swallows write errors, so quota failures lose state silently.
 
 **Evidence**
 
@@ -125,8 +125,8 @@ Goal columns migrate at runtime via ALTER TABLE in client-facing code paths (goa
 
 ## Limitations
 
-- Did not read server/google.js, so OAuth state and cookie handling and the token encryption are unverified.
-- Did not read the SQL in server/docs.js, goals.js, ideas.js, db.js or trace-store.js, so SQL injection safety and user scoping in queries are unconfirmed.
+- Did not read server/platform/google.js, so OAuth state and cookie handling and the token encryption are unverified.
+- Did not read the SQL in server/platform/data/docs.js, goals.js, ideas.js, db.js or trace-store.js, so SQL injection safety and user scoping in queries are unconfirmed.
 - Did not read the feature modules (goals, jobs, library, browser), transport.js, policy.js or approvals.js in detail.
 - Did not read chrome-extension/target.js or the popup, so page-reading and form-fill behavior is unreviewed.
 - No tests were run, and the deployed behavior on Vercel was not observed.
@@ -135,13 +135,13 @@ Goal columns migrate at runtime via ALTER TABLE in client-facing code paths (goa
 
 - `docs/ARCHITECTURE.md`
 - `server/index.js`
-- `server/auth.js`
+- `server/api/auth.js`
 - `chrome-extension/background.js`
 - `chrome-extension/manifest.json`
 - `public/js/core/storage.js`
 - `api/llm.js`
 - `public/js/agent/loop.js`
-- `server/proxy.js`
+- `server/agent/model/proxy.js`
 - `vercel.json`
 - `chrome-extension/muse-bridge.js`
 - `api/trace.js`

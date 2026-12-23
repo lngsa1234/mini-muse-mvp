@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import MOTIVE from "../evals/engine/simulated/motive-form.json" with { type: "json" };
-import { requiredQuestions, checkboxGroup, groupAnswers, applicantFacts, answersToSave } from "../server/agent/applicant.js";
-import { openQuestions, requiredEmpty } from "../server/agent/runtime.js";
+import { requiredQuestions, checkboxGroup, groupAnswers, applicantFacts, answersToSave } from "../server/agent/context/applicant.js";
+import { openQuestions, requiredEmpty } from "../server/agent/orchestrator/turn.js";
 import { fillWait } from "../public/js/features/browser/browser.js";
 
 test("a checkbox group is one question, answered once any box is ticked", () => {
@@ -58,14 +58,14 @@ test("7:26pm replay: an unnumbered pick under Muse's list ticks exactly those bo
 });
 
 test("browser_fill turns a group answer into ticks, and never types 'fill it out for me'", async () => {
-  const { boxesNamed, DELEGATE } = await import("../server/agent/applicant.js");
+  const { boxesNamed, DELEGATE } = await import("../server/agent/context/applicant.js");
   assert.deepEqual(boxesNamed(MOTIVE, "Career Growth,Remote Work,Culture").map(b => b.label), ["Career Growth", "Remote Work", "Culture"]);
   for (const s of ["Please fill out for me", "you write it", "up to you", "draft one for me"]) assert.ok(DELEGATE.test(s), s);
   for (const s of ["LinkedIn", "No", "Bloomfield Hills, MI"]) assert.ok(!DELEGATE.test(s), s);
 });
 
 test("picksFromList: a short list of options Muse just listed", async () => {
-  const { picksFromList } = await import("../server/agent/runtime.js");
+  const { picksFromList } = await import("../server/agent/orchestrator/turn.js");
   const asked = "1. **Pick any that apply:**\n   - Career Growth\n   - Remote Work\n   - Culture";
   assert.equal(picksFromList("Career growth, Remote work, Culture", asked), true);
   assert.equal(picksFromList("What is Culture?", asked), false);
@@ -73,7 +73,7 @@ test("picksFromList: a short list of options Muse just listed", async () => {
 });
 
 test("'Please apply the first 1' after a numbered shortlist picks that posting's link", async () => {
-  const { nthPosting } = await import("../server/agent/runtime.js");
+  const { nthPosting } = await import("../server/agent/orchestrator/turn.js");
   const list = "Here are the best fits:\n1. [Sr PM at Motive](https://job-boards.greenhouse.io/gomotive/jobs/8953002002): strong fit\n2. [Senior PM at Rivian](https://careers.rivian.com/jobs/1): possible";
   assert.equal(nthPosting("Please apply the first 1", list), "https://job-boards.greenhouse.io/gomotive/jobs/8953002002");
   assert.equal(nthPosting("apply to #2", list), "https://careers.rivian.com/jobs/1");

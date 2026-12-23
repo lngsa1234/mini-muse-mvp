@@ -1,5 +1,5 @@
 /*
- * Turn a stored trace ({ trace, spans } from server/trace-store.js getTrace) into
+ * Turn a stored trace ({ trace, spans } from server/observe/trace-store.js getTrace) into
  * the trajectory an LLM judge grades:
  *   { traceId, startedAt, prompt, kind, steps: [...], reply, approvals, error }
  * steps, in time order:

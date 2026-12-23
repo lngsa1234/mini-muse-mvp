@@ -42,8 +42,8 @@ The user pastes text with a title or uploads a file of up to 3 MB. Only the text
 - Library UI and the agent's search, read and cite tools (not read)
 - Storage of the original uploaded file
 - Editing an existing document
-- Text extraction internals (server/extract.js, not read)
-- Database layer internals (server/db.js, not read)
+- Text extraction internals (server/platform/documents/extract.js, not read)
+- Database layer internals (server/platform/data/db.js, not read)
 
 ## Requirements
 
@@ -79,8 +79,8 @@ _The code each criterion rests on is under Evidence, at the end._
 
 - Only extracted text is stored, so a file whose text cannot be extracted is lost and the original cannot be recovered.
 - Text from pasted documents is silently truncated at 60,000 characters, and nothing tells the user.
-- The cap on extracted text from uploaded files is not visible in server/docs.js, so long files may be stored in full.
-- Per-user isolation depends on currentUserId in server/auth.js and on the db.js queries, neither of which I read.
+- The cap on extracted text from uploaded files is not visible in server/platform/data/docs.js, so long files may be stored in full.
+- Per-user isolation depends on currentUserId in server/api/auth.js and on the db.js queries, neither of which I read.
 
 ## Open questions
 
@@ -91,19 +91,19 @@ _The code each criterion rests on is under Evidence, at the end._
 
 _For engineers: where the behavior above lives in the code._
 
-The API is GET/POST /api/docs and DELETE /api/docs/:id, as Vercel Node functions sharing handlers in server/docs.js with the local Express server. Uploads arrive base64-encoded and server/extract.js pulls out the text, which is stored in Postgres per user id.
+The API is GET/POST /api/docs and DELETE /api/docs/:id, as Vercel Node functions sharing handlers in server/platform/data/docs.js with the local Express server. Uploads arrive base64-encoded and server/platform/documents/extract.js pulls out the text, which is stored in Postgres per user id.
 
 ## Evidence
 
 | # | Code | Quote |
 |---|---|---|
-| AC1 | `server/docs.js:22` | `return { status: 200, json: { docs: await listDocs(userId) } };` |
-| AC2 | `server/docs.js:34` | `const doc = await createDoc(userId, { title, text: text.slice(0, TEXT_CAP) });` |
-| AC3 | `server/docs.js:32` | `if (!title) return err(400, "title is required");` |
-| AC4 | `server/docs.js:43` | `return err(413, "file is too large (max 3MB)");` |
-| AC5 | `server/docs.js:51` | `no readable text could be extracted from this file` |
-| AC6 | `server/docs.js:47` | `const fileTitle = title \|\| filename.replace(/\.[^.]+$/, "") \|\| filename;` |
-| AC7 | `server/docs.js:64` | `if (!removed) return err(404, "no such document");` |
+| AC1 | `server/platform/data/docs.js:22` | `return { status: 200, json: { docs: await listDocs(userId) } };` |
+| AC2 | `server/platform/data/docs.js:34` | `const doc = await createDoc(userId, { title, text: text.slice(0, TEXT_CAP) });` |
+| AC3 | `server/platform/data/docs.js:32` | `if (!title) return err(400, "title is required");` |
+| AC4 | `server/platform/data/docs.js:43` | `return err(413, "file is too large (max 3MB)");` |
+| AC5 | `server/platform/data/docs.js:51` | `no readable text could be extracted from this file` |
+| AC6 | `server/platform/data/docs.js:47` | `const fileTitle = title \|\| filename.replace(/\.[^.]+$/, "") \|\| filename;` |
+| AC7 | `server/platform/data/docs.js:64` | `if (!removed) return err(404, "no such document");` |
 | AC8 | `api/docs/[id].js:12` | `if (req.method !== "DELETE") return res.status(405).json({ error: "method not allowed" });` |
 
 ## Tests
@@ -121,6 +121,6 @@ The API is GET/POST /api/docs and DELETE /api/docs/:id, as Vercel Node functions
 
 ## Not confirmed from the code
 
-- I did not read server/db.js, server/extract.js, server/auth.js, the client code in public/js, or the Library feature's search and read tools.
+- I did not read server/platform/data/db.js, server/platform/documents/extract.js, server/api/auth.js, the client code in public/js, or the Library feature's search and read tools.
 - Supported file types and the database schema were not confirmed.
 - No tests were reviewed, so nothing is verified by QA evidence.

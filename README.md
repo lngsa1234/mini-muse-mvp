@@ -23,7 +23,7 @@ workflows and decisions).
 Browser (public/js: pages; agent/run.js shows a turn as it runs)
    │  POST /api/agent/turn  ──►  Server-Sent Events back (text, tool chips, approval cards)
    ▼
-Server agent (server/agent/: runtime, prompt, tools, loop)
+Server agent (server/agent/: orchestrator, intent, workflows, tools)
    │  • builds the prompt from the user's saved memory, ideas, goals, settings
    │  • runs the tool loop; approvals and evidence rules are enforced here
    │  • maps tier ("quick"/"default") → model, injects OPENAI_API_KEY
@@ -43,7 +43,7 @@ https://api.openai.com/v1/chat/completions
   permissions and the activity log (ADR-0008). Nothing is kept only in the
   browser, so a laptop and a desktop show the same chat and memory. Uploaded
   files have their text extracted for search; the original file is not
-  retained. The app ships with one hardcoded dev user (see `server/auth.js`)
+  retained. The app ships with one hardcoded dev user (see `server/api/auth.js`)
   until auth is added.
 - **Gmail and Google Calendar connectors** use a Google OAuth grant. Tokens
   are encrypted server-side into an HttpOnly cookie and never enter browser
@@ -162,17 +162,18 @@ public/
     agent/            run.js (talks to /api/agent/turn), transport (one-shot JSON), shared intent/policy
     workflow/         approvals, background check-in
     features/         chat, ideas, goals, library, memory, connectors, settings, hood
-server/
-  index.js            Express: static hosting + /api/llm + /api/docs (local dev)
-  proxy.js            builds the upstream request (shared with api/)
-  routing.js          tier → model routing (shared with api/)
-  auth.js             current user id (dev stub until real auth)
-  db.js               Neon Postgres access for documents
-  extract.js          pulls searchable text out of PDF/DOCX/TXT uploads
-  docs.js             document request handlers (shared with api/docs/)
-  agent/              the agent: runtime.js (one turn), loop.js, prompt.js, llm.js, tools/, http.js
-  userdata.js         chat, user state and agent waits in Postgres
-  state.js            /api/state handlers (shared with api/agent.js)
+server/               see server/README.md
+  index.js            Express: static hosting + the API (local dev)
+  api/                requests: agent turns (SSE), state, access key, Google sign-in
+  agent/
+    orchestrator/     runs one message start to finish: turn.js, and loop.js (the model loop)
+    intent/           what the user means, and which company
+    workflows/        fixed steps run by code: apply, find-jobs, plan-goal
+    tools/            actions the model can choose, one file per feature
+    context/          what the model sees: prompt, memory, applicant facts
+    model/            the OpenAI client and tier → model routing
+  platform/           what the agent runs on: Postgres (data/), Google, job boards, web, PDFs
+  observe/            traces and eval results
 api/
   llm.js              Vercel Edge Function: LLM proxy, used when deployed
   healthz.js          Vercel Edge Function: key-configured check

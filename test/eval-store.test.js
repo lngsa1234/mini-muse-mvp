@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scoreboard, withChanges } from "../server/eval-store.js";
-import { dispatch } from "../server/trace.js";
+import { scoreboard, withChanges } from "../server/observe/eval-store.js";
+import { dispatch } from "../server/observe/trace.js";
 
 const NOW = Date.parse("2026-12-12T12:00:00Z");
 const daysAgo = d => NOW - d * 86400000;

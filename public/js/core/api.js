@@ -2,7 +2,7 @@
 // No build step: plain fetch + FileReader, no npm SDK in the browser.
 import { activeTraceparent } from "./trace.js";
 
-const MAX_BYTES = 3 * 1024 * 1024; // keep in sync with server/docs.js
+const MAX_BYTES = 3 * 1024 * 1024; // keep in sync with server/platform/data/docs.js
 
 // Attach the active span's W3C traceparent so the server's db/http spans join
 // the current client trace. No-op when nothing is being traced.

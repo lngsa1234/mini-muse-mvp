@@ -3,8 +3,8 @@
 // The evidence rules (a step is only doing/done when a tool really did its work
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
-import { LOG_ID, logGoal } from "../job-log.js";
-import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem, fillObviousTools } from "../plan.js";
+import { LOG_ID, logGoal } from "../workflows/apply/job-log.js";
+import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem, fillObviousTools } from "../workflows/plan-goal/plan.js";
 import { masterResume } from "../../../public/js/features/library/rank.js";
 import { CONNECTORS, isOn } from "./connectors.js";
 import { scoredThisTurn } from "./jobs.js";

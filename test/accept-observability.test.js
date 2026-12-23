@@ -4,12 +4,12 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 
 const written = [];
-mock.module("../server/trace-store.js", { namedExports: {
+mock.module("../server/observe/trace-store.js", { namedExports: {
   writeBatch: async b => { written.push(b); return { traces: b.traces.length, spans: b.spans.length, logs: b.logs.length }; },
   upsertTrace: async () => {}, listTraces: async () => [], listTurnRows: async () => [], listLogs: async () => [],
   getTrace: async () => ({ trace: null, spans: [], logs: [] })
 } });
-const { handleIngest, handleGetTrace } = await import("../server/trace.js");
+const { handleIngest, handleGetTrace } = await import("../server/observe/trace.js");
 
 test("observability AC1: with OBS_ENABLED off, nothing is written and the reply says disabled", async () => {
   written.length = 0;

@@ -5,7 +5,7 @@
  * Spans and logs are buffered and shipped in batches to POST /api/trace; the
  * server attaches its own spans (openai.chat, tavily.*, db.query) as children
  * via the W3C `traceparent` header this module produces. Mirrors the data model
- * in server/trace-core.js so both halves write the same shapes.
+ * in server/observe/trace-core.js so both halves write the same shapes.
  *
  * Everything is best-effort: if config load or a flush fails the app is
  * unaffected. When the server reports OBS disabled, spans simply aren't shipped.

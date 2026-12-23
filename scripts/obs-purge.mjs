@@ -5,7 +5,7 @@
  *   npm run obs:purge -- 30      # override: keep 30 days
  */
 import "dotenv/config";
-import { purgeOlderThan } from "../server/trace-store.js";
+import { purgeOlderThan } from "../server/observe/trace-store.js";
 
 const arg = Number(process.argv[2]);
 const envDays = Number(process.env.OBS_RETENTION_DAYS);

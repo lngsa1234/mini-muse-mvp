@@ -1,16 +1,16 @@
 // Chrome Browser Bridge tools. These can only run in the user's browser (the
 // extension talks to the page), so they are client tools: the server agent asks
-// the open tab to run them (runtime.js → client_tool event → /api/agent/answer).
+// the open tab to run them (orchestrator/turn.js → client_tool event → /api/agent/answer).
 // The approval for browser_click is still asked and checked on the server.
 import { S } from "./schema.js";
 import { masterResume } from "../../../public/js/features/library/rank.js";
 import { contactFromResume, cleanProfile } from "../../../public/js/features/jobs/profile.js";
-import { resumePdf, resumeFileName } from "../../resume-pdf.js";
+import { resumePdf, resumeFileName } from "../../platform/documents/resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName, jobFromPage } from "../../../public/js/agent/jobpage.js";
-import { mentions } from "../application-form.js";
-import { isPlaceholder, unanswered, tidyFields, requiredQuestions, checkboxGroup, boxesNamed, DELEGATE } from "../applicant.js";
-import { isCodeStep, codeField } from "../confirm.js";
+import { mentions } from "../workflows/apply/form.js";
+import { isPlaceholder, unanswered, tidyFields, requiredQuestions, checkboxGroup, boxesNamed, DELEGATE } from "../context/applicant.js";
+import { isCodeStep, codeField } from "../workflows/apply/confirm.js";
 
 // Once per turn, before any browser action: back to the tab of the application
 // this conversation is on. At 12:23 the user's answer went to the model, which

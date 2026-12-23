@@ -76,20 +76,20 @@ _The code each criterion rests on is under Evidence, at the end._
 
 _For engineers: where the behavior above lives in the code._
 
-The browser tracer (core/trace.js) and the server send spans and logs to /api/trace (api/trace.js → server/trace.js dispatch), stored in Postgres (Neon) by server/trace-store.js. OBS_ENABLED, OBS_CAPTURE_CONTENT, OBS_SAMPLE_RATE and OBS_RETENTION_DAYS control it; capContent in server/trace-core.js applies the 10,000-character cap. The page (features/observability) draws the waterfall from the spans.
+The browser tracer (core/trace.js) and the server send spans and logs to /api/trace (api/trace.js → server/observe/trace.js dispatch), stored in Postgres (Neon) by server/observe/trace-store.js. OBS_ENABLED, OBS_CAPTURE_CONTENT, OBS_SAMPLE_RATE and OBS_RETENTION_DAYS control it; capContent in server/observe/trace-core.js applies the 10,000-character cap. The page (features/observability) draws the waterfall from the spans.
 
 ## Evidence
 
 | # | Code | Quote |
 |---|---|---|
-| AC1 | `server/trace.js:62` | `if (!enabled) return { status: 202, json: { written: { traces: 0, spans: 0, logs: 0 }, disabled: true } };` |
-| AC2 | `server/trace.js:64` | `const traces = asArray(body && body.traces).map(t => ({ ...t, user_id: userId \|\| t.user_id \|\| null }));` |
-| AC3 | `server/trace.js:68` | `return { status: 400, json: { error: "no traces, spans or logs in body" } };` |
-| AC4 | `server/trace-core.js:66` | `if (!capture) return { redacted: true, length: str.length };` |
-| AC5 | `server/trace-core.js:28` | `export const CONTENT_CAP = 10000;` |
+| AC1 | `server/observe/trace.js:62` | `if (!enabled) return { status: 202, json: { written: { traces: 0, spans: 0, logs: 0 }, disabled: true } };` |
+| AC2 | `server/observe/trace.js:64` | `const traces = asArray(body && body.traces).map(t => ({ ...t, user_id: userId \|\| t.user_id \|\| null }));` |
+| AC3 | `server/observe/trace.js:68` | `return { status: 400, json: { error: "no traces, spans or logs in body" } };` |
+| AC4 | `server/observe/trace-core.js:66` | `if (!capture) return { redacted: true, length: str.length };` |
+| AC5 | `server/observe/trace-core.js:28` | `export const CONTENT_CAP = 10000;` |
 | AC6 | `public/js/features/observability/observability.js:105` | `<div class="obs-flags">${statusDot(trace.status)} ${spans.length} spans · ${hasTools ? "ran tools" : "no tool calls"}</d` |
 | AC7 | `public/js/features/observability/observability.js:53` | `'<p class="empty">No traces yet. Send a chat message, then refresh.</p>';` |
-| AC8 | `server/trace.js:95` | `if (!trace) return { status: 404, json: { error: "trace not found" } };` |
+| AC8 | `server/observe/trace.js:95` | `if (!trace) return { status: 404, json: { error: "trace not found" } };` |
 | AC9 | `public/js/features/observability/observability.js:129` | `function llmCalls(calls)` |
 
 ## Tests

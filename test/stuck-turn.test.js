@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, U } from "../testkit/agent.js";
-import { cancelTurn, BUSY_WINDOW_MS } from "../server/agent/runtime.js";
+import { cancelTurn, BUSY_WINDOW_MS } from "../server/agent/orchestrator/turn.js";
 
 const dead = { id: "m9", role: "assistant", text: "", live: true, status: "Waiting for your approval…", t: 1, updatedAt: Date.now() - 60_000,
   acts: [{ id: "a1", tool: "browser_click", approval: "pending", card: { summary: "Submit the application" } }] };
@@ -29,7 +29,7 @@ test("a dead turn stops blocking once the platform's limit has passed", async ()
 
 test("a slow “still working” save can't land after the final one (Dec 23: Muse refused messages for five minutes)", async () => {
   const { setup, call, U } = await import("../testkit/agent.js");
-  const t = setup({ script: [{ tools: [call("ideas_list", {})] }, { text: "Done here." }] });
+  const t = setup({ script: [{ tools: [call("docs_search", { query: "x" })] }, { text: "Done here." }] });
   const save = t.store.saveMessage.bind(t.store);
   // Saves made while the turn runs are slower than the last one.
   t.store.saveMessage = async (u, m) => { const copy = JSON.parse(JSON.stringify(m)); await new Promise(r => setTimeout(r, m.live ? 60 : 1)); return save(u, copy); };

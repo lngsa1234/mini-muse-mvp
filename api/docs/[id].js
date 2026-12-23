@@ -1,9 +1,9 @@
 /*
  * Vercel Node function: delete a document by id. DELETE /api/docs/:id
  */
-import { currentUserId } from "../../server/auth.js";
-import { handleDelete } from "../../server/docs.js";
-import { withTrace } from "../../server/trace-node.js";
+import { currentUserId } from "../../server/api/auth.js";
+import { handleDelete } from "../../server/platform/data/docs.js";
+import { withTrace } from "../../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

@@ -1,7 +1,7 @@
 // Persistence: one copy of the user's state on the server (ADR-0008).
 // ---------------------------------------------------------------------------
 // The server keeps chat, memory, contacts, prefs, connector permissions and the
-// activity log in Postgres (server/userdata.js), so every device sees the same
+// activity log in Postgres (server/platform/data/userdata.js), so every device sees the same
 // thing. Documents, ideas and goals have their own APIs (main.js loads them).
 //
 //   loadState()   GET /api/state at boot (and when the tab regains focus)

@@ -5,7 +5,7 @@ import {
   newTraceId, newSpanId, formatTraceparent, parseTraceparent,
   capContent, CONTENT_CAP, makeCollector, startSpan, addLog,
   traceSummaryFromSpan, setActiveSpanHook, traceChild, SPAN_KIND, STATUS
-} from "../server/trace-core.js";
+} from "../server/observe/trace-core.js";
 
 test("ids: W3C Trace Context sizes, lowercase hex", () => {
   assert.match(newTraceId(), /^[0-9a-f]{32}$/);

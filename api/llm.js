@@ -2,15 +2,15 @@
  * Mini Muse backend — Vercel Edge Function
  * -------------------------------------------------------------------------
  * Serverless equivalent of the /api/llm route in server/index.js; both
- * share server/proxy.js and server/routing.js. Runs on the Edge runtime so
+ * share server/agent/model/proxy.js and server/agent/model/routing.js. Runs on the Edge runtime so
  * SSE streaming works without the short default timeout of Node serverless
  * functions.
  */
-import { buildUpstreamRequest, UPSTREAM_UNREACHABLE } from "../server/proxy.js";
-import { routeModel } from "../server/routing.js";
-import { makeCollector, startSpan, parseTraceparent, SPAN_KIND, STATUS } from "../server/trace-core.js";
-import { obsConfig } from "../server/trace-config.js";
-import { writeBatch } from "../server/trace-store.js";
+import { buildUpstreamRequest, UPSTREAM_UNREACHABLE } from "../server/agent/model/proxy.js";
+import { routeModel } from "../server/agent/model/routing.js";
+import { makeCollector, startSpan, parseTraceparent, SPAN_KIND, STATUS } from "../server/observe/trace-core.js";
+import { obsConfig } from "../server/observe/trace-config.js";
+import { writeBatch } from "../server/observe/trace-store.js";
 
 export const config = { runtime: "edge" };
 

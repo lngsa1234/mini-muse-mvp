@@ -1,9 +1,9 @@
 // Shared harness for acceptance tests: a scripted fake model plus in-memory
 // store and repo, so a whole agent turn runs with no network and no database.
 // Lives outside test/ so the test runner doesn't run it as a test file.
-import { runTurn } from "../server/agent/runtime.js";
-import { makeMemoryStore } from "../server/agent/memory-store.js";
-import { makeMemoryRepo } from "../server/agent/repo.js";
+import { runTurn } from "../server/agent/orchestrator/turn.js";
+import { makeMemoryStore } from "../server/platform/data/memory-store.js";
+import { makeMemoryRepo } from "../server/platform/data/repo.js";
 
 export const U = "u1";
 export const call = (name, input, id = "c_" + name) => ({ id, name, input });

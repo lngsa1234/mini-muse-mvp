@@ -1,7 +1,7 @@
 /*
  * Transport: one-shot JSON generations (Ideas / Goals suggestions) through our
  * backend at /api/llm (never the provider directly; the server holds the API
- * key and picks the model, see server/routing.js). Chat turns no longer come
+ * key and picks the model, see server/agent/model/routing.js). Chat turns no longer come
  * through here: the agent loop runs on the server (agent/run.js, ADR-0009).
  */
 import { cap, activeTraceparent, startTrace, setActive, flush } from "../core/trace.js";

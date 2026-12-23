@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/runtime.js";
+import { answerWait } from "../server/agent/orchestrator/turn.js";
 
 test("agent-chat AC9: an apply request removes mail_search and mail_send from the turn's tools", async () => {
   const t = setup({ google: async () => ({ messages: [] }), script: [{ text: "I filled what I could." }] });
@@ -33,7 +33,7 @@ test("agent-chat AC10: a reply stopped by the token limit says it was cut short"
 });
 
 test("agent-chat AC3: tool calls run on the server and feed back until the model answers, at most 12 steps", async () => {
-  const { MAX_STEPS } = await import("../server/agent/loop.js");
+  const { MAX_STEPS } = await import("../server/agent/orchestrator/loop.js");
   assert.equal(MAX_STEPS, 12);
   const t = setup({ script: [{ tools: [call("remember", { fact: "Likes tea" })] }, { text: "Saved." }] });
   const msg = await t.turn({ text: "remember I like tea" });
@@ -50,7 +50,7 @@ test("agent-chat AC3: tool calls run on the server and feed back until the model
 });
 
 test("agent-chat AC4: with no OPENAI_API_KEY the server answers 503 no_api_key", async () => {
-  const { buildUpstreamRequest } = await import("../server/proxy.js");
+  const { buildUpstreamRequest } = await import("../server/agent/model/proxy.js");
   const out = buildUpstreamRequest({ tier: "quick", messages: [] }, {});
   assert.deepEqual([out.error.status, out.error.body.code], [503, "no_api_key"]);
 });

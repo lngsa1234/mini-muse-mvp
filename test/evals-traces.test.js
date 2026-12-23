@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call } from "../testkit/agent.js";
-import { makeCollector, startSpan } from "../server/trace-core.js";
+import { makeCollector, startSpan } from "../server/observe/trace-core.js";
 import { toTrajectory, toolPath } from "../evals/real-conversations/read-trace.mjs";
 import { judgePrompt, readVerdict, judgeTrajectory } from "../evals/real-conversations/ai-judge.mjs";
 import { expectationFor } from "../evals/real-conversations/author-notes.js";
@@ -43,7 +43,7 @@ test("older traces without agent.input.text find their prompt in chat history", 
 });
 
 test("a real turn records its prompt, reply and tool calls on the trace", async () => {
-  const { withTrace, activeContext } = await import("../server/trace-node.js");
+  const { withTrace, activeContext } = await import("../server/observe/trace-node.js");
   const s = setup({ script: [{ tools: [call("remember", { fact: "likes tea" })] }, { text: "Noted: you like tea." }] });
   let spans = [];
   // Snapshot the collector inside the trace context (the Neon flush after it is best-effort).
@@ -90,7 +90,7 @@ test("judgeTrajectory asks the model for JSON on the Default tier", async () => 
 });
 
 test("with OBS_CAPTURE_CONTENT=false a turn's trace keeps only sizes, not the prompt, tool data or reply", async () => {
-  const { withTrace, activeContext } = await import("../server/trace-node.js");
+  const { withTrace, activeContext } = await import("../server/observe/trace-node.js");
   const s = setup({ script: [{ tools: [call("remember", { fact: "likes tea" })] }, { text: "Noted: you like tea." }] });
   let spans = [];
   const handler = withTrace("agent.turn", async () => {
@@ -111,7 +111,7 @@ test("with OBS_CAPTURE_CONTENT=false a turn's trace keeps only sizes, not the pr
     if (c != null) assert.equal(c.redacted, true);
   }
   // Outside a trace, capture stays on.
-  const { capContent } = await import("../server/trace-core.js");
+  const { capContent } = await import("../server/observe/trace-core.js");
   assert.equal(capContent("hello"), "hello");
 });
 

@@ -1,6 +1,6 @@
 /*
  * Goal targets and the application tracker: pure helpers shared by the browser
- * (features/goals) and the server (server/goals.js). No DOM, no state imports.
+ * (features/goals) and the server (server/platform/data/goals.js). No DOM, no state imports.
  *
  * A measurable goal has a target and a deadline, for example
  *   { target: { metric: "interviews", count: 3 }, deadline: "2026-12-16" }
@@ -11,7 +11,7 @@
 export const APP_STATUSES = ["saved", "drafted", "applied", "interview", "offer", "rejected", "skipped"];
 // skipped: the user isn't interested. find_jobs doesn't suggest it again.
 export const statusLabel = s => (s === "skipped" ? "not interested" : s);
-// Where an application is between "saved" and "applied" (server/agent/apply.js).
+// Where an application is between "saved" and "applied" (server/agent/workflows/apply/apply.js).
 export const APPLY_STEPS = ["picked", "checked", "tailored", "form_open", "needs_answers", "ready", "submitted", "confirmed", "blocked"];
 // "Needs your answer: Desired salary", for the Goals page and the prompt.
 export function applyLabel(a) {
@@ -73,7 +73,7 @@ export function normApplication(a, now = Date.now()) {
   const note = clip(a?.note, 300);
   if (note) out.note = note;
   // Whether the site or the company confirmed a submit: "pending" until the
-  // confirmation page or email is seen (server/agent/confirm.js).
+  // confirmation page or email is seen (server/agent/workflows/apply/confirm.js).
   const confirmation = clip(a?.confirmation, 200);
   if (confirmation) out.confirmation = confirmation;
   const submitted = clip(a?.submitted_at, 40);

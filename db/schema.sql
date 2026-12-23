@@ -2,7 +2,7 @@
 -- ---------------------------------------------------------------------------
 -- Scoped to the Library feature for now. The schema is multi-user ready via a
 -- user_id column, but the app ships with a single hardcoded dev user until
--- real authentication is added (see server/auth.js). Run with: npm run db:init
+-- real authentication is added (see server/api/auth.js). Run with: npm run db:init
 
 create table if not exists users (
   id         text primary key,

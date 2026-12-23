@@ -79,7 +79,7 @@ _The code each criterion rests on is under Evidence, at the end._
 
 ## Risks
 
-- PATCH passes the body straight to updateIdea; server/ideas.js does no field validation (db.js not read).
+- PATCH passes the body straight to updateIdea; server/platform/data/ideas.js does no field validation (db.js not read).
 - The Not for me action on a starter idea is stored only in client state (skippedRules), so it may not persist across devices.
 - Failures to persist a status change (Do it, Save, dismiss) are silently swallowed by empty catch blocks, so the UI can drift from the server.
 - Muse-generated idea persistence also swallows errors, so some of the 4 to 6 ideas can be lost silently.
@@ -97,16 +97,16 @@ _The code each criterion rests on is under Evidence, at the end._
 
 _For engineers: where the behavior above lives in the code._
 
-server/ideas.js holds the handlers for GET/POST /api/ideas and PATCH/DELETE /api/ideas/:id, shared by the Vercel functions and the local Express server, scoped by user id. The Ideas page renders rule-based starters until Muse generates personalised ideas (status 'new') through the model. Chat uses the save_idea tool.
+server/platform/data/ideas.js holds the handlers for GET/POST /api/ideas and PATCH/DELETE /api/ideas/:id, shared by the Vercel functions and the local Express server, scoped by user id. The Ideas page renders rule-based starters until Muse generates personalised ideas (status 'new') through the model. Chat uses the save_idea tool.
 
 ## Evidence
 
 | # | Code | Quote |
 |---|---|---|
-| AC1 | `server/ideas.js:19` | `if (!title) return err(400, "title is required");` |
-| AC2 | `server/ideas.js:21` | `title: title.slice(0, TITLE_CAP),` |
-| AC3 | `server/ideas.js:38` | `if (!idea) return err(404, "no such idea");` |
-|  | `server/ideas.js:44` | `if (!removed) return err(404, "no such idea");` |
+| AC1 | `server/platform/data/ideas.js:19` | `if (!title) return err(400, "title is required");` |
+| AC2 | `server/platform/data/ideas.js:21` | `title: title.slice(0, TITLE_CAP),` |
+| AC3 | `server/platform/data/ideas.js:38` | `if (!idea) return err(404, "no such idea");` |
+|  | `server/platform/data/ideas.js:44` | `if (!removed) return err(404, "no such idea");` |
 | AC4 | `api/ideas/index.js:23` | `return send(res, { status: 405, json: { error: "method not allowed" } });` |
 | AC5 | `public/js/features/ideas/ideas.js:51` | `Starter ideas <span>${gen.busy ? "Muse is personalizing these…" : "from simple rules"}</span>` |
 | AC6 | `public/js/features/ideas/ideas.js:93` | `status: "new", by: "muse" }));` |
@@ -134,6 +134,6 @@ server/ideas.js holds the handlers for GET/POST /api/ideas and PATCH/DELETE /api
 
 ## Not confirmed from the code
 
-- I did not read rules.js, context.js, server/db.js, db/schema.sql, core/api.js, or the tests.
+- I did not read rules.js, context.js, server/platform/data/db.js, db/schema.sql, core/api.js, or the tests.
 - The Express route wiring in server/index.js was not verified, so local server behavior is assumed to match the Vercel handlers.
 - Nothing was run, so all criteria are static code observations and not verified behavior.

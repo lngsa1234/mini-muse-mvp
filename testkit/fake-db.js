@@ -1,4 +1,4 @@
-// An in-memory stand-in for server/db.js (documents and ideas), keyed by user.
+// An in-memory stand-in for server/platform/data/db.js (documents and ideas), keyed by user.
 // Acceptance tests swap it in with node:test's mock.module.
 let n = 0;
 const id = p => p + (++n);

@@ -77,9 +77,9 @@ flowchart LR
 
 | Component | Kind | What it does | Code |
 |---|---|---|---|
-| Agent endpoints | Endpoints | Turn, answer, cancel and state endpoints; streams turn events to the page. | `server/agent/http.js`, `api/agent.js`, `server/state.js` |
-| Agent runtime | Agent | Runs one turn at a time per user: shortcuts, the tool loop up to 12 steps, approvals and browser-tool waits, and Stop. | `server/agent/runtime.js`, `server/agent/loop.js` |
-| Prompt and model client | Agent | Builds the prompt from saved data and calls the model with the server-held key and a model picked by tier. | `server/agent/prompt.js`, `server/agent/llm.js`, `server/routing.js` |
+| Agent endpoints | Endpoints | Turn, answer, cancel and state endpoints; streams turn events to the page. | `server/api/agent.js`, `api/agent.js`, `server/api/state.js` |
+| Agent runtime | Agent | Runs one turn at a time per user: shortcuts, the tool loop up to 12 steps, approvals and browser-tool waits, and Stop. | `server/agent/orchestrator/turn.js`, `server/agent/orchestrator/loop.js` |
+| Prompt and model client | Agent | Builds the prompt from saved data and calls the model with the server-held key and a model picked by tier. | `server/agent/context/prompt.js`, `server/agent/model/llm.js`, `server/agent/model/routing.js` |
 | Tool set | Tool plumbing | Collects the tools of each feature and of the connected services for a turn. | `server/agent/tools/index.js`, `server/agent/tools/schema.js` |
 | Goal and job tools | Feature tools | create_goal, update_step, revise_plan, track_application, jobs_search and score_fit, with the evidence rules. | `server/agent/tools/goals.js`, `server/agent/tools/jobs.js` |
 | Library tools | Feature tools | docs_search, docs_read, docs_add and docs_remove. | `server/agent/tools/library.js` |
@@ -88,7 +88,7 @@ flowchart LR
 | Memory tools | Feature tools | remember and forget, saved with the user’s state. | `server/agent/tools/memory.js` |
 | Web search tools | Feature tools | web_search and web_open, through Tavily. | `server/agent/tools/web.js` |
 | Browser bridge tools | Feature tools | browser_open, browser_snapshot, browser_fields, browser_fill and browser_click (asks first); each runs in the tab that started the turn, which waits for the result. | `server/agent/tools/browser.js` |
-| User data and records | Data access | Chat, state, waits and the activity log, plus the goals, docs and ideas handlers. | `server/userdata.js`, `server/agent/repo.js`, `server/goals.js`, `server/docs.js`, `server/ideas.js` |
+| User data and records | Data access | Chat, state, waits and the activity log, plus the goals, docs and ideas handlers. | `server/platform/data/userdata.js`, `server/platform/data/repo.js`, `server/platform/data/goals.js`, `server/platform/data/docs.js`, `server/platform/data/ideas.js` |
 
 ## How they talk
 
@@ -128,7 +128,7 @@ flowchart LR
 | `browser_fill` | Fills form fields in the Chrome tab | no |
 | `browser_click` | Clicks a button, including Submit | yes |
 
-Code: `public/js/agent/run.js`, `public/js/features/chat/chat.js`, `server/agent/runtime.js`, `server/agent/http.js`
+Code: `public/js/agent/run.js`, `public/js/features/chat/chat.js`, `server/agent/orchestrator/turn.js`, `server/api/agent.js`
 
 ### Library
 
@@ -143,7 +143,7 @@ Code: `public/js/agent/run.js`, `public/js/features/chat/chat.js`, `server/agent
 | `docs_add` | Saves a document | no |
 | `docs_remove` | Deletes a document | no |
 
-Code: `server/agent/tools/library.js`, `public/js/features/library/library.js`, `server/docs.js`
+Code: `server/agent/tools/library.js`, `public/js/features/library/library.js`, `server/platform/data/docs.js`
 
 ### Ideas
 
@@ -155,7 +155,7 @@ Code: `server/agent/tools/library.js`, `public/js/features/library/library.js`, 
 |---|---|---|
 | `save_idea` | Creates an idea | no |
 
-Code: `server/agent/tools/ideas.js`, `public/js/features/ideas/ideas.js`, `server/ideas.js`
+Code: `server/agent/tools/ideas.js`, `public/js/features/ideas/ideas.js`, `server/platform/data/ideas.js`
 
 ### Goals
 
@@ -184,5 +184,5 @@ Code: `server/agent/tools/goals.js`, `server/agent/tools/jobs.js`, `public/js/fe
 | `mail_send` | Sends an email | yes |
 | `calendar_add` | Adds an event | yes |
 
-Code: `server/agent/tools/connectors.js`, `public/js/features/connectors/index.js`, `server/google.js`
+Code: `server/agent/tools/connectors.js`, `public/js/features/connectors/index.js`, `server/platform/google.js`
 

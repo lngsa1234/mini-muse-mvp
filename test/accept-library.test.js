@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { fakeDb, reset } from "../testkit/fake-db.js";
 import { fakeRes } from "../testkit/http.js";
 
-mock.module("../server/db.js", { namedExports: fakeDb });
-mock.module("../server/trace-store.js", { namedExports: { writeBatch: async () => ({}), upsertTrace: async () => {}, listTraces: async () => [], listTurnRows: async () => [], getTrace: async () => ({}), listLogs: async () => [] } });
-const docs = await import("../server/docs.js");
+mock.module("../server/platform/data/db.js", { namedExports: fakeDb });
+mock.module("../server/observe/trace-store.js", { namedExports: { writeBatch: async () => ({}), upsertTrace: async () => {}, listTraces: async () => [], listTurnRows: async () => [], getTrace: async () => ({}), listLogs: async () => [] } });
+const docs = await import("../server/platform/data/docs.js");
 const { default: docById } = await import("../api/docs/[id].js");
 
 const U = "u1";

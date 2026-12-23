@@ -11,8 +11,8 @@ After code filled an application, the chat model still got the whole form, every
 
 ## Decision
 
-- Code finishes a filled form (`finish()` in `server/agent/apply.js`): it writes the summary, asks what only the user can answer, or shows the Submit card. The chat model isn't called; it still handles pages code can't finish (sign-in, a next page, an Apply button) and then sees only the open fields.
-- Required questions the facts don't cover go to one model call that sees only those questions, the posting and the résumé, and returns text (`server/agent/estimates.js`). Code checks it and fills it. Pay is taken from the posting's own range when there is one, three quarters of the way up.
+- Code finishes a filled form (`finish()` in `server/agent/workflows/apply/apply.js`): it writes the summary, asks what only the user can answer, or shows the Submit card. The chat model isn't called; it still handles pages code can't finish (sign-in, a next page, an Apply button) and then sees only the open fields.
+- Required questions the facts don't cover go to one model call that sees only those questions, the posting and the résumé, and returns text (`server/agent/workflows/apply/estimates.js`). Code checks it and fills it. Pay is taken from the posting's own range when there is one, three quarters of the way up.
 - Estimates are marked in the reply and at the top of the Submit card, and aren't saved to the profile. Work authorization, sponsorship, clearances, criminal history, age and similar (`NEVER_GUESS`) are always asked.
 - A push runs only the eval cases its files could affect, one try and a second on failure; the daily full run is off.
 

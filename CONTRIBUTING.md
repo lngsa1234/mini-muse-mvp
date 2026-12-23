@@ -10,16 +10,16 @@ together, then [the feature contract](#the-feature-contract) below for how to ad
 
 | Area | Where | What you'd work on |
 |---|---|---|
-| **Agent core** (several people) | `server/agent/` | the turn (`runtime.js`), tool loop (`loop.js`), model calls (`llm.js`), system prompt (`prompt.js`), endpoints (`http.js`); the page side is `public/js/agent/run.js` |
-| **Workflow** | `public/js/workflow/`, approvals in `server/agent/runtime.js` | approvals, background check-ins, scheduling, multi-step plans |
-| **Routing** | `server/routing.js`, `server/proxy.js` | which model serves which request (tier, task, size), provider config |
+| **Agent core** (several people) | `server/agent/` | one folder per part of a turn, see [server/README.md](server/README.md); the page side is `public/js/agent/run.js` |
+| **Workflow** | `public/js/workflow/`, approvals in `server/agent/orchestrator/turn.js` | approvals, background check-ins, scheduling, multi-step plans |
+| **Routing** | `server/agent/model/routing.js`, `server/agent/model/proxy.js` | which model serves which request (tier, task, size), provider config |
 | **Goals** | `public/js/features/goals/`, `server/agent/tools/goals.js` | plans, steps, suggested goals, `create_goal` / `update_step` |
 | **Ideas** | `public/js/features/ideas/`, `server/agent/tools/ideas.js` | starter rules, personalized ideas, `save_idea` |
 | **Library** | `public/js/features/library/`, `server/agent/tools/library.js` | documents, search/RAG (`rank.js`), `docs_*` tools |
 | **Connectors** | `public/js/features/connectors/`, `server/agent/tools/connectors.js` | one file per connector; new connectors, permissions |
 | **Memory** | `public/js/features/memory/`, `server/agent/tools/memory.js` | `remember` / `forget`, memory UI |
 | **Chat & UI** | `public/js/features/{chat,settings,hood}/`, `public/css/` | chat log, composer, settings, "How Muse works" panel, styling |
-| **Shared core** (everyone) | `public/js/core/`, `public/js/main.js`, `public/index.html`, `server/userdata.js` | registry, state shape, storage (saved on the server), navigation |
+| **Shared core** (everyone) | `public/js/core/`, `public/js/main.js`, `public/index.html`, `server/platform/data/userdata.js` | registry, state shape, storage (saved on the server), navigation |
 
 Put your names next to your area in `.github/CODEOWNERS` so reviews get routed
 to you automatically.
@@ -95,7 +95,7 @@ documents, ideas and goals (`ctx.docs()`, `ctx.ideas()`, `ctx.goals()`,
 `ctx.repo`, and `ctx.changed("plans")` after a write so the page reloads them),
 outside services (`ctx.services`), the model (`ctx.llm`) and the user's time
 zone (`ctx.tz`). Tools don't log or re-render themselves:
-`server/agent/runtime.js` wraps every tool so it shows progress in chat, logs to
+`server/agent/orchestrator/turn.js` wraps every tool so it shows progress in chat, logs to
 Activity and saves the message. Throw an `Error` to report a problem back to
 the model. A tool that can only run in the user's browser sets `client: true`
 and calls `ctx.clientTool(name, input)` (see `server/agent/tools/browser.js`).
@@ -136,7 +136,7 @@ connector tools `<key>_<verb>` so Activity tags them.
   button with `data-go="<id>"`, the id to `MAINS` in `core/nav.js`, the
   `.main[data-main="<id>"] .v-<id>` rule in `css/base.css`, then a feature
   module imported at the end of `main.js`.
-- **Change which model is used**: `server/routing.js` (and `MODEL_*` in `.env`).
+- **Change which model is used**: `server/agent/model/routing.js` (and `MODEL_*` in `.env`).
 
 ## Where conflicts happen
 

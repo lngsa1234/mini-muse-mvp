@@ -20,7 +20,7 @@ The app runs locally on Express and is deployed on Vercel, where the Hobby plan 
 
 ## Decision
 
-We write runtime-neutral handlers that take a userId and parsed input and return { status, json }. server/index.js and the thin api/* Vercel functions both call them. The Google routes go through one adapter, server/google-route.js.
+We write runtime-neutral handlers that take a userId and parsed input and return { status, json }. server/index.js and the thin api/* Vercel functions both call them. The Google routes go through one adapter, server/api/google-route.js.
 
 ## Alternatives Considered
 
@@ -48,7 +48,7 @@ We write runtime-neutral handlers that take a userId and parsed input and return
 
 ## Evidence in the code
 
-- `server/goals.js`
-- `server/docs.js`
-- `server/google-route.js`
+- `server/platform/data/goals.js`
+- `server/platform/data/docs.js`
+- `server/api/google-route.js`
 - `api/goals/index.js`

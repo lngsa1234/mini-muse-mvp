@@ -6,10 +6,10 @@
  * function for both because the Hobby plan allows at most 12 serverless
  * functions per deployment, and middleware.js counts as one
  * (test/vercel-functions.test.js keeps the total in check).
- * Shares server/web.js with the local Express server.
+ * Shares server/platform/web.js with the local Express server.
  */
-import { handleSearch, handleOpen } from "../server/web.js";
-import { withTrace } from "../server/trace-node.js";
+import { handleSearch, handleOpen } from "../server/platform/web.js";
+import { withTrace } from "../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

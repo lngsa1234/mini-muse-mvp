@@ -11,9 +11,9 @@
           "tech": "Node HTTP, SSE",
           "summary": "Turn, answer, cancel and state endpoints; streams turn events to the page.",
           "paths": [
-            "server/agent/http.js",
+            "server/api/agent.js",
             "api/agent.js",
-            "server/state.js"
+            "server/api/state.js"
           ]
         },
         {
@@ -23,8 +23,8 @@
           "tech": "JS",
           "summary": "Runs one turn at a time per user: shortcuts, the tool loop up to 12 steps, approvals and browser-tool waits, and Stop.",
           "paths": [
-            "server/agent/runtime.js",
-            "server/agent/loop.js"
+            "server/agent/orchestrator/turn.js",
+            "server/agent/orchestrator/loop.js"
           ]
         },
         {
@@ -34,9 +34,9 @@
           "tech": "JS, fetch",
           "summary": "Builds the prompt from saved data and calls the model with the server-held key and a model picked by tier.",
           "paths": [
-            "server/agent/prompt.js",
-            "server/agent/llm.js",
-            "server/routing.js"
+            "server/agent/context/prompt.js",
+            "server/agent/model/llm.js",
+            "server/agent/model/routing.js"
           ]
         },
         {
@@ -135,11 +135,11 @@
           "tech": "Neon driver",
           "summary": "Chat, state, waits and the activity log, plus the goals, docs and ideas handlers.",
           "paths": [
-            "server/userdata.js",
-            "server/agent/repo.js",
-            "server/goals.js",
-            "server/docs.js",
-            "server/ideas.js"
+            "server/platform/data/userdata.js",
+            "server/platform/data/repo.js",
+            "server/platform/data/goals.js",
+            "server/platform/data/docs.js",
+            "server/platform/data/ideas.js"
           ]
         }
       ],
@@ -299,8 +299,8 @@
         "paths": [
           "public/js/agent/run.js",
           "public/js/features/chat/chat.js",
-          "server/agent/runtime.js",
-          "server/agent/http.js"
+          "server/agent/orchestrator/turn.js",
+          "server/api/agent.js"
         ]
       },
       {
@@ -333,7 +333,7 @@
         "paths": [
           "server/agent/tools/library.js",
           "public/js/features/library/library.js",
-          "server/docs.js"
+          "server/platform/data/docs.js"
         ]
       },
       {
@@ -351,7 +351,7 @@
         "paths": [
           "server/agent/tools/ideas.js",
           "public/js/features/ideas/ideas.js",
-          "server/ideas.js"
+          "server/platform/data/ideas.js"
         ]
       },
       {
@@ -413,7 +413,7 @@
         "paths": [
           "server/agent/tools/connectors.js",
           "public/js/features/connectors/index.js",
-          "server/google.js"
+          "server/platform/google.js"
         ]
       }
     ],
@@ -463,7 +463,7 @@
           "server/index.js",
           "server/agent",
           "api/agent.js",
-          "server/google.js",
+          "server/platform/google.js",
           "api"
         ]
       },
@@ -475,8 +475,8 @@
         "summary": "Stores everything per user: chat, memory, settings, contacts and the activity log, plus documents, ideas, goals, pending approvals and traces.",
         "paths": [
           "db/schema.sql",
-          "server/db.js",
-          "server/userdata.js"
+          "server/platform/data/db.js",
+          "server/platform/data/userdata.js"
         ]
       },
       {
@@ -543,7 +543,7 @@
       }
     ],
     "limitations": [
-      "Tracing components (server/trace-node.js, server/trace-store.js) are left out of the component view. Job-board search (server/jobs.js) is inside the API server, so the boards are not drawn."
+      "Tracing components (server/observe/trace-node.js, server/observe/trace-store.js) are left out of the component view. Job-board search (server/platform/job-boards.js) is inside the API server, so the boards are not drawn."
     ]
   },
   "status": "complete",

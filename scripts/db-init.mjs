@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "@neondatabase/serverless";
-import { listDocs, createDoc } from "../server/db.js";
-import { DEV_USER_ID } from "../server/auth.js";
+import { listDocs, createDoc } from "../server/platform/data/db.js";
+import { DEV_USER_ID } from "../server/api/auth.js";
 
 const EXAMPLE_TITLE = "Learning circle notes";
 const EXAMPLE_TEXT =

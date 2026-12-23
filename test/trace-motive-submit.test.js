@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import MOTIVE from "../evals/engine/simulated/motive-form.json" with { type: "json" };
 import { setup, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/runtime.js";
+import { answerWait } from "../server/agent/orchestrator/turn.js";
 import { refusal, realInvalid, submitSummary } from "../server/agent/tools/browser.js";
-import { findConfirmation, companyKeys } from "../server/agent/confirm.js";
+import { findConfirmation, companyKeys } from "../server/agent/workflows/apply/confirm.js";
 import { jobFromPage } from "../public/js/agent/jobpage.js";
 import { fakeChrome } from "../evals/engine/run-full-app.mjs";
 

@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import browser from "../server/agent/tools/browser.js";
-import { resumeUpload } from "../server/agent/runtime.js";
+import { resumeUpload } from "../server/agent/orchestrator/turn.js";
 import { setup, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/runtime.js";
+import { answerWait } from "../server/agent/orchestrator/turn.js";
 
 const tool = name => browser.tools.find(t => t.name === name);
 const form = { title: "Apply – Toast", url: "https://job-boards.greenhouse.io/toast/jobs/7", fields: [

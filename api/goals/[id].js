@@ -3,9 +3,9 @@
  *   PATCH  /api/goals/:id -> { goal }   (full patch or { step, status })
  *   DELETE /api/goals/:id -> { removed }
  */
-import { currentUserId } from "../../server/auth.js";
-import { handleUpdate, handleDelete } from "../../server/goals.js";
-import { withTrace } from "../../server/trace-node.js";
+import { currentUserId } from "../../server/api/auth.js";
+import { handleUpdate, handleDelete } from "../../server/platform/data/goals.js";
+import { withTrace } from "../../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

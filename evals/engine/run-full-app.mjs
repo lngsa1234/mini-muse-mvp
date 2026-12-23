@@ -1,5 +1,5 @@
 /*
- * Runs one eval case through the app's real turn (server/agent/runtime.js) with
+ * Runs one eval case through the app's real turn (server/agent/orchestrator/turn.js) with
  * the real model, for flows where code does part of the work.
  *
  * Applying to a job is one: code focuses the tab, attaches the résumé and fills
@@ -22,9 +22,9 @@
  * model's are thin. planApp(testCase) sets that up: the case's Library and
  * memory, an empty Gmail and Calendar, its web results, and the fixed job market.
  */
-import { runTurn, answerWait } from "../../server/agent/runtime.js";
-import { makeMemoryStore } from "../../server/agent/memory-store.js";
-import { makeMemoryRepo } from "../../server/agent/repo.js";
+import { runTurn, answerWait } from "../../server/agent/orchestrator/turn.js";
+import { makeMemoryStore } from "../../server/platform/data/memory-store.js";
+import { makeMemoryRepo } from "../../server/platform/data/repo.js";
 import { EVAL_NOW } from "./muse.mjs";
 import { skillOf } from "./run-model-only.mjs";
 import { marketServices } from "./simulated/job-market.mjs";

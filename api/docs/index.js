@@ -2,12 +2,12 @@
  * Vercel Node function: list and create documents.
  *   GET  /api/docs  -> { docs: [...] }
  *   POST /api/docs  -> { doc } (pasted text or an uploaded file)
- * Shares server/docs.js with the local Express server. Node runtime is
+ * Shares server/platform/data/docs.js with the local Express server. Node runtime is
  * required for pdf-parse and mammoth.
  */
-import { currentUserId } from "../../server/auth.js";
-import { handleList, handleCreate } from "../../server/docs.js";
-import { withTrace } from "../../server/trace-node.js";
+import { currentUserId } from "../../server/api/auth.js";
+import { handleList, handleCreate } from "../../server/platform/data/docs.js";
+import { withTrace } from "../../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

@@ -114,5 +114,5 @@ features/browser/browser.js talks to the Chrome extension with window.postMessag
 
 - AC6: Fields inside frames (forms embedded from Greenhouse, Lever, Ashby) are read and filled; their selectors look like `frame:N <css>`.
 - AC7: A click that only opens the application (Apply, Apply now, Start application), as checked by the extension on the real element, needs no approval. Anything that sends a form, and any click an older extension can't check, still asks; Submit always asks.
-- AC8: `browser_attach_resume` attaches a Library résumé to a file field as a PDF (server/resume-pdf.js); the Library document is unchanged.
+- AC8: `browser_attach_resume` attaches a Library résumé to a file field as a PDF (server/platform/documents/resume-pdf.js); the Library document is unchanged.
 - AC9: `browser_fields` reports `page.password_fields`, `sign_in`, `sign_up` and `captcha`. Muse fills the email and other details, never a password; the user enters the password (Chrome's saved or suggested one) and completes any CAPTCHA, then says "done".

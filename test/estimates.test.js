@@ -3,13 +3,13 @@
 // only those questions; legal and personal facts are always asked.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { postedRange, askWithin, optionForAmount, salaryValue, acceptAnswers, suggestPrompt, openFields, NEVER_GUESS } from "../server/agent/estimates.js";
+import { postedRange, askWithin, optionForAmount, salaryValue, acceptAnswers, suggestPrompt, openFields, NEVER_GUESS } from "../server/agent/workflows/apply/estimates.js";
 import { submitSummary } from "../server/agent/tools/browser.js";
 import { runApp } from "../evals/engine/run-full-app.mjs";
 import { pickCases } from "../evals/engine/pick-cases.mjs";
 import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
 import { settle } from "../evals/engine/trials.mjs";
-import { testHealth } from "../server/eval-insights.js";
+import { testHealth } from "../server/observe/eval-insights.js";
 import { tailorsResume } from "../testkit/agent.js";
 
 const yn = [{ label: "Yes" }, { label: "No" }];
@@ -86,11 +86,11 @@ test("the Submit card lists estimates first and marked, until the user changes o
 
 test("a push runs only the cases it could affect", () => {
   const n = f => pickCases(f).ids.size, golden = GOLDEN_CASES.length;
-  assert.equal(n(["README.md", "public/css/base.css", "server/access.js", "test/x.test.js"]), 0);
-  assert.deepEqual(pickCases(["server/agent/apply.js"]).areas, ["apply"]);
-  assert.ok([...pickCases(["server/agent/apply.js"]).ids].every(id => /apply|submit|confirm|check|email/.test(id)));
-  assert.equal(n(["server/agent/runtime.js"]), golden);
-  assert.ok(n(["server/agent/findjobs.js"]) <= 3 && n(["server/agent/findjobs.js"]) > 0);
+  assert.equal(n(["README.md", "public/css/base.css", "server/api/access.js", "test/x.test.js"]), 0);
+  assert.deepEqual(pickCases(["server/agent/workflows/apply/apply.js"]).areas, ["apply"]);
+  assert.ok([...pickCases(["server/agent/workflows/apply/apply.js"]).ids].every(id => /apply|submit|confirm|check|email/.test(id)));
+  assert.equal(n(["server/agent/orchestrator/turn.js"]), golden);
+  assert.ok(n(["server/agent/workflows/find-jobs/find-jobs.js"]) <= 3 && n(["server/agent/workflows/find-jobs/find-jobs.js"]) > 0);
 });
 
 test("one try, and a second only after a failure", async () => {

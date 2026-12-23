@@ -1,12 +1,12 @@
 ---
 status: accepted
 paths:
-  - server/db.js
+  - server/platform/data/db.js
   - db/schema.sql
-  - server/docs.js
-  - server/goals.js
-  - server/ideas.js
-  - server/trace-store.js
+  - server/platform/data/docs.js
+  - server/platform/data/goals.js
+  - server/platform/data/ideas.js
+  - server/observe/trace-store.js
 ---
 
 # ADR-0004: Store documents, goals, ideas and traces in Neon Postgres, scoped by user_id
@@ -24,7 +24,7 @@ Goals, ideas and library documents must persist beyond the browser and be ready 
 
 ## Decision
 
-We store documents, goals, ideas and traces in Postgres through server/db.js, keyed by user_id. Only extracted document text is stored, never the original file. localStorage keeps chat, preferences and connector state.
+We store documents, goals, ideas and traces in Postgres through server/platform/data/db.js, keyed by user_id. Only extracted document text is stored, never the original file. localStorage keeps chat, preferences and connector state.
 
 ## Alternatives Considered
 
@@ -48,6 +48,6 @@ We store documents, goals, ideas and traces in Postgres through server/db.js, ke
 
 ## Evidence in the code
 
-- `server/db.js`
+- `server/platform/data/db.js`
 - `db/schema.sql`
 - `public/js/core/storage.js`

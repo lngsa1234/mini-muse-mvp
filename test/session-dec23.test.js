@@ -4,14 +4,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, tailorsResume, U } from "../testkit/agent.js";
-import { makeIntents } from "../server/agent/runtime.js";
+import { makeIntents } from "../server/agent/orchestrator/turn.js";
 import { runApp } from "../evals/engine/run-full-app.mjs";
 import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
-import { addToLog, keepApplications, withLog, repoWithLog, sentBefore, logGoal } from "../server/agent/job-log.js";
-import { alreadyDecided, saveShortlist } from "../server/agent/shortlist.js";
-import { nthPosting, waitingAnswer } from "../server/agent/application-form.js";
-import { sameQuestion, requiredQuestions } from "../server/agent/applicant.js";
-import { acceptAnswers, notApplicable, isFollowUp } from "../server/agent/estimates.js";
+import { addToLog, keepApplications, withLog, repoWithLog, sentBefore, logGoal } from "../server/agent/workflows/apply/job-log.js";
+import { alreadyDecided, saveShortlist } from "../server/agent/workflows/find-jobs/shortlist.js";
+import { nthPosting, waitingAnswer } from "../server/agent/workflows/apply/form.js";
+import { sameQuestion, requiredQuestions } from "../server/agent/context/applicant.js";
+import { acceptAnswers, notApplicable, isFollowUp } from "../server/agent/workflows/apply/estimates.js";
 import { checkTailored, lostFacts } from "../public/js/features/jobs/tailor.js";
 import { goalContext } from "../public/js/features/goals/model.js";
 
@@ -96,7 +96,7 @@ test(`Samsara, “${said}”: a bad tailored résumé is redone, Apply is presse
   const t = setup({ script: [{ text: "MODEL" }], repoSeed: { docs: [{ id: "cv", title: "Avery Quinn résumé", text: CV, t: 1 }, { id: "bad", title: "Résumé — Samsara · Senior PM", text: CV.replace(/\nB\.S.*/, ""), t: 2 }] }, llm: llm(tailorsResume),
     services: { jobPosting: async () => ({ status: 200, json: { closed: false, title: "Senior PM", text: "Own the roadmap for connected products. ".repeat(20), facts: {} } }) } });
   await t.store.saveMessage(U, { id: "a1", role: "assistant", text: `1. [PM at Acme](https://acme.example/jobs/1)\n2. [PM at Beta](https://beta.example/jobs/2)\n3. [Senior PM at Samsara](${url})`, acts: [], t: 1 });
-  const { answerWait } = await import("../server/agent/runtime.js");
+  const { answerWait } = await import("../server/agent/orchestrator/turn.js");
   let open = false; const names = [];
   const emit = (n, d) => { if (n !== "client_tool") return; names.push(d.name);
     const page = { title: "Senior PM at Samsara", url, text: "Senior PM", buttons: open ? [{ text: "Submit application", selector: "#go", submits: true }] : [{ text: "Apply Now", selector: "#apply", submits: false }] };
@@ -104,7 +104,7 @@ test(`Samsara, “${said}”: a bad tailored résumé is redone, Apply is presse
     const result = { browser_open: { opened: url }, browser_focus: { focused: url }, browser_snapshot: page, browser_fields: { title: page.title, url, page: {}, fields }, browser_describe: { text: "Apply Now", submits: false, opensApplication: true }, browser_fill: { filled: ["#f", "#e"], skipped: [], failed: [] } }[d.name] || { clicked: d.input.selector };
     if (d.name === "browser_click") open = true;
     setTimeout(() => answerWait(t.store, U, d.waitId, { result }), 30); };
-  const { runTurn } = await import("../server/agent/runtime.js");
+  const { runTurn } = await import("../server/agent/orchestrator/turn.js");
   await runTurn({ userId: U, input: { tz: "America/Detroit", text: said }, deps: t.deps, emit });
   const tailored = (await t.repo.listDocs()).filter(d => /Samsara/.test(d.title));
   assert.equal(tailored.length, 2, "written again, and the old one kept");

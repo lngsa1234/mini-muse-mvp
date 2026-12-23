@@ -1,7 +1,7 @@
 ---
 status: accepted
 paths:
-  - server/auth.js
+  - server/api/auth.js
 ---
 
 # ADR-0005: Single seam for user identity with a hardcoded dev user
@@ -19,7 +19,7 @@ Tables carry user_id, but authentication is not built yet.
 
 ## Decision
 
-We resolve every request to one user through currentUserId in server/auth.js, which returns DEV_USER_ID (default 'dev'). Every handler takes a userId from that function.
+We resolve every request to one user through currentUserId in server/api/auth.js, which returns DEV_USER_ID (default 'dev'). Every handler takes a userId from that function.
 
 ## Alternatives Considered
 
@@ -41,5 +41,5 @@ We resolve every request to one user through currentUserId in server/auth.js, wh
 
 ## Evidence in the code
 
-- `server/auth.js`
-- `server/goals.js`
+- `server/api/auth.js`
+- `server/platform/data/goals.js`

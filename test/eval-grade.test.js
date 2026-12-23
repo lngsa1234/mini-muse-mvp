@@ -3,8 +3,8 @@
 // daily GitHub Action skipped itself (no secrets), so nothing was ever graded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gradeBatch } from "../server/eval-grade.js";
-import { dispatch } from "../server/trace.js";
+import { gradeBatch } from "../server/observe/eval-grade.js";
+import { dispatch } from "../server/observe/trace.js";
 
 const trace = (id, prompt, tools = []) => ({
   trace: { traceId: id, startedAt: 1000 },

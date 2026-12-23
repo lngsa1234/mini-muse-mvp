@@ -1,16 +1,16 @@
-// Jobs: jobs_search (public Greenhouse / Lever / Ashby boards, server/jobs.js)
+// Jobs: jobs_search (public Greenhouse / Lever / Ashby boards, server/platform/job-boards.js)
 // and score_fit (rubric score + résumé keyword check, public/js/features/jobs/fit.js).
-import { GOAL_FIRST, holdUntilGoal } from "../plan.js";
+import { GOAL_FIRST, holdUntilGoal } from "../workflows/plan-goal/plan.js";
 import { S } from "./schema.js";
 import { rankDocs, masterResume } from "../../../public/js/features/library/rank.js";
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
-import { rankJobs } from "../jobrank.js";
-import { findJobs } from "../findjobs.js";
+import { rankJobs } from "../workflows/find-jobs/rank.js";
+import { findJobs } from "../workflows/find-jobs/find-jobs.js";
 import { isOn } from "./connectors.js";
-import { SENT_QUERY, sentBefore, LOG_ID } from "../job-log.js";
-import { saveShortlist, alreadyDecided } from "../shortlist.js";
+import { SENT_QUERY, sentBefore, LOG_ID } from "../workflows/apply/job-log.js";
+import { saveShortlist, alreadyDecided } from "../workflows/find-jobs/shortlist.js";
 import { tailorPrompt, checkTailored, lostFacts } from "../../../public/js/features/jobs/tailor.js";
-import { sharpen, planThemes, tooFew, missesHeading, wantsStartup } from "../themes.js";
+import { sharpen, planThemes, tooFew, missesHeading, wantsStartup } from "../workflows/find-jobs/themes.js";
 
 // Every job scored this turn: score_fit calls and the jobs find_jobs scored.
 // rank_jobs and track_application (the save rule) read this.

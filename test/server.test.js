@@ -1,8 +1,8 @@
 // Server-side unit tests: `npm test` (no network, no API key needed).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { routeModel, DEFAULT_MODELS } from "../server/routing.js";
-import { buildUpstreamRequest } from "../server/proxy.js";
+import { routeModel, DEFAULT_MODELS } from "../server/agent/model/routing.js";
+import { buildUpstreamRequest } from "../server/agent/model/proxy.js";
 
 test("routing: tier picks the model, defaults to quick", () => {
   assert.equal(routeModel({ tier: "default" }, {}), DEFAULT_MODELS.default);

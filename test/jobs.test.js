@@ -1,7 +1,7 @@
 // Job search and fit scoring: `npm test` (no network, no API key).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBoard, boardUrl, normalizeJobs, filterJobs, toText, handleSearch, postingInfo, JOB_SITES } from "../server/jobs.js";
+import { parseBoard, boardUrl, normalizeJobs, filterJobs, toText, handleSearch, postingInfo, JOB_SITES } from "../server/platform/job-boards.js";
 import { overallScore, verdict, keywordCoverage, buildFit } from "../public/js/features/jobs/fit.js";
 
 const GREENHOUSE = { jobs: [
@@ -114,7 +114,7 @@ test("discover: searches the fixed sites with keywords and keeps postings only",
 });
 
 test("discover: Workday titles come from the posting URL, not the search result", async () => {
-  const { workdayTitle } = await import("../server/jobs.js");
+  const { workdayTitle } = await import("../server/platform/job-boards.js");
   const t = u => workdayTitle(u);
   assert.equal(t("https://signetjewelers.wd1.myworkdayjobs.com/en-US/SignetCorporateCareers/job/IT-Project-Manager--Remote-_REQ_82873"), "IT Project Manager Remote");
   assert.equal(t("https://onedigital.wd504.myworkdayjobs.com/OneDigital/job/Remote/Business-Analyst---Remote_R9450-1"), "Business Analyst – Remote");
@@ -129,7 +129,7 @@ test("discover: Workday titles come from the posting URL, not the search result"
 });
 
 test("discover: every title x place pair is searched, at most 4, from the last 30 days by default", async () => {
-  const { discoverQueries } = await import("../server/jobs.js");
+  const { discoverQueries } = await import("../server/platform/job-boards.js");
   assert.deepEqual(discoverQueries("senior product manager, product lead", "Detroit, MI or remote"),
     ["senior product manager job remote", "product lead job remote", "senior product manager job Detroit, MI", "product lead job Detroit, MI"]);
   assert.deepEqual(discoverQueries("a, b, c", "Detroit, MI or remote"), ["a job remote", "b job remote", "c job remote", "a job Detroit, MI"], "every title is searched");

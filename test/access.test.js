@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gate, allowed, accessToken, COOKIE, UNLOCK_PATH, LOCK_PATH } from "../server/access.js";
+import { gate, allowed, accessToken, COOKIE, UNLOCK_PATH, LOCK_PATH } from "../server/api/access.js";
 
 const KEY = "correct horse battery staple";
 const req = (path, init = {}) => new Request("https://mini-muse.test" + path, init);

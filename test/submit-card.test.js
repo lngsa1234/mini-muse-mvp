@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, waitForEvent, waitForCard, U } from "../testkit/agent.js";
-import { answerWait, readyToSubmit, submitButton } from "../server/agent/runtime.js";
+import { answerWait, readyToSubmit, submitButton } from "../server/agent/orchestrator/turn.js";
 
 const page = { title: "Apply – Acme", url: "https://jobs.example/apply", text: "Form",
   buttons: [{ text: "Apply", selector: "#top-apply", submits: false }, { text: "Submit application", selector: "frame:2 #submit_app", submits: true }] };
@@ -94,7 +94,7 @@ test("'Go — submit Toast' on a filled form goes straight to the final card", a
 });
 
 test("which messages mean 'send the filled form'", async () => {
-  const { makeIntents } = await import("../server/agent/runtime.js");
+  const { makeIntents } = await import("../server/agent/orchestrator/turn.js");
   const ready = makeIntents([{ role: "assistant", text: "Let me know when you're ready for me to click the Submit button!" }]);
   for (const m of ["Go", "go — submit Toast", "yes", "submit it", "Go ahead"]) assert.equal(ready.wantsToSubmit(m), true, m);
   const shortlist = makeIntents([{ role: "assistant", text: "Which ones should I apply to?" }]);
@@ -103,7 +103,7 @@ test("which messages mean 'send the filled form'", async () => {
 });
 
 test("the full résumé for the job is used, and Submit waits for required fields", async () => {
-  const { pickResume, requiredEmpty } = await import("../server/agent/runtime.js");
+  const { pickResume, requiredEmpty } = await import("../server/agent/orchestrator/turn.js");
   const docs = [
     { id: "a", title: "Résumé", text: "…", t: 1 },
     { id: "b", title: "Résumé — Acme Senior PM", text: "…", t: 5 },

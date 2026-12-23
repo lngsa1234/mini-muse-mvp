@@ -7,9 +7,9 @@ import assert from "node:assert/strict";
 import { fakeDb } from "../testkit/fake-db.js";
 
 const goalsDb = [];
-mock.module("../server/db.js", { namedExports: { ...fakeDb, createGoal: async (userId, g) => { const goal = { id: "g" + (goalsDb.length + 1), ...g }; goalsDb.push(goal); return goal; } } });
+mock.module("../server/platform/data/db.js", { namedExports: { ...fakeDb, createGoal: async (userId, g) => { const goal = { id: "g" + (goalsDb.length + 1), ...g }; goalsDb.push(goal); return goal; } } });
 const { setup, call } = await import("../testkit/agent.js");
-const { targetFromText, holdUntilGoal, GOAL_FIRST } = await import("../server/agent/plan.js");
+const { targetFromText, holdUntilGoal, GOAL_FIRST } = await import("../server/agent/workflows/plan-goal/plan.js");
 
 const museStep = (text, tools = ["docs_search"]) => ({ text, owner: "muse", tools, done_when: "it's done" });
 const replies = t => (t.llm.seen.at(-1)?.messages || []).filter(m => m.role === "tool").map(m => String(m.content));
@@ -74,7 +74,7 @@ test("a job goal with no résumé in the Library must start with the user adding
 });
 
 test("plan_context gives the exact step 1 when a job search has no résumé", async () => {
-  const { planContext } = await import("../server/agent/plan.js");
+  const { planContext } = await import("../server/agent/workflows/plan-goal/plan.js");
   const base = { goal: "Get one interview within a month", tools: [], all: [], connectors: {}, isOn: () => true, goals: [], memory: [{ fact: "Moving toward applied AI PM roles" }] };
   const none = planContext({ ...base, docs: [] });
   assert.deepEqual(none.first_step, { text: "Add your résumé to the Library", owner: "user", why: "missing_info", done_when: "a résumé is in the Library" });
@@ -84,7 +84,7 @@ test("plan_context gives the exact step 1 when a job search has no résumé", as
 });
 
 test("a Muse step whose wording names its tools gets them; any other step without tools is still refused", async () => {
-  const { fillObviousTools, planFacts } = await import("../server/agent/plan.js");
+  const { fillObviousTools, planFacts } = await import("../server/agent/workflows/plan-goal/plan.js");
   const facts = { available: new Set(["docs_search", "docs_read", "find_jobs", "track_application", "tailor_resume", "web_search"]) };
   const m = text => ({ text, owner: "muse", done_when: "done" });
   const { steps, filled } = fillObviousTools([

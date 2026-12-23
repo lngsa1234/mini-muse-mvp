@@ -44,7 +44,7 @@ Replies stream in as Muse writes them, and the user can stop a reply from any de
 
 - Internals of individual tools, such as Library, Goals, Ideas, Gmail and the Chrome extension
 - Approval workflow logic in workflow/approvals.js (not read)
-- Prompt content in server/agent/prompt.js and the intent regexes in server/agent/runtime.js (makeIntents) (not read in detail)
+- Prompt content in server/agent/context/prompt.js and the intent regexes in server/agent/orchestrator/turn.js (makeIntents) (not read in detail)
 - Tracing and observability backend
 - Settings page, memory and reset
 
@@ -92,13 +92,13 @@ _The code each criterion rests on is under Evidence, at the end._
 
 - Is the 'Connectors use sample data' note still accurate now that Google OAuth connectors exist?
 - Should the user be told when the 12-step cap is reached?
-- Is /api/llm protected by authentication or rate limiting? server/auth.js was not read.
+- Is /api/llm protected by authentication or rate limiting? server/api/auth.js was not read.
 
 ## How it works
 
 _For engineers: where the behavior above lives in the code._
 
-The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn through agent/client.js and agent/run.js, and renders the streamed events. server/agent/http.js hands the request to runTurn in server/agent/runtime.js, which saves the messages as it goes (server/userdata.js, chat_messages), builds the prompt (server/agent/prompt.js) and runs the loop in server/agent/loop.js with the tools in server/agent/tools/, up to MAX_STEPS = 12. server/agent/llm.js calls OpenAI with the server-held key and a model chosen from the tier. Approvals and Chrome-bridge calls wait in agent_waits and are answered through /api/agent/answer; Stop calls /api/agent/cancel.
+The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn through agent/client.js and agent/run.js, and renders the streamed events. server/api/agent.js hands the request to runTurn in server/agent/orchestrator/turn.js, which saves the messages as it goes (server/platform/data/userdata.js, chat_messages), builds the prompt (server/agent/context/prompt.js) and runs the loop in server/agent/orchestrator/loop.js with the tools in server/agent/tools/, up to MAX_STEPS = 12. server/agent/model/llm.js calls OpenAI with the server-held key and a model chosen from the tier. Approvals and Chrome-bridge calls wait in agent_waits and are answered through /api/agent/answer; Stop calls /api/agent/cancel.
 
 ## Evidence
 
@@ -106,13 +106,13 @@ The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn 
 |---|---|---|
 | AC1 | `public/js/features/chat/chat.js:67` | `e.key === "Enter" && !e.shiftKey && !e.isComposing` |
 | AC2 | `public/js/agent/run.js:126` | `rt.ctl?.abort()` |
-|  | `server/agent/runtime.js:256` | `if (e?.code !== "cancelled")` |
-| AC3 | `server/agent/loop.js:6` | `export const MAX_STEPS = 12;` |
+|  | `server/agent/orchestrator/turn.js:256` | `if (e?.code !== "cancelled")` |
+| AC3 | `server/agent/orchestrator/loop.js:6` | `export const MAX_STEPS = 12;` |
 |  | `.agentforge/feature-map.json:129` | `const out = await tool.execute(tu.input, { signal });` |
-| AC4 | `server/proxy.js:16` | `status: 503, body: { code: "no_api_key"` |
+| AC4 | `server/agent/model/proxy.js:16` | `status: 503, body: { code: "no_api_key"` |
 |  | `public/js/agent/transport.js:27` | `if (serverCode === "no_api_key") code = "sampling_disabled";` |
 |  | `.agentforge/feature-map.json:156` | `disableChat(ERR[e.code])` |
-| AC5 | `server/routing.js:31` | `const tier = body && body.tier === "default" ? "default" : "quick";` |
+| AC5 | `server/agent/model/routing.js:31` | `const tier = body && body.tier === "default" ? "default" : "quick";` |
 |  | `.agentforge/feature-map.json:177` | `Strip our 'tier' field and any client-sent model` |
 | AC6 | `public/js/agent/transport.js:30` | `res.status === 429) code = "rate_limited"` |
 |  | `public/js/agent/errors.js:5` | `Muse hit a usage limit. Wait a minute, then send again.` |
@@ -120,8 +120,8 @@ The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn 
 |  | `public/js/features/chat/chat.js:71` | `if (rt.sample && !rt.busy) $("form").requestSubmit();` |
 | AC8 | `public/js/features/chat/chat.js:19` | `a.approval === "pending" && a.card` |
 |  | `public/js/features/chat/chat.js:23` | `Don't allow</button>` |
-| AC9 | `server/agent/runtime.js:374` | `const loopTools = application ? tools.filter(t => t.name !== "mail_search" && t.name !== "mail_send") : tools;` |
-| AC10 | `server/agent/runtime.js:382` | `The reply was cut short. Ask for less at once.` |
+| AC9 | `server/agent/orchestrator/turn.js:374` | `const loopTools = application ? tools.filter(t => t.name !== "mail_search" && t.name !== "mail_send") : tools;` |
+| AC10 | `server/agent/orchestrator/turn.js:382` | `The reply was cut short. Ask for less at once.` |
 
 ## Tests
 

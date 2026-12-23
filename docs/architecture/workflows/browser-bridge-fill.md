@@ -35,7 +35,7 @@ sequenceDiagram
 | # | From → To | What happens | Code |
 |---|---|---|---|
 | 1 | Model → Agent runtime | Asks to open the application, read its fields and fill them from the Library résumé · `browser_open, browser_fields, browser_fill` | [tools/browser.js:14-23](../../../server/agent/tools/browser.js#L14-L23) |
-| 2 | Agent runtime → Mini Muse page | Creates a wait record and sends the tool to the tab that started the turn · `SSE client_tool` | [runtime.js:198-200](../../../server/agent/runtime.js#L198-L200) |
+| 2 | Agent runtime → Mini Muse page | Creates a wait record and sends the tool to the tab that started the turn · `SSE client_tool` | [turn.js:198-200](../../../server/agent/orchestrator/turn.js#L198-L200) |
 | 3 | Mini Muse page → Chrome extension | Passes the request to the extension by window message, checking the reply comes from the same origin · `postMessage` | [run.js:79](../../../public/js/agent/run.js#L79), [browser/browser.js:28](../../../public/js/features/browser/browser.js#L28) |
 | 4 | Chrome extension | Accepts only messages from the Mini Muse origins, picks the last non–Mini Muse tab, checks site permission and injects the form script | [background.js:9-14](../../../chrome-extension/background.js#L9-L14), [background.js:16-28](../../../chrome-extension/background.js#L16-L28) |
 | 5 | Chrome extension | Reads or fills the fields in the tab, skipping passwords, SSNs and card or account numbers | [target.js:8](../../../chrome-extension/target.js#L8), [target.js:54](../../../chrome-extension/target.js#L54) |

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findJobs, normThemes, prefilter, themeKeywords, adjacentTitles } from "../server/agent/findjobs.js";
+import { findJobs, normThemes, prefilter, themeKeywords, adjacentTitles } from "../server/agent/workflows/find-jobs/find-jobs.js";
 import { jobMarketMocks } from "../evals/engine/simulated/job-market.mjs";
-import { sameGoals, oldPlan, planContext } from "../server/agent/plan.js";
+import { sameGoals, oldPlan, planContext } from "../server/agent/workflows/plan-goal/plan.js";
 
 const AI = { titles: ["Senior Product Manager"], domains: ["applied AI", "agent platform"] };
 const AUTO = { titles: ["Senior Product Manager"], domains: ["connected vehicle"] };

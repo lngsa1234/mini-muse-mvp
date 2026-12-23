@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runToolCalls } from "../server/agent/loop.js";
+import { runToolCalls } from "../server/agent/orchestrator/loop.js";
 import { allTools, activeTools } from "../server/agent/tools/index.js";
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

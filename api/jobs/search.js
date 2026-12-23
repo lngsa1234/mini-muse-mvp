@@ -1,10 +1,10 @@
 /*
  * Vercel Node function: job search across public job boards.
  *   POST /api/jobs/search  -> { searched, total, jobs: [...], errors }
- * Shares server/jobs.js with the local Express server.
+ * Shares server/platform/job-boards.js with the local Express server.
  */
-import { handleSearch } from "../../server/jobs.js";
-import { withTrace } from "../../server/trace-node.js";
+import { handleSearch } from "../../server/platform/job-boards.js";
+import { withTrace } from "../../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

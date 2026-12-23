@@ -36,11 +36,11 @@ sequenceDiagram
 |---|---|---|---|
 | 1 | User | Clicks Connect and reads the consent panel listing what Muse can do | [connectors/index.js](../../../public/js/features/connectors/index.js) |
 | 2 | Browser app → API server | Continue with Google navigates the browser to the authorize endpoint · `GET /api/google/authorize` | [connectors/index.js](../../../public/js/features/connectors/index.js) |
-| 3 | API server → Google | The Google route adapter calls the authorize handler, which redirects to Google · `redirect to Google consent` | [google-route.js](../../../server/google-route.js), [google.js](../../../server/google.js) |
+| 3 | API server → Google | The Google route adapter calls the authorize handler, which redirects to Google · `redirect to Google consent` | [google-route.js](../../../server/api/google-route.js), [google.js](../../../server/platform/google.js) |
 | 4 | Google → API server | Google asks for consent and redirects back · `redirect to /api/google/callback (code)` |  |
-| 5 | API server → Browser app | The callback handler exchanges the code and sets the tokens in a cookie · `Set-Cookie (…) and redirect` | [google-route.js](../../../server/google-route.js), [google.js](../../../server/google.js) |
+| 5 | API server → Browser app | The callback handler exchanges the code and sets the tokens in a cookie · `Set-Cookie (…) and redirect` | [google-route.js](../../../server/api/google-route.js), [google.js](../../../server/platform/google.js) |
 | 6 | Browser app → API server | At boot and after the redirect, initConnectors asks whether Google is connected and turns Gmail and Calendar on or off together · `GET /api/google/status` | [connectors/index.js](../../../public/js/features/connectors/index.js), [api.js](../../../public/js/core/api.js) |
-| 7 | Agent runtime → Google | When connected, the mail and calendar tools join the agent’s tools on the server and call Google with the tokens from the cookie; writes go through approval · `/api/google/mail/* and /api/google/calendar/*` | [connectors.js](../../../server/agent/tools/connectors.js), [google-route.js](../../../server/google-route.js) |
+| 7 | Agent runtime → Google | When connected, the mail and calendar tools join the agent’s tools on the server and call Google with the tokens from the cookie; writes go through approval · `/api/google/mail/* and /api/google/calendar/*` | [connectors.js](../../../server/agent/tools/connectors.js), [google-route.js](../../../server/api/google-route.js) |
 | 8 | Browser app → API server | On Disconnect Google, calls the endpoint, turns both connectors off and records an audit entry · `disconnect endpoint` | [connectors/index.js](../../../public/js/features/connectors/index.js) |
 
 ## When it goes wrong

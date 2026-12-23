@@ -2,11 +2,11 @@
  * Vercel Node function: list and create goals.
  *   GET  /api/goals  -> { goals: [...] }
  *   POST /api/goals  -> { goal }
- * Shares server/goals.js with the local Express server.
+ * Shares server/platform/data/goals.js with the local Express server.
  */
-import { currentUserId } from "../../server/auth.js";
-import { handleList, handleCreate } from "../../server/goals.js";
-import { withTrace } from "../../server/trace-node.js";
+import { currentUserId } from "../../server/api/auth.js";
+import { handleList, handleCreate } from "../../server/platform/data/goals.js";
+import { withTrace } from "../../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

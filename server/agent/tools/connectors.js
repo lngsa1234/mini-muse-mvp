@@ -1,7 +1,7 @@
-// Connectors: Gmail, Google Calendar (server/google.js; OAuth tokens stay in the
+// Connectors: Gmail, Google Calendar (server/platform/google.js; OAuth tokens stay in the
 // HttpOnly cookie of the request that started the turn) and Contacts (user_state).
 // A connector's tools are offered only while it is connected.
-import { companyKeys, confirmationQuery } from "../confirm.js";
+import { companyKeys, confirmationQuery } from "../workflows/apply/confirm.js";
 import { randomBytes } from "node:crypto";
 import { S } from "./schema.js";
 

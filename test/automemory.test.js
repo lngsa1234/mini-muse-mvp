@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { worthRemembering, newFacts, rememberFromTurn, memoryPrompt } from "../server/agent/automemory.js";
+import { worthRemembering, newFacts, rememberFromTurn, memoryPrompt } from "../server/agent/context/automemory.js";
 
 test("the memory pass runs on real messages and on short answers to Muse's question, not on bare commands", () => {
   assert.equal(worthRemembering("I'm moving toward applied AI and agent platform PM roles"), true);

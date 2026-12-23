@@ -37,8 +37,8 @@
             "action": "Refuses if another turn for this user is still live, then saves the user message and a live reply",
             "call": "chat_messages",
             "paths": [
-              "server/agent/runtime.js:158-171",
-              "server/userdata.js"
+              "server/agent/orchestrator/turn.js:158-171",
+              "server/platform/data/userdata.js"
             ],
             "toName": "Neon Postgres",
             "actorName": "Agent runtime",
@@ -50,7 +50,7 @@
             "action": "Builds the tools and runs the shortcuts: Library check for résumé steps, a job-research nudge, opening an application link",
             "call": "",
             "paths": [
-              "server/agent/runtime.js:268-282",
+              "server/agent/orchestrator/turn.js:268-282",
               "server/agent/tools/index.js"
             ],
             "actorName": "Agent runtime",
@@ -62,7 +62,7 @@
             "action": "Builds the system prompt from saved memory, ideas, goals and settings, plus the last 18 messages",
             "call": "",
             "paths": [
-              "server/agent/prompt.js"
+              "server/agent/context/prompt.js"
             ],
             "actorName": "Agent runtime",
             "label": "Build the prompt"
@@ -73,8 +73,8 @@
             "action": "Streams a model turn with the server-held key and a model picked from the tier",
             "call": "POST chat completions",
             "paths": [
-              "server/agent/llm.js",
-              "server/routing.js"
+              "server/agent/model/llm.js",
+              "server/agent/model/routing.js"
             ],
             "toName": "OpenAI",
             "actorName": "Agent runtime",
@@ -86,7 +86,7 @@
             "action": "Asks for tools; the runtime runs each one, logs it and feeds the result back",
             "call": "",
             "paths": [
-              "server/agent/loop.js:17",
+              "server/agent/orchestrator/loop.js:17",
               "server/agent/tools/index.js"
             ],
             "actorName": "Model",
@@ -98,7 +98,7 @@
             "action": "Streams events to the page and saves the reply every few seconds",
             "call": "SSE text, audit, done",
             "paths": [
-              "server/agent/http.js"
+              "server/api/agent.js"
             ],
             "toName": "Browser app",
             "actorName": "Agent runtime",
@@ -110,7 +110,7 @@
             "action": "Ends the turn: expires unanswered approvals, marks the reply finished and saves it",
             "call": "chat_messages",
             "paths": [
-              "server/agent/runtime.js"
+              "server/agent/orchestrator/turn.js"
             ],
             "toName": "Neon Postgres",
             "actorName": "Agent runtime",
@@ -176,7 +176,7 @@
             "action": "Adds a pending card to the reply, saves it and creates a wait record",
             "call": "agent_waits",
             "paths": [
-              "server/agent/runtime.js"
+              "server/agent/orchestrator/turn.js"
             ],
             "toName": "Neon Postgres",
             "actorName": "Agent runtime",
@@ -211,7 +211,7 @@
             "call": "POST /api/agent/answer",
             "paths": [
               "public/js/workflow/approvals.js",
-              "server/agent/http.js"
+              "server/api/agent.js"
             ],
             "toName": "Agent runtime",
             "label": "Post the answer"
@@ -222,7 +222,7 @@
             "action": "Wakes the waiting turn, records the answer and an audit entry, and runs the change only if approved",
             "call": "the approved write, such as mail send",
             "paths": [
-              "server/agent/runtime.js:48-53"
+              "server/agent/orchestrator/turn.js:48-53"
             ],
             "toName": "Google",
             "actorName": "Agent runtime",
@@ -234,7 +234,7 @@
             "action": "Returns the result to the model, or Nothing was changed if declined or unanswered",
             "call": "tool result",
             "paths": [
-              "server/agent/runtime.js"
+              "server/agent/orchestrator/turn.js"
             ],
             "toName": "Model",
             "actorName": "Agent runtime",
@@ -294,8 +294,8 @@
             "action": "Saves the goal through the goals handler",
             "call": "createGoal",
             "paths": [
-              "server/agent/repo.js:25",
-              "server/goals.js"
+              "server/platform/data/repo.js:25",
+              "server/platform/data/goals.js"
             ],
             "toName": "Neon Postgres",
             "actorName": "Agent runtime",
@@ -307,7 +307,7 @@
             "action": "For a résumé step the user wants moved forward, checks the Library first and marks the step done only if a document matches",
             "call": "",
             "paths": [
-              "server/agent/runtime.js:272-282"
+              "server/agent/orchestrator/turn.js:272-282"
             ],
             "actorName": "Agent runtime",
             "label": "Library check"
@@ -341,8 +341,8 @@
             "action": "Saves the accepted status; the user can also click a step on the Goals page",
             "call": "updateGoal",
             "paths": [
-              "server/agent/repo.js:27",
-              "server/goals.js"
+              "server/platform/data/repo.js:27",
+              "server/platform/data/goals.js"
             ],
             "toName": "Neon Postgres",
             "actorName": "Agent runtime",
@@ -405,8 +405,8 @@
             "action": "The Google route adapter calls the authorize handler, which redirects to Google.",
             "call": "redirect to Google consent",
             "paths": [
-              "server/google-route.js",
-              "server/google.js"
+              "server/api/google-route.js",
+              "server/platform/google.js"
             ],
             "actorName": "API server",
             "toName": "Google"
@@ -426,8 +426,8 @@
             "action": "The callback handler exchanges the code and sets the tokens in a cookie.",
             "call": "Set-Cookie (HttpOnly tokens) and redirect",
             "paths": [
-              "server/google-route.js",
-              "server/google.js"
+              "server/api/google-route.js",
+              "server/platform/google.js"
             ],
             "actorName": "API server",
             "toName": "Browser app"
@@ -451,7 +451,7 @@
             "call": "/api/google/mail/* and /api/google/calendar/*",
             "paths": [
               "server/agent/tools/connectors.js",
-              "server/google-route.js"
+              "server/api/google-route.js"
             ],
             "actorName": "Agent runtime",
             "toName": "Google"
@@ -509,7 +509,7 @@
             "action": "Pasted text needs a title and text and is cut to 60,000 characters. Files are decoded and checked for empty or over 3MB.",
             "call": "",
             "paths": [
-              "server/docs.js"
+              "server/platform/data/docs.js"
             ],
             "actorName": "Docs API"
           },
@@ -519,8 +519,8 @@
             "action": "Extracts text from an uploaded file. The filename without its extension is the default title.",
             "call": "",
             "paths": [
-              "server/docs.js",
-              "server/extract.js"
+              "server/platform/data/docs.js",
+              "server/platform/documents/extract.js"
             ],
             "actorName": "Docs API"
           },
@@ -530,8 +530,8 @@
             "action": "Stores the document text for the user in Postgres. The original file is not kept. Returns 201 with the doc.",
             "call": "createDoc(userId, title, text)",
             "paths": [
-              "server/docs.js",
-              "server/db.js"
+              "server/platform/data/docs.js",
+              "server/platform/data/db.js"
             ],
             "actorName": "Docs API",
             "toName": "Neon Postgres",
@@ -598,7 +598,7 @@
             "action": "Uses the fixed check-in instruction: the user is away, do what can be done alone, do not send emails, never submit an application",
             "call": "",
             "paths": [
-              "server/agent/prompt.js:9",
+              "server/agent/context/prompt.js:9",
               "public/js/workflow/checkin-prompt.js"
             ],
             "label": "Use the check-in instruction",
@@ -644,7 +644,7 @@
             "action": "Saves the three-line progress brief and what needs the user’s decision; it shows in chat on every device",
             "call": "",
             "paths": [
-              "server/agent/runtime.js"
+              "server/agent/orchestrator/turn.js"
             ],
             "label": "Leave the brief",
             "actorName": "Agent runtime"
@@ -693,7 +693,7 @@
             "action": "Creates a wait record and sends the tool to the tab that started the turn",
             "call": "SSE client_tool",
             "paths": [
-              "server/agent/runtime.js:198-200"
+              "server/agent/orchestrator/turn.js:198-200"
             ],
             "toName": "Mini Muse page",
             "actorName": "Agent runtime",
@@ -817,8 +817,8 @@
             "action": "Opens a span for the whole turn",
             "call": "",
             "paths": [
-              "server/agent/http.js:64",
-              "server/trace-node.js:71-74"
+              "server/api/agent.js:64",
+              "server/observe/trace-node.js:71-74"
             ],
             "actorName": "Agent runtime",
             "label": "Trace the turn"
@@ -829,8 +829,8 @@
             "action": "Records a span for each model call and tool, keeping text up to the cap or only its length",
             "call": "spans",
             "paths": [
-              "server/agent/runtime.js:248",
-              "server/trace-core.js"
+              "server/agent/orchestrator/turn.js:248",
+              "server/observe/trace-core.js"
             ],
             "toName": "Neon Postgres",
             "actorName": "Agent runtime",
@@ -853,8 +853,8 @@
             "action": "Stamps the signed-in user on traces and logs and writes the batch to Postgres",
             "call": "insert traces, spans, logs",
             "paths": [
-              "server/trace.js:60-77",
-              "server/trace-store.js:74-79"
+              "server/observe/trace.js:60-77",
+              "server/observe/trace-store.js:74-79"
             ],
             "toName": "Neon Postgres",
             "actorName": "API server",

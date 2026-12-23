@@ -9,8 +9,8 @@
  * known: Engine first (strong, closes in 7 days), then Chainguard.
  * Dates are relative to the eval clock (EVAL_NOW, 2026-11-23).
  */
-import { rankJobs } from "../../../server/agent/jobrank.js";
-import { findJobs } from "../../../server/agent/findjobs.js";
+import { rankJobs } from "../../../server/agent/workflows/find-jobs/rank.js";
+import { findJobs } from "../../../server/agent/workflows/find-jobs/find-jobs.js";
 import { saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { EVAL_NOW } from "../muse.mjs";
 

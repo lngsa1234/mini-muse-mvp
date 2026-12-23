@@ -1,7 +1,7 @@
 /*
  * Eval scoreboard: how Muse is doing on its evals, over time.
  * ---------------------------------------------------------------------------
- * Reads what the eval runs saved to Neon (server/eval-store.js) through
+ * Reads what the eval runs saved to Neon (server/observe/eval-store.js) through
  * /api/trace?view=evals:
  *   - trajectory tier: real turns graded from their traces by the LLM judge
  *     (npm run evals:traces, daily in CI): pass rate by day, judge scores per
@@ -10,7 +10,7 @@
  *     latest pass rate per tier, and per run what newly failed or got fixed
  *   - the judge checked against you: give your own pass/fail on any result
  *     and the agreement rate updates
- *   - why Muse fails: every failure grouped by cause (server/eval-insights.js)
+ *   - why Muse fails: every failure grouped by cause (server/observe/eval-insights.js)
  *   - its fixed tests: failing, flaky or healthy, and golden tests drafted from
  *     failed real turns
  * Each result keeps a snapshot of the trajectory, so it still opens after the

@@ -17,21 +17,21 @@
  * Traces are purged after OBS_RETENTION_DAYS (7 by default), so run this at
  * least weekly. Already-graded trace ids are skipped (evals/out/graded.json,
  * plus the scoreboard's eval_results so CI's fresh checkout skips them too).
- * Every run is also saved to the scoreboard (server/eval-store.js), with a
+ * Every run is also saved to the scoreboard (server/observe/eval-store.js), with a
  * snapshot of each trajectory so the grade outlives the trace.
  */
 import "dotenv/config";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
-import { listTraces, getTrace } from "../../server/trace-store.js";
-import { makeDbStore } from "../../server/userdata.js";
-import { DEV_USER_ID } from "../../server/auth.js";
-import { makeLlm } from "../../server/agent/llm.js";
+import { listTraces, getTrace } from "../../server/observe/trace-store.js";
+import { makeDbStore } from "../../server/platform/data/userdata.js";
+import { DEV_USER_ID } from "../../server/api/auth.js";
+import { makeLlm } from "../../server/agent/model/llm.js";
 import { toTrajectory, toolPath, gradeLines } from "./read-trace.mjs";
 import { judgeTrajectory, DIMENSIONS } from "./ai-judge.mjs";
 import { expectationFor } from "./author-notes.js";
 import { GOLDEN_CASES, JUDGED_CASES } from "../engine/collect-cases.js";
 import { mixReport, formatMix } from "../engine/score.mjs";
-import { gradedCaseIds, runContext, trySaveRun } from "../../server/eval-store.js";
+import { gradedCaseIds, runContext, trySaveRun } from "../../server/observe/eval-store.js";
 import { planningFromTrajectory } from "./plan-scores.mjs";
 
 const args = process.argv.slice(2);

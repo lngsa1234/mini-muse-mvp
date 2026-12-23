@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/runtime.js";
+import { answerWait } from "../server/agent/orchestrator/turn.js";
 
 const goal = status => ({ id: "g1", goal: "Land 3 interviews", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }],
   applications: [{ company: "Toast", role: "Senior PM", status, url: "https://job-boards.greenhouse.io/toast/jobs/7" }] });
@@ -40,7 +40,7 @@ test("no tracked job: a chat page full of job words isn't taken for an applicati
 });
 
 test("'please try again' after Muse talked about the application carries on with it", async () => {
-  const { makeIntents } = await import("../server/agent/runtime.js");
+  const { makeIntents } = await import("../server/agent/orchestrator/turn.js");
   const after = makeIntents([{ role: "assistant", text: "I tried to attach your résumé but the upload field could not be matched. Please attach it manually." }]);
   for (const m of ["please try again", "try again", "continue", "done", "ok, I've attached it", "retry"]) assert.equal(after.wantsToApply(m), true, m);
   const chat = makeIntents([{ role: "assistant", text: "Here's a recipe for banana bread." }]);

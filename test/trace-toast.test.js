@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/runtime.js";
+import { answerWait } from "../server/agent/orchestrator/turn.js";
 import { asksToFillApplication } from "../public/js/agent/intent.js";
 import browser from "../server/agent/tools/browser.js";
 import library from "../server/agent/tools/library.js";
@@ -92,13 +92,13 @@ test("docs_search without a query is an error, not 'no matches'", async () => {
 });
 
 test("'try again' after Muse wrote about the résumé or submitting continues the application", async () => {
-  const { makeIntents } = await import("../server/agent/runtime.js");
+  const { makeIntents } = await import("../server/agent/orchestrator/turn.js");
   for (const last of ["The résumé was attached, but submitting failed.", "Your résumé has been attached.", "Submitting didn't go through."])
     assert.equal(makeIntents([{ role: "assistant", text: last }]).wantsToApply("please try again"), true, last);
 });
 
 test("12:22: a filled dropdown counts as answered, so it isn't reported as 'didn't keep' and Submit isn't refused", async () => {
-  const { unanswered } = await import("../server/agent/applicant.js");
+  const { unanswered } = await import("../server/agent/context/applicant.js");
   const yn = [{ label: "", value: "" }, { label: "Yes", value: "94465789f8331ad12f75a072a9c7a183" }, { label: "No", value: "7fc0f70a0fcb3034ec9504b612d4ee72" }];
   assert.equal(unanswered({ type: "select", options: yn, value: "94465789f8331ad12f75a072a9c7a183", selected: "Yes" }), false);
   assert.equal(unanswered({ type: "select", options: yn, value: "", selected: "" }), true);
@@ -113,7 +113,7 @@ test("12:23: a browser tool goes back to the application's tab first (it filled 
 });
 
 test("12:22: the code-side fill leaves the site's job search box alone", async () => {
-  const { answerFor, applicantFacts } = await import("../server/agent/applicant.js");
+  const { answerFor, applicantFacts } = await import("../server/agent/context/applicant.js");
   const facts = applicantFacts({ resumes: [RESUME] });
   assert.equal(answerFor({ selector: "#search_control_query_4_0", label: "Search by location", type: "text" }, facts), null);
   assert.equal(answerFor({ selector: "#question_2_0_4_1_0", label: "Location (required)", type: "text" }, facts), "Round Rock, TX");

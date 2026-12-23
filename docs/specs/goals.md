@@ -120,14 +120,14 @@ _The code each criterion rests on is under Evidence, at the end._
 
 _For engineers: where the behavior above lives in the code._
 
-The Goals form sends Muse a prompt and Muse calls create_goal, defined with the other goal tools in server/agent/tools/goals.js, which also enforces the evidence rules on the server. update_step refuses doing or done unless a non-bookkeeping tool ran this turn and is named as evidence. Job tools: jobs_search and score_fit (server/agent/tools/jobs.js, with server/jobs.js) for postings on public Greenhouse, Lever and Ashby boards and for scoring the Library résumé, track_application with status proof from the same turn. revise_plan goes through an approval card.
+The Goals form sends Muse a prompt and Muse calls create_goal, defined with the other goal tools in server/agent/tools/goals.js, which also enforces the evidence rules on the server. update_step refuses doing or done unless a non-bookkeeping tool ran this turn and is named as evidence. Job tools: jobs_search and score_fit (server/agent/tools/jobs.js, with server/platform/job-boards.js) for postings on public Greenhouse, Lever and Ashby boards and for scoring the Library résumé, track_application with status proof from the same turn. revise_plan goes through an approval card.
 
 ## Evidence
 
 | # | Code | Quote |
 |---|---|---|
 | AC1 | `public/js/features/goals/goals.js:51` | `say("New goal: " + t + ". Make a plan for it.` |
-| AC2 | `server/agent/plan.js:53` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
+| AC2 | `server/agent/workflows/plan-goal/plan.js:53` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
 | AC3 | `server/agent/tools/goals.js:152` | `no tool did any work this turn` |
 | AC4 | `server/agent/tools/goals.js:166` | `set "evidence" to the tool you used this turn for THIS step` |
 | AC5 | `server/agent/tools/jobs.js:125` | `give keywords (the job title) to search the hiring sites, or name company boards` |
@@ -135,29 +135,29 @@ The Goals form sends Muse a prompt and Muse calls create_goal, defined with the 
 | AC7 | `server/agent/tools/goals.js:223` | `there's no proof it was submitted this turn` |
 | AC8 | `server/agent/tools/goals.js:229` | `Count this as ${app.status === "offer" ? "an offer" : "an interview"}?` |
 | AC9 | `server/agent/tools/goals.js:184` | `yes: "Update plan"` |
-| AC10 | `server/agent/plan.js:53` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
+| AC10 | `server/agent/workflows/plan-goal/plan.js:53` | `A plan needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
 | AC11 | `server/agent/tools/goals.js:221` | `else if (saysApplied(ctx.userText)) proof = "you said you applied";` |
-| AC12 | `server/goals.js:30` | `a goal needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
+| AC12 | `server/platform/data/goals.js:30` | `a goal needs ${MIN_STEPS} to ${MAX_STEPS} steps` |
 | AC13 | `server/agent/tools/goals.js:109` | `You hadn't called plan_context` |
-| AC14 | `server/agent/plan.js:197` | `export function planContext(` |
-| AC15 | `server/agent/plan.js:50` | `export function checkPlan(steps, facts)` |
+| AC14 | `server/agent/workflows/plan-goal/plan.js:197` | `export function planContext(` |
+| AC15 | `server/agent/workflows/plan-goal/plan.js:50` | `export function checkPlan(steps, facts)` |
 | AC16 | `server/agent/tools/goals.js:161` | `its tools (${s.tools.join(", ")}) haven't run this turn` |
-| AC17 | `server/agent/jobrank.js:22` | `export function rankJobs(` |
+| AC17 | `server/agent/workflows/find-jobs/rank.js:22` | `export function rankJobs(` |
 | AC18 | `public/js/features/jobs/fit.js:106` | `export function saveAdvice(fit)` |
-| AC19 | `server/agent/findjobs.js:111` | `export async function findJobs(` |
+| AC19 | `server/agent/workflows/find-jobs/find-jobs.js:111` | `export async function findJobs(` |
 | AC20 | `server/agent/tools/goals.js:96` | `A goal like this already exists` |
 | AC21 | `server/agent/tools/goals.js:116` | `You hadn't read the résumé` |
-| AC22 | `server/agent/plan.js:235` | `function directionNote(` |
+| AC22 | `server/agent/workflows/plan-goal/plan.js:235` | `function directionNote(` |
 | AC23 | `server/agent/tools/jobs.js:92` | `name: "tailor_resume"` |
 | AC24 | `public/js/features/jobs/tailor.js:36` | `export function checkTailored(` |
 | AC25 | `server/agent/tools/goals.js:41` | `async function resolveGoal(` |
 | AC26 | `server/agent/tools/goals.js:50` | `"goal_id is missing"` |
-| AC27 | `server/agent/runtime.js:927` | `Muse already gathered the facts for planning the goal` |
-| AC28 | `server/agent/runtime.js:319` | `function planningRequest(text)` |
+| AC27 | `server/agent/orchestrator/turn.js:927` | `Muse already gathered the facts for planning the goal` |
+| AC28 | `server/agent/orchestrator/turn.js:319` | `function planningRequest(text)` |
 | AC29 | `public/js/features/library/rank.js:40` | `export function masterResume(` |
-| AC30 | `server/agent/themes.js:73` | `export async function planThemes(` |
-| AC31 | `server/agent/themes.js:43` | `export const wantsStartup` |
-| AC32 | `server/jobs.js:262` | `export async function handlePosting(` |
+| AC30 | `server/agent/workflows/find-jobs/themes.js:73` | `export async function planThemes(` |
+| AC31 | `server/agent/workflows/find-jobs/themes.js:43` | `export const wantsStartup` |
+| AC32 | `server/platform/job-boards.js:262` | `export async function handlePosting(` |
 
 ## Tests
 

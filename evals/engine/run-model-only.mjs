@@ -1,9 +1,9 @@
 /*
  * Runs Muse's real agent loop for one eval case, with every tool mocked.
  *
- * The model gets exactly what a real turn gets (server/agent/prompt.js and the
+ * The model gets exactly what a real turn gets (server/agent/context/prompt.js and the
  * tools' real names, descriptions and schemas), and the loop is Muse's own
- * (server/agent/loop.js). Only tool execution is replaced: each call returns the
+ * (server/agent/orchestrator/loop.js). Only tool execution is replaced: each call returns the
  * case's mock (or a default from tools.js) and is recorded, so the grader sees
  * the whole trajectory, not just the first tool choice.
  *
@@ -11,9 +11,9 @@
  * application browser_open, intents) and approval cards. The acceptance tests
  * in test/accept-*.test.js cover those with a scripted model.
  */
-import { instructions } from "../../server/agent/prompt.js";
+import { instructions } from "../../server/agent/context/prompt.js";
 import { activeTools, FEATURES } from "../../server/agent/tools/index.js";
-import { runLoop } from "../../server/agent/loop.js";
+import { runLoop } from "../../server/agent/orchestrator/loop.js";
 import { museContext } from "./muse.mjs";
 import { DEFAULT_MOCKS } from "./simulated/tools.js";
 import { planMocks } from "./simulated/plan-tools.mjs";

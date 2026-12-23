@@ -5,7 +5,7 @@ import { gradePlan } from "../evals/engine/score.mjs";
 import { runAgent } from "../evals/engine/run-model-only.mjs";
 import { planMocks } from "../evals/engine/simulated/plan-tools.mjs";
 import { PLAN_CASES } from "../evals/engine/collect-cases.js";
-import { planContext } from "../server/agent/plan.js";
+import { planContext } from "../server/agent/workflows/plan-goal/plan.js";
 import { noResults } from "../server/agent/tools/web.js";
 
 // "p" passes, "f" fails, "e" throws.
@@ -54,7 +54,7 @@ test("a run that uses every step still ends with an answer", async () => {
 
 // ---- plan cases through the app ----
 import { runApp, planApp } from "../evals/engine/run-full-app.mjs";
-import { fillObviousTools } from "../server/agent/plan.js";
+import { fillObviousTools } from "../server/agent/workflows/plan-goal/plan.js";
 import { fakeLlm, call } from "../testkit/agent.js";
 
 const caseOf = id => PLAN_CASES.find(c => c.id === id);
@@ -87,7 +87,7 @@ test("steps that look something up or write something down get their tools; othe
 });
 
 test("an application reply that forgets a required question gets it, numbered after its own list", async () => {
-  const { missingQuestions } = await import("../server/agent/runtime.js");
+  const { missingQuestions } = await import("../server/agent/orchestrator/turn.js");
   assert.equal(missingQuestions("I filled most fields.", ["What are your base salary expectations for this role?"]), "To finish the application, I need:\n1. What are your base salary expectations for this role?");
   assert.equal(missingQuestions("Filled:\n1. **Name**: Avery\n2. Email", ["Start date"]), "To finish the application, I need:\n3. Start date?");
   assert.equal(missingQuestions("One question:\n1. What are your base salary expectations for this role?", ["What are your base salary expectations for this role?"]), "");
@@ -95,7 +95,7 @@ test("an application reply that forgets a required question gets it, numbered af
 });
 
 test("find_jobs writes the shortlist itself, with links", async () => {
-  const { shortlist } = await import("../server/agent/findjobs.js");
+  const { shortlist } = await import("../server/agent/workflows/find-jobs/find-jobs.js");
   const s = shortlist([{ company: "engine", role: "Senior PM", url: "https://e", verdict: "strong", reason: "strong fit 86/100 · closes Nov 30 (7 days)" }, { company: "oura", role: "PM", url: "https://o", verdict: "weak", reason: "weak" }]);
   assert.equal(s, "1. [Senior PM at engine](https://e): strong fit 86/100 · closes Nov 30 (7 days)");
 });

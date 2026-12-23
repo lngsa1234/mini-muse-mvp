@@ -115,7 +115,7 @@ drops, fix `ai-judge.mjs` or add a note. Verdicts go to
 
 ## Scoreboard
 
-With `DATABASE_URL` set, every run is saved to Neon (`server/eval-store.js`) and
+With `DATABASE_URL` set, every run is saved to Neon (`server/observe/eval-store.js`) and
 shown on the app's **Evals** page: pass rates, what newly failed or got fixed,
 and your verdicts. Turns already graded are skipped.
 

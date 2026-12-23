@@ -8,13 +8,13 @@
  * vercel.json rewrites /api/agent/:action and /api/state/:action here
  * (?scope=state for the latter) and gives it a long maxDuration: a turn can
  * wait on an approval.
- * Shares server/agent/http.js and server/state.js with the local Express server.
+ * Shares server/api/agent.js and server/api/state.js with the local Express server.
  */
-import { handleAgent } from "../server/agent/http.js";
-import { currentUserId } from "../server/auth.js";
-import { dispatchState } from "../server/state.js";
-import { dbStore } from "../server/userdata.js";
-import { withTrace } from "../server/trace-node.js";
+import { handleAgent } from "../server/api/agent.js";
+import { currentUserId } from "../server/api/auth.js";
+import { dispatchState } from "../server/api/state.js";
+import { dbStore } from "../server/platform/data/userdata.js";
+import { withTrace } from "../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

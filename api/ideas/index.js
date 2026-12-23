@@ -2,11 +2,11 @@
  * Vercel Node function: list and create ideas.
  *   GET  /api/ideas  -> { ideas: [...] }
  *   POST /api/ideas  -> { idea }
- * Shares server/ideas.js with the local Express server.
+ * Shares server/platform/data/ideas.js with the local Express server.
  */
-import { currentUserId } from "../../server/auth.js";
-import { handleList, handleCreate } from "../../server/ideas.js";
-import { withTrace } from "../../server/trace-node.js";
+import { currentUserId } from "../../server/api/auth.js";
+import { handleList, handleCreate } from "../../server/platform/data/ideas.js";
+import { withTrace } from "../../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

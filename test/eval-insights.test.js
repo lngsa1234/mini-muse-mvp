@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { causeOf, areaOf, failureGroups, failureModes, sourceOf, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "../server/eval-insights.js";
-import { handleEvalDraft } from "../server/trace.js";
+import { causeOf, areaOf, failureGroups, failureModes, sourceOf, testHealth, draftFrom, cleanDraft, coveredBy, requestFor } from "../server/observe/eval-insights.js";
+import { handleEvalDraft } from "../server/observe/trace.js";
 
 const NOW = Date.parse("2026-12-22T20:00:00Z"), at = d => NOW - d * 86400000;
 const real = (id, d, summary, extra = {}) => ({ id: "t:" + id, runId: "t", tier: "trajectory", caseId: id, startedAt: at(d), prompt: "can you double check", verdict: "fail", skills: ["mail"], scores: {}, summary, issues: [], snapshot: {}, ...extra });

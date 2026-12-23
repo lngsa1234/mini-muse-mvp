@@ -1,8 +1,8 @@
 ---
 status: accepted
 paths:
-  - server/google.js
-  - server/google-route.js
+  - server/platform/google.js
+  - server/api/google-route.js
   - api/google.js
 ---
 
@@ -44,5 +44,5 @@ We run the OAuth flow on the server (/api/google/authorize and /callback) and ke
 
 ## Evidence in the code
 
-- `server/google.js`
-- `server/google-route.js`
+- `server/platform/google.js`
+- `server/api/google-route.js`

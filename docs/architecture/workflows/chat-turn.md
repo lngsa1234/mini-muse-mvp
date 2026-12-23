@@ -40,13 +40,13 @@ sequenceDiagram
 |---|---|---|---|
 | 1 | User → Browser app | Submits a message from the composer or a feature button |  |
 | 2 | Browser app → Agent runtime | Shows the message, disables the composer and posts it with the response tier and time zone · `POST /api/agent/turn` | [run.js](../../../public/js/agent/run.js) |
-| 3 | Agent runtime → Neon Postgres | Refuses if another turn for this user is still live, then saves the user message and a live reply · `chat_messages` | [runtime.js:158-171](../../../server/agent/runtime.js#L158-L171), [userdata.js](../../../server/userdata.js) |
-| 4 | Agent runtime | Builds the tools and runs the shortcuts: Library check for résumé steps, a job-research nudge, opening an application link | [runtime.js:268-282](../../../server/agent/runtime.js#L268-L282), [tools/index.js](../../../server/agent/tools/index.js) |
-| 5 | Agent runtime | Builds the system prompt from saved memory, ideas, goals and settings, plus the last 18 messages | [prompt.js](../../../server/agent/prompt.js) |
-| 6 | Agent runtime → OpenAI | _Repeats, up to 12 steps (steps 6–7):_ Streams a model turn with the server-held key and a model picked from the tier · `POST chat completions` | [llm.js](../../../server/agent/llm.js), [routing.js](../../../server/routing.js) |
-| 7 | Model | Asks for tools; the runtime runs each one, logs it and feeds the result back | [loop.js:17](../../../server/agent/loop.js#L17), [tools/index.js](../../../server/agent/tools/index.js) |
-| 8 | Agent runtime → Browser app | Streams events to the page and saves the reply every few seconds · `SSE text, audit, done` | [http.js](../../../server/agent/http.js) |
-| 9 | Agent runtime → Neon Postgres | Ends the turn: expires unanswered approvals, marks the reply finished and saves it · `chat_messages` | [runtime.js](../../../server/agent/runtime.js) |
+| 3 | Agent runtime → Neon Postgres | Refuses if another turn for this user is still live, then saves the user message and a live reply · `chat_messages` | [turn.js:158-171](../../../server/agent/orchestrator/turn.js#L158-L171), [userdata.js](../../../server/platform/data/userdata.js) |
+| 4 | Agent runtime | Builds the tools and runs the shortcuts: Library check for résumé steps, a job-research nudge, opening an application link | [turn.js:268-282](../../../server/agent/orchestrator/turn.js#L268-L282), [tools/index.js](../../../server/agent/tools/index.js) |
+| 5 | Agent runtime | Builds the system prompt from saved memory, ideas, goals and settings, plus the last 18 messages | [prompt.js](../../../server/agent/context/prompt.js) |
+| 6 | Agent runtime → OpenAI | _Repeats, up to 12 steps (steps 6–7):_ Streams a model turn with the server-held key and a model picked from the tier · `POST chat completions` | [llm.js](../../../server/agent/model/llm.js), [routing.js](../../../server/agent/model/routing.js) |
+| 7 | Model | Asks for tools; the runtime runs each one, logs it and feeds the result back | [loop.js:17](../../../server/agent/orchestrator/loop.js#L17), [tools/index.js](../../../server/agent/tools/index.js) |
+| 8 | Agent runtime → Browser app | Streams events to the page and saves the reply every few seconds · `SSE text, audit, done` | [http.js](../../../server/api/agent.js) |
+| 9 | Agent runtime → Neon Postgres | Ends the turn: expires unanswered approvals, marks the reply finished and saves it · `chat_messages` | [turn.js](../../../server/agent/orchestrator/turn.js) |
 
 ## When it goes wrong
 

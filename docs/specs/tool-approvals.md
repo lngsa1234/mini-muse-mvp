@@ -76,20 +76,20 @@ _The code each criterion rests on is under Evidence, at the end._
 
 _For engineers: where the behavior above lives in the code._
 
-A tool that changes something calls h.ask in server/agent/runtime.js, which adds a pending card to the assistant message, saves a wait in agent_waits and waits for the answer from any device (/api/agent/answer, server/agent/http.js). A refusal goes back to the model as the tool result. When the turn nears the function time limit, the card is parked; answering it returns resume, and the browser (public/js/workflow/approvals.js) posts a follow-up turn that re-runs the tool with the saved answer.
+A tool that changes something calls h.ask in server/agent/orchestrator/turn.js, which adds a pending card to the assistant message, saves a wait in agent_waits and waits for the answer from any device (/api/agent/answer, server/api/agent.js). A refusal goes back to the model as the tool result. When the turn nears the function time limit, the card is parked; answering it returns resume, and the browser (public/js/workflow/approvals.js) posts a follow-up turn that re-runs the tool with the saved answer.
 
 ## Evidence
 
 | # | Code | Quote |
 |---|---|---|
-| AC1 | `server/agent/runtime.js:253` | `msg.status = "Waiting for your approval…"` |
+| AC1 | `server/agent/orchestrator/turn.js:253` | `msg.status = "Waiting for your approval…"` |
 | AC2 | `public/js/workflow/approvals.js:28` | `onClick("approve", id => answer(id, true));` |
 | AC3 | `public/js/workflow/approvals.js:29` | `onClick("decline", id => answer(id, false));` |
-| AC4 | `server/agent/runtime.js:268` | `a.approval = ok === true ? "approved" : ok === null ? "expired" : "declined";` |
-| AC5 | `server/agent/runtime.js:270` | `await audit("approval", { [tool]: card.summary }, a.approval, "you");` |
-| AC6 | `server/agent/runtime.js:261` | `// The turn is out of time but the card isn't: pause with the card open.` |
-|  | `server/agent/http.js:89` | `return { status: 200, json: { ok, resume: waitId } };` |
-| AC7 | `server/agent/http.js:82` | `if (park?.status === "pending" && Date.now() > Number(park.request?.until \|\| 0)) {` |
+| AC4 | `server/agent/orchestrator/turn.js:268` | `a.approval = ok === true ? "approved" : ok === null ? "expired" : "declined";` |
+| AC5 | `server/agent/orchestrator/turn.js:270` | `await audit("approval", { [tool]: card.summary }, a.approval, "you");` |
+| AC6 | `server/agent/orchestrator/turn.js:261` | `// The turn is out of time but the card isn't: pause with the card open.` |
+|  | `server/api/agent.js:89` | `return { status: 200, json: { ok, resume: waitId } };` |
+| AC7 | `server/api/agent.js:82` | `if (park?.status === "pending" && Date.now() > Number(park.request?.until \|\| 0)) {` |
 
 ## Tests
 

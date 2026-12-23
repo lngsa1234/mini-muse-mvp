@@ -46,7 +46,7 @@ The page loads everything from `GET /api/state` at boot and when the tab regains
 
 ## Evidence in the code
 
-- `server/userdata.js`
-- `server/state.js`
+- `server/platform/data/userdata.js`
+- `server/api/state.js`
 - `public/js/core/storage.js`
 - `db/schema.sql`

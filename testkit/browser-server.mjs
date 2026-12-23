@@ -13,16 +13,16 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { makeMemoryStore } from "../server/agent/memory-store.js";
-import { makeMemoryRepo } from "../server/agent/repo.js";
-import { serveTurn, dispatchAgent } from "../server/agent/http.js";
-import { dispatchState } from "../server/state.js";
+import { makeMemoryStore } from "../server/platform/data/memory-store.js";
+import { makeMemoryRepo } from "../server/platform/data/repo.js";
+import { serveTurn, dispatchAgent } from "../server/api/agent.js";
+import { dispatchState } from "../server/api/state.js";
 import { fakeLlm, tailorsResume } from "./agent.js";
-import { currentUserId } from "../server/auth.js";
-import { handleCreate } from "../server/docs.js";
-import { scoreboard, withChanges } from "../server/eval-store.js";
-import { draftFrom, cleanDraft, coveredBy, requestFor } from "../server/eval-insights.js";
-import { toTurn } from "../server/trace-turns.js";
+import { currentUserId } from "../server/api/auth.js";
+import { handleCreate } from "../server/platform/data/docs.js";
+import { scoreboard, withChanges } from "../server/observe/eval-store.js";
+import { draftFrom, cleanDraft, coveredBy, requestFor } from "../server/observe/eval-insights.js";
+import { toTurn } from "../server/observe/trace-turns.js";
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 const U = currentUserId(); // the same signed-in user the agent turn sees
@@ -116,7 +116,7 @@ app.all("/api/trace", (req, res) => {
   if (req.query.id) { const t = traces.find(x => x.trace.traceId === req.query.id); return t ? ok(res, t) : ok(res, { error: "trace not found" }, 404); }
   ok(res, { traces: traces.map(t => t.trace) });
 });
-// Eval scoreboard: the same aggregation as server/eval-store.js over seeded rows.
+// Eval scoreboard: the same aggregation as server/observe/eval-store.js over seeded rows.
 function evals(req, res) {
   const e = world.seed.evals || (world.seed.evals = { runs: [], results: [] });
   const drafts = (e.drafts ||= []);

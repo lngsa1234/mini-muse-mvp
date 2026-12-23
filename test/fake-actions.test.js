@@ -3,8 +3,8 @@
 // copied the history format, which wrote past actions as that text line.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildMessages } from "../server/agent/prompt.js";
-import { runLoop, claimsAction } from "../server/agent/loop.js";
+import { buildMessages } from "../server/agent/context/prompt.js";
+import { runLoop, claimsAction } from "../server/agent/orchestrator/loop.js";
 
 const chat = [
   { role: "user", text: "find me jobs" },

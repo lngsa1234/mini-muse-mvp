@@ -46,4 +46,4 @@ We run the agent loop (public/js/agent/loop.js) in the browser. It POSTs the con
 
 - `public/js/agent/loop.js`
 - `public/js/agent/run.js`
-- `server/proxy.js`
+- `server/agent/model/proxy.js`

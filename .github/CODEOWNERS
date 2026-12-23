@@ -17,8 +17,8 @@
 # /public/js/workflow/                @workflow-owner
 
 # Routing
-# /server/routing.js                  @routing-owner
-# /server/proxy.js                    @routing-owner
+# /server/agent/model/routing.js                  @routing-owner
+# /server/agent/model/proxy.js                    @routing-owner
 # /api/                               @routing-owner
 
 # Features

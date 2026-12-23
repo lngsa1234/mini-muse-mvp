@@ -1,6 +1,6 @@
 /*
  * Human-in-the-loop approvals. The server agent pauses a tool and saves an
- * approval card in the chat message (server/agent/runtime.js). The buttons
+ * approval card in the chat message (server/agent/orchestrator/turn.js). The buttons
  * answer through /api/agent/answer, so a card can be approved from any device
  * showing the chat. The turn resumes on the server with the answer.
  */

@@ -3,9 +3,9 @@
  *   PATCH  /api/ideas/:id -> { idea }
  *   DELETE /api/ideas/:id -> { removed }
  */
-import { currentUserId } from "../../server/auth.js";
-import { handleUpdate, handleDelete } from "../../server/ideas.js";
-import { withTrace } from "../../server/trace-node.js";
+import { currentUserId } from "../../server/api/auth.js";
+import { handleUpdate, handleDelete } from "../../server/platform/data/ideas.js";
+import { withTrace } from "../../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
 

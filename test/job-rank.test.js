@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rankJobs } from "../server/agent/jobrank.js";
+import { rankJobs } from "../server/agent/workflows/find-jobs/rank.js";
 import { normFacts, saveAdvice, buildFit } from "../public/js/features/jobs/fit.js";
 import { jobMarketMocks } from "../evals/engine/simulated/job-market.mjs";
 import { gradePlan } from "../evals/engine/score.mjs";
@@ -95,7 +95,7 @@ test("the reference standard reaches the trace judge and the author-judged case"
 });
 
 test("Muse asks which jobs to apply to before tailoring, with the closing-soon exception", async () => {
-  const { planContext } = await import("../server/agent/plan.js");
+  const { planContext } = await import("../server/agent/workflows/plan-goal/plan.js");
   const ranked = rankJobs([job("A", "strong", 80), job("B", "strong", 79), job("C", "possible", 70)], [], NOW);
   for (const text of [ranked.next, planContext({ goal: "land an interview", tools: [], all: [], connectors: {}, isOn: () => true, docs: [{ id: "cv", title: "My resume", text: "PM" }] }).playbook]) {
     assert.match(text, /which ones/);

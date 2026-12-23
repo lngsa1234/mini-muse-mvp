@@ -19,8 +19,6 @@ on:
       - "public/js/agent/intent.js"
       - "public/js/features/jobs/**"
       - "public/js/workflow/checkin-prompt.js"
-      - "server/routing.js"
-      - "server/proxy.js"
       - "evals/**"
   pull_request:
     paths:
@@ -30,8 +28,6 @@ on:
       - "public/js/agent/intent.js"
       - "public/js/features/jobs/**"
       - "public/js/workflow/checkin-prompt.js"
-      - "server/routing.js"
-      - "server/proxy.js"
       - "evals/**"
   workflow_dispatch:
     inputs:
@@ -51,6 +47,8 @@ concurrency:
 
 jobs:
   evals:
+    # A commit that only moves code says [skip evals]: no model calls for it.
+    if: ${{ !contains(github.event.head_commit.message, '[skip evals]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

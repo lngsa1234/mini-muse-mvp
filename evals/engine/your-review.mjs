@@ -19,7 +19,7 @@ import { readdirSync, readFileSync, writeFileSync, appendFileSync, statSync } fr
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import "dotenv/config";
-import { setAuthorVerdict } from "../../server/eval-store.js";
+import { setAuthorVerdict } from "../../server/observe/eval-store.js";
 
 const outDir = fileURLToPath(new URL("../out/", import.meta.url));
 const file = process.argv[2] || (() => {

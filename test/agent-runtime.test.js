@@ -2,12 +2,12 @@
 // store/repo: no network, no database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runTurn, answerWait, cancelTurn } from "../server/agent/runtime.js";
-import { makeMemoryStore } from "../server/agent/memory-store.js";
-import { makeMemoryRepo } from "../server/agent/repo.js";
-import { readStream } from "../server/agent/llm.js";
-import { handleImport, handlePatchState, handleGetState } from "../server/state.js";
-import { dispatchAgent } from "../server/agent/http.js";
+import { runTurn, answerWait, cancelTurn } from "../server/agent/orchestrator/turn.js";
+import { makeMemoryStore } from "../server/platform/data/memory-store.js";
+import { makeMemoryRepo } from "../server/platform/data/repo.js";
+import { readStream } from "../server/agent/model/llm.js";
+import { handleImport, handlePatchState, handleGetState } from "../server/api/state.js";
+import { dispatchAgent } from "../server/api/agent.js";
 
 const U = "u1";
 const call = (name, input, id = "c_" + name) => ({ id, name, input });

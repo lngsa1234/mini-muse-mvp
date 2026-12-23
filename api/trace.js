@@ -5,11 +5,11 @@
  *   GET  /api/trace?id=<traceId>    -> one trace with its spans + logs
  *   GET  /api/trace?view=logs       -> list logs
  *   GET  /api/trace?view=config     -> client tracer config
- * Shares server/trace.js's dispatch with the local Express server. Node runtime
- * is required for the Neon (pg) writes in server/trace-store.js.
+ * Shares server/observe/trace.js's dispatch with the local Express server. Node runtime
+ * is required for the Neon (pg) writes in server/observe/trace-store.js.
  */
-import { currentUserId } from "../server/auth.js";
-import { dispatch } from "../server/trace.js";
+import { currentUserId } from "../server/api/auth.js";
+import { dispatch } from "../server/observe/trace.js";
 
 export const config = { runtime: "nodejs" };
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkPlan, planContext, isJobGoal } from "../server/agent/plan.js";
+import { checkPlan, planContext, isJobGoal } from "../server/agent/workflows/plan-goal/plan.js";
 import { looksLikeResume, rankDocs } from "../public/js/features/library/rank.js";
 import { normPlanStep, revisePlan, goalContext } from "../public/js/features/goals/model.js";
 import { planningFromTrajectory } from "../evals/real-conversations/plan-scores.mjs";
@@ -117,7 +117,7 @@ test("gradePlan scores a run against a plan case", () => {
 });
 
 test("job planning asks once about direction when memory doesn't say, and uses the answer the same turn", async () => {
-  const { knowsDirection } = await import("../server/agent/plan.js");
+  const { knowsDirection } = await import("../server/agent/workflows/plan-goal/plan.js");
   const base = { goal: "Land at least one interview within 30 days", tools: [], all: [], connectors: {}, isOn: () => true, docs: [{ id: "d1", title: "My CV", text: "" }], goals: [] };
   const ask = planContext({ ...base, memory: [] });
   assert.match(ask.ask_first, /ask the user one open question and stop/);

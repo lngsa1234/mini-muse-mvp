@@ -15,7 +15,7 @@ function renderSettings() {
   const mem = $("autoMemory"); if (mem) mem.setAttribute("aria-checked", state.prefs?.autoMemory !== false);
 }
 
-// "quick" | "default" — the server maps these tiers to models (server/routing.js).
+// "quick" | "default" — the server maps these tiers to models (server/agent/model/routing.js).
 function setMode(m) { rt.mode = m; (state.prefs ||= {}).mode = m; renderSettings(); if (rt.sample) $("note").textContent = noteText(); save(); }
 
 export function setLearn(on) {

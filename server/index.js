@@ -3,7 +3,7 @@
  * -------------------------------------------------------------------------
  * Serves the static front-end, runs the agent (server/agent/, ADR-0009) and
  * proxies the OpenAI API so the API key stays on the server. The browser sends a `tier` ("quick" | "default")
- * and server/routing.js maps it to a configured model; the raw response
+ * and server/agent/model/routing.js maps it to a configured model; the raw response
  * (including the SSE stream) is piped straight back to the client.
  *
  * When deployed to Vercel, api/llm.js does the same job.
@@ -13,22 +13,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import express from "express";
-import { buildUpstreamRequest, UPSTREAM_UNREACHABLE, health } from "./proxy.js";
-import { routeModel } from "./routing.js";
-import { currentUserId } from "./auth.js";
-import { handleList, handleCreate, handleDelete } from "./docs.js";
-import * as ideas from "./ideas.js";
-import * as goals from "./goals.js";
-import * as web from "./web.js";
-import * as jobs from "./jobs.js";
-import * as google from "./google.js";
-import * as trace from "./trace.js";
-import { dispatchState } from "./state.js";
-import { dbStore } from "./userdata.js";
-import { handleAgent } from "./agent/http.js";
-import { withTrace } from "./trace-node.js";
-import { makeCollector, startSpan, parseTraceparent, SPAN_KIND, STATUS } from "./trace-core.js";
-import { writeBatch } from "./trace-store.js";
+import { buildUpstreamRequest, UPSTREAM_UNREACHABLE, health } from "./agent/model/proxy.js";
+import { routeModel } from "./agent/model/routing.js";
+import { currentUserId } from "./api/auth.js";
+import { handleList, handleCreate, handleDelete } from "./platform/data/docs.js";
+import * as ideas from "./platform/data/ideas.js";
+import * as goals from "./platform/data/goals.js";
+import * as web from "./platform/web.js";
+import * as jobs from "./platform/job-boards.js";
+import * as google from "./platform/google.js";
+import * as trace from "./observe/trace.js";
+import { dispatchState } from "./api/state.js";
+import { dbStore } from "./platform/data/userdata.js";
+import { handleAgent } from "./api/agent.js";
+import { withTrace } from "./observe/trace-node.js";
+import { makeCollector, startSpan, parseTraceparent, SPAN_KIND, STATUS } from "./observe/trace-core.js";
+import { writeBatch } from "./observe/trace-store.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -53,7 +53,7 @@ app.post("/api/docs", route("POST /api/docs", req => handleCreate(currentUserId(
 app.delete("/api/docs/:id", route("DELETE /api/docs/:id", req => handleDelete(currentUserId(req), req.params.id)));
 
 /* ---------- Ideas & Goals (Neon) ---------- */
-// Register the same CRUD shape for both resources; handlers share server/docs.js's
+// Register the same CRUD shape for both resources; handlers share server/platform/data/docs.js's
 // { status, json } contract, so one helper wires list/create/update/delete.
 const wire = (base, h) => {
   app.get(`/api/${base}`, route(`GET /api/${base}`, req => h.handleList(currentUserId(req))));

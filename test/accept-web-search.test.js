@@ -2,7 +2,7 @@
 // Tavily is replaced by a stubbed fetch; nothing leaves the process.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { handleSearch, handleOpen } from "../server/web.js";
+import { handleSearch, handleOpen } from "../server/platform/web.js";
 import web from "../server/agent/tools/web.js";
 
 const tool = name => web.tools.find(t => t.name === name);

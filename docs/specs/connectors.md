@@ -45,7 +45,7 @@ Gmail and Calendar connect together with one Google sign-in. Muse can read from 
 - Web search and open-page tools (api/web), which are a separate web-browsing feature
 - Chrome extension browser bridge internals (chrome-extension/), which I did not read
 - Real Google Contacts sync; Contacts are local sample or user-entered data
-- Google OAuth server implementation details (server/google.js was not read)
+- Google OAuth server implementation details (server/platform/google.js was not read)
 - Packaging or publishing the extension
 
 ## Requirements
@@ -91,7 +91,7 @@ _The code each criterion rests on is under Evidence, at the end._
 - Does the Contacts connector need real Google Contacts sync, or are local contacts intended?
 - Should users be able to connect Gmail and Calendar independently?
 - Do api/web and chrome-extension belong to the Connectors feature, or should they be specified as web-browsing and browser-bridge features?
-- What does server/google.js do for token refresh and scope errors?
+- What does server/platform/google.js do for token refresh and scope errors?
 
 ## How it works
 
@@ -128,7 +128,7 @@ The Connectors page (features/connectors) sends the browser to /api/google/autho
 
 ## Not confirmed from the code
 
-- I did not read server/google.js, core/api.js, core/registry.js, or the Chrome extension code, so OAuth, token handling, and bridge behavior are not described.
+- I did not read server/platform/google.js, core/api.js, core/registry.js, or the Chrome extension code, so OAuth, token handling, and bridge behavior are not described.
 - I did not run the app or tests, so no behavior has been verified.
-- I did not read api/web/search.js or server/web.js. I read api/web/open.js, which only forwards to handleOpen.
+- I did not read api/web/search.js or server/platform/web.js. I read api/web/open.js, which only forwards to handleOpen.
 - I did not read the Vercel api/google handlers.

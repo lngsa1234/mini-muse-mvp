@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/runtime.js";
-import { dispatchAgent } from "../server/agent/http.js";
+import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { dispatchAgent } from "../server/api/agent.js";
 
 const mailScript = (after = "Done.") => [{ tools: [call("mail_send", { to: "maya@example.com", subject: "Hi", body: "See you" })] }, { text: after }];
 const recorder = () => { const sent = []; return { sent, google: async (action, body) => { if (action === "mail/send") sent.push(body); return { id: "x1" }; } }; };

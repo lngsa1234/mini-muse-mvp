@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTurn, claimsAction, fromChat, claimsGoalCreated } from "../server/trace-turns.js";
-import { handleListTurns } from "../server/trace.js";
+import { toTurn, claimsAction, fromChat, claimsGoalCreated } from "../server/observe/trace-turns.js";
+import { handleListTurns } from "../server/observe/trace.js";
 
 const row = (attrs, tools = [], extra = {}) => ({ traceId: "t1", name: "agent.turn", rootKind: "turn", startedAt: 1, durationMs: 900, status: "ok", rootAttributes: attrs, tools, ...extra });
 

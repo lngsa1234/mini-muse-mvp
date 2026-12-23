@@ -3,7 +3,7 @@
 // theme didn't see that a direction was missing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sharpen, missesHeading, headingOf, planThemes, themesPrompt } from "../server/agent/themes.js";
+import { sharpen, missesHeading, headingOf, planThemes, themesPrompt } from "../server/agent/workflows/find-jobs/themes.js";
 
 const past = (title = "Senior Product Manager", domains = ["connected vehicle", "IoT platforms"]) => ({ titles: [title], domains });
 const AI = ["Building AI agents (Mini Muse) and leading an agent engineering learning circle", "Interested in applied AI, agent platforms, evals and MCP"];

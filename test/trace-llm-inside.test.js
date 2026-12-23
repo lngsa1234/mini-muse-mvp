@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call } from "../testkit/agent.js";
-import { makeLlm } from "../server/agent/llm.js";
-import { withTrace, activeContext } from "../server/trace-node.js";
-import { toTurn } from "../server/trace-turns.js";
+import { makeLlm } from "../server/agent/model/llm.js";
+import { withTrace, activeContext } from "../server/observe/trace-node.js";
+import { toTurn } from "../server/observe/trace-turns.js";
 import { toTrajectory, toolPath } from "../evals/real-conversations/read-trace.mjs";
 import { judgePrompt } from "../evals/real-conversations/ai-judge.mjs";
 

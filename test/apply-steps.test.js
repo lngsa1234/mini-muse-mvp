@@ -1,14 +1,14 @@
-// Applying step by step (server/agent/apply.js): check the posting, tailor the
+// Applying step by step (server/agent/workflows/apply/apply.js): check the posting, tailor the
 // résumé, then the form; each step is saved, so the next message carries on
 // from it. And what must not change: which path "2" and "apply to 2" take.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, U, tailorsResume, waitForCard } from "../testkit/agent.js";
-import { answerWait, makeIntents } from "../server/agent/runtime.js";
-import { waitingAnswer, tailoredDoc, pickResume } from "../server/agent/application-form.js";
-import { proposeNext, nextJobs, alreadyDecided } from "../server/agent/shortlist.js";
-import { findJobs } from "../server/agent/findjobs.js";
-import { LlmError, errorCode } from "../server/agent/llm.js";
+import { answerWait, makeIntents } from "../server/agent/orchestrator/turn.js";
+import { waitingAnswer, tailoredDoc, pickResume } from "../server/agent/workflows/apply/form.js";
+import { proposeNext, nextJobs, alreadyDecided } from "../server/agent/workflows/find-jobs/shortlist.js";
+import { findJobs } from "../server/agent/workflows/find-jobs/find-jobs.js";
+import { LlmError, errorCode } from "../server/agent/model/llm.js";
 import { fakeChrome } from "../evals/engine/run-full-app.mjs";
 import { applyLabel, normApplication, nextStatus, upsertApplication } from "../public/js/features/goals/model.js";
 

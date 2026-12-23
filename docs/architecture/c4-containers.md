@@ -69,8 +69,8 @@ flowchart TB
 |---|---|---|---|---|
 | Browser app | Client | ES modules | Pages for chat, ideas, goals, library, connectors and settings. Sends each message to the agent on the server, shows its streamed progress and approval cards, and runs browser tools for it. | `public/index.html`, `public/js/main.js`, `public/js/agent`, `public/js/features` |
 | Chrome Browser Bridge | Client | Chrome extension | Optional extension that opens, reads, fills and clicks in a job application tab when the page asks. | `chrome-extension/background.js`, `chrome-extension/muse-bridge.js`, `chrome-extension/target.js`, `chrome-extension/manifest.json` |
-| API server | Server | Express / Vercel functions | Runs the agent (turns, tools, approvals) and serves the handlers for user state, docs, ideas, goals, web and job search, Google OAuth, Gmail and Calendar, and traces. | `server/index.js`, `server/agent`, `api/agent.js`, `server/google.js`, `api` |
-| Neon Postgres | Data | Postgres | Stores everything per user: chat, memory, settings, contacts and the activity log, plus documents, ideas, goals, pending approvals and traces. | `db/schema.sql`, `server/db.js`, `server/userdata.js` |
+| API server | Server | Express / Vercel functions | Runs the agent (turns, tools, approvals) and serves the handlers for user state, docs, ideas, goals, web and job search, Google OAuth, Gmail and Calendar, and traces. | `server/index.js`, `server/agent`, `api/agent.js`, `server/platform/google.js`, `api` |
+| Neon Postgres | Data | Postgres | Stores everything per user: chat, memory, settings, contacts and the activity log, plus documents, ideas, goals, pending approvals and traces. | `db/schema.sql`, `server/platform/data/db.js`, `server/platform/data/userdata.js` |
 | OpenAI API | External services | Chat Completions | Model that answers agent turns, selected by tier. |  |
 | Google Gmail and Calendar | External services | Google OAuth 2.0 | The user’s Gmail inbox and primary calendar, reached with a token kept in an encrypted HttpOnly cookie. |  |
 | Tavily web search | External services | Tavily API | Web search and page extraction used by web_search and web_open. |  |
@@ -86,5 +86,5 @@ flowchart TB
 
 ## Not confirmed
 
-- Tracing components (server/trace-node.js, server/trace-store.js) are left out of the component view. Job-board search (server/jobs.js) is inside the API server, so the boards are not drawn.
+- Tracing components (server/observe/trace-node.js, server/observe/trace-store.js) are left out of the component view. Job-board search (server/platform/job-boards.js) is inside the API server, so the boards are not drawn.
 

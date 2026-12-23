@@ -6,7 +6,7 @@
  * Library and connections, and create_goal / revise_plan run the real plan
  * check: a bad plan fails here exactly as it would in production.
  */
-import { planContext, planFacts, checkPlan, GOAL_FIRST, resumeFirstProblem, fillObviousTools } from "../../../server/agent/plan.js";
+import { planContext, planFacts, checkPlan, GOAL_FIRST, resumeFirstProblem, fillObviousTools } from "../../../server/agent/workflows/plan-goal/plan.js";
 import { DEFAULT_MOCKS } from "./tools.js";
 import { activeTools, allTools } from "../../../server/agent/tools/index.js";
 import { CONNECTORS, isOn } from "../../../server/agent/tools/connectors.js";
