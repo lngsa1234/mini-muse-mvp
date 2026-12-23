@@ -34,7 +34,7 @@
           "tech": "JS, fetch",
           "summary": "Builds the prompt from saved data and calls the model with the server-held key and a model picked by tier.",
           "paths": [
-            "server/agent/context/prompt.js",
+            "server/agent/orchestrator/prompt.js",
             "server/agent/model/llm.js",
             "server/agent/model/routing.js"
           ]

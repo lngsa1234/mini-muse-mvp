@@ -14,10 +14,7 @@
  * is swallowed so tracing can never break a user request.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import {
-  makeCollector, startSpan, parseTraceparent, traceSummaryFromSpan,
-  setActiveSpanHook, setCaptureHook, SPAN_KIND, STATUS
-} from "./trace-core.js";
+import { makeCollector, startSpan, parseTraceparent, traceSummaryFromSpan, setActiveSpanHook, setCaptureHook, SPAN_KIND, STATUS } from "./trace-core.js";
 import { obsConfig } from "./trace-config.js";
 import { writeBatch, upsertTrace } from "./trace-store.js";
 

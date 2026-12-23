@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, U } from "../testkit/agent.js";
-import { cancelTurn, BUSY_WINDOW_MS } from "../server/agent/orchestrator/turn.js";
+import { cancelTurn, BUSY_WINDOW_MS } from "../server/agent/orchestrator/waits.js";
 
 const dead = { id: "m9", role: "assistant", text: "", live: true, status: "Waiting for your approval…", t: 1, updatedAt: Date.now() - 60_000,
   acts: [{ id: "a1", tool: "browser_click", approval: "pending", card: { summary: "Submit the application" } }] };

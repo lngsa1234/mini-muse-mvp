@@ -6,7 +6,7 @@
 // saveShortlist: find_jobs saves its good fits on the job goal itself.
 // nextJobs: the tracked jobs still to apply to, best first.
 import { isJobGoal } from "../plan-goal/plan.js";
-import { LOG_ID, logGoal } from "../apply/job-log.js";
+import { logGoal } from "../../../platform/data/job-log.js";
 import { findApplication } from "../../../../public/js/features/goals/model.js";
 
 export const MAX_SAVED = 5;
@@ -63,9 +63,6 @@ export function nextJobs(goals, skip) {
     .sort((a, b) => (rank[a.status] - rank[b.status]) || ((b.fit ?? 0) - (a.fit ?? 0)));
 }
 
-// "submit another application", "apply to the next one", "a different job".
-export const ANOTHER_JOB = /\b(?:another|next|a different|(?:the|some) other|new)\s+(?:one|job|application|posting|role|position|opening)s?\b|\b(?:apply|submit|send)\b[^.?!]{0,30}\b(?:another|the next|a different)\b/i;
-
 // The reply that proposes the next job (code, not the model).
 export function proposeNext(list) {
   const label = a => `${a.company} — ${a.role}${a.fit != null ? ` (fit ${a.fit})` : ""}`;
@@ -74,18 +71,4 @@ export function proposeNext(list) {
   const more = rest.slice(0, 4).map((a, i) => `${i + 2}. ${label(a)}`).join("\n");
   return `Next up: **${label(first)}**${first.status === "drafted" ? ", with a tailored résumé ready" : ""}. Want me to apply to it? I'll ${first.status === "drafted" ? "" : "tailor your résumé, "}open the posting in Chrome and fill the form; nothing is sent until you press Submit now.` +
     (more ? `\n\nOther saved jobs:\n${more}\n\nReply with a number to pick one of these instead.` : "");
-}
-
-// "2" (or "#2", "number 2") answering that list → the company on that line.
-// The job the last "Next up:" reply proposed, so "another one" after it skips it.
-export const proposedIn = text => { const p = String(text || "").match(/Next up: \*\*([^—*]+?) — ([^*(]+?)(?: \(fit \d+\))?\*\*/); return p ? { company: p[1].trim(), role: p[2].trim() } : null; };
-
-export function pickedFromList(message, lastAssistantText) {
-  const m = String(message || "").trim().match(/^(?:#|no\.?\s*|number\s+|option\s+)?(\d)\s*[.!]?$/i);
-  if (!m) return null;
-  const line = String(lastAssistantText || "").split("\n").find(l => new RegExp(`^\\s*${m[1]}\\.\\s+`).test(l));
-  if (line) return line.replace(/^\s*\d\.\s+/, "").split(" — ")[0].replace(/\*/g, "").trim();
-  // "1" is the job proposed first.
-  if (m[1] === "1") { const p = String(lastAssistantText || "").match(/Next up: \*\*([^—*]+?) — /); return p ? p[1].trim() : null; }
-  return null;
 }

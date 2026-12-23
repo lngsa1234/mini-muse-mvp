@@ -95,7 +95,7 @@ test("browser-bridge: 'Apply' that sends a filled form, or an extension that can
 });
 
 test("the Submit card lists what the form will send, from the Submit button's frame", async () => {
-  const { submitSummary } = await import("../server/agent/tools/browser.js");
+  const { submitSummary } = await import("../server/agent/guardrails/submit.js");
   const form = { title: "Senior TPM, AI Agents – ParallelPartners", fields: [
     { selector: "#q", label: "Search jobs", type: "text", value: "" },
     { selector: "frame:4 #first_name", label: "First Name *", type: "text", value: "Avery", required: true },

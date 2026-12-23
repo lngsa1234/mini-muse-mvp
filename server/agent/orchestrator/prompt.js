@@ -1,16 +1,17 @@
-import { withoutNotConnected } from "../workflows/apply/confirm.js";
+import { guidanceRules } from "../tools/index.js";
+import { SAFETY_RULES } from "../../../public/js/agent/policy.js";
+import { withoutNotConnected } from "../guardrails/claims.js";
+import { goalContext } from "../../../public/js/features/goals/model.js";
+import { ideaTitle, ideaStatus } from "../../../public/js/features/ideas/model.js";
+import { CHECKIN } from "../../../public/js/workflow/checkin-prompt.js";
+import { CONNECTORS, isOn, needsAsk } from "../guardrails/permissions.js";
+
 /*
  * The system prompt Muse reads every turn, and the chat history sent with it.
  * Built on the server from the user's saved data (ADR-0009), so every device
  * gets the same Muse. "How you work" is each feature's `guidance`
  * (server/agent/tools/*) followed by the general rules below.
  */
-import { goalContext } from "../../../public/js/features/goals/model.js";
-import { ideaTitle, ideaStatus } from "../../../public/js/features/ideas/model.js";
-import { CHECKIN } from "../../../public/js/workflow/checkin-prompt.js";
-import { SAFETY_RULES } from "../../../public/js/agent/policy.js";
-import { guidanceRules } from "../tools/index.js";
-import { CONNECTORS, isOn, needsAsk } from "../tools/connectors.js";
 
 export const HISTORY_TURNS = 18;
 

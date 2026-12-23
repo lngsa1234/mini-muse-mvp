@@ -6,10 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applicantFacts, answerFor, answerFact, savedAnswers, answersToSave, expandAnswers } from "../server/agent/context/applicant.js";
 import { broaden } from "../server/agent/tools/connectors.js";
-import connectors from "../server/agent/tools/connectors.js";
 import { confirmationQuery, mailWindow } from "../server/agent/workflows/apply/confirm.js";
-import * as google from "../server/platform/google.js";
 import { setup, U } from "../testkit/agent.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
+import { instructions } from "../server/agent/orchestrator/prompt.js";
+import connectors from "../server/agent/tools/connectors.js";
+import * as google from "../server/platform/google.js";
 
 const RESUME = "Ling Wang\nBloomfield Hills, MI|(248) 946-9563|Lngsa.wang@gmail.com|LinkedIn|Github\n\nEXPERIENCE\n- PM";
 const ONSITE = "This role requires working on-site in our Foster City, CA office 5 days a week. Can you work on-site regularly?";
@@ -103,7 +105,6 @@ test("Gmail calls share one token refresh, and a transient error is retried", as
 // on-site come from answers saved on earlier applications; the acknowledgement
 // and self-ID dropdowns from their options. Muse's code fills them all before
 // the model runs, with nothing left to ask.
-import { answerWait } from "../server/agent/orchestrator/turn.js";
 test("a new application is filled from saved answers, with nothing to ask", async () => {
   const URL = "https://job-boards.greenhouse.io/conviva/jobs/8214282003";
   const yn = [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }];
@@ -155,7 +156,6 @@ test("a new application is filled from saved answers, with nothing to ask", asyn
 // Dec 16, golden run 1: with Gmail CONNECTED, gpt-4o-mini still followed the
 // "If Gmail isn't connected…" rule and searched nothing. The rule is now only
 // in the prompt when Gmail is off.
-import { instructions } from "../server/agent/context/prompt.js";
 test("the 'Gmail isn't connected' rule is only in the prompt when Gmail is off", () => {
   const ctx = on => ({ data: { memory: [], connectors: {}, prefs: {} }, googleConnected: on, tz: "UTC", now: () => new Date("2026-12-16T12:00:00Z") });
   assert.doesNotMatch(instructions(ctx(true), [], []), /If Gmail isn't connected/);

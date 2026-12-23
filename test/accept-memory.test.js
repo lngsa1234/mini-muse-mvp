@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, waitForEvent, toolReply, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
 
 const facts = list => list.map((fact, i) => ({ id: "f" + i, fact, t: i }));
 const memoryOf = async t => (await t.store.getState(U)).memory.map(f => f.fact);

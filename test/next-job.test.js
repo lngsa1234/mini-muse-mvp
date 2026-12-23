@@ -5,8 +5,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
-import { ANOTHER_JOB, nextJobs, proposeNext, pickedFromList, proposedIn, toSave, saveShortlist, jobGoal } from "../server/agent/workflows/find-jobs/shortlist.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
+import { ANOTHER_JOB } from "../server/agent/intent/request.js";
+import { nextJobs, proposeNext, toSave, saveShortlist, jobGoal } from "../server/agent/workflows/find-jobs/shortlist.js";
+import { pickedFromList, proposedIn } from "../server/agent/intent/replies.js";
 import { normApplication, upsertApplication } from "../public/js/features/goals/model.js";
 
 const TOAST = "https://careers.toasttab.com/jobs/senior-principal-product-manager-vision-ai-experiences-remote-united-states?gh_jid=8402925";

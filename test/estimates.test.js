@@ -3,8 +3,9 @@
 // only those questions; legal and personal facts are always asked.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { postedRange, askWithin, optionForAmount, salaryValue, acceptAnswers, suggestPrompt, openFields, NEVER_GUESS } from "../server/agent/workflows/apply/estimates.js";
-import { submitSummary } from "../server/agent/tools/browser.js";
+import { postedRange, askWithin, optionForAmount, salaryValue, acceptAnswers, suggestPrompt, openFields } from "../server/agent/workflows/apply/estimates.js";
+import { NEVER_GUESS } from "../server/agent/guardrails/never-guess.js";
+import { submitSummary } from "../server/agent/guardrails/submit.js";
 import { runApp } from "../evals/engine/run-full-app.mjs";
 import { pickCases } from "../evals/engine/pick-cases.mjs";
 import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";

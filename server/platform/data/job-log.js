@@ -7,8 +7,7 @@
  * like a goal to the code that reads applications ({ id: "jobs", log: true }),
  * and comes after the real ones.
  */
-import { normApplication, upsertApplication, findApplication, APP_STATUSES } from "../../../../public/js/features/goals/model.js";
-import { companyKeys, CONFIRMATION } from "./confirm.js";
+import { normApplication, upsertApplication, findApplication, APP_STATUSES } from "../../../public/js/features/goals/model.js";
 
 export const LOG_ID = "jobs";
 export const logGoal = jobs => ({ id: LOG_ID, goal: "Job applications", log: true, steps: [], applications: jobs || [], target: null, deadline: null, t: 0 });
@@ -32,20 +31,3 @@ export const repoWithLog = (repo, data, save) => ({
     return logGoal(jobs);
   }
 });
-
-/* ---------- what Gmail says was already sent ---------- */
-export const SENT_QUERY = 'newer_than:90d ("thank you for applying" OR "thanks for applying" OR "received your application" OR "application received" OR "thank you for your application" OR "thank you for your interest")';
-const words = t => [...new Set(String(t || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1 && !["at", "of", "the", "and", "for", "in", "remote", "us", "usa"].includes(w)))];
-// A posting ({ company, title, url }) against confirmation emails:
-// { mail, same } — same: the email names this role; false: another role there,
-// or it doesn't say. null: nothing from that company.
-export function sentBefore(posting, mails) {
-  const keys = companyKeys(posting).filter(k => k.length >= 3); if (!keys.length) return null;
-  const named = t => keys.some(k => new RegExp(`(?<![a-z0-9])${[...k].join("[^a-z0-9]*")}(?![a-z0-9])`, "i").test(t));
-  const from = (mails || []).filter(m => CONFIRMATION.test(`${m.subject} ${m.preview}`) && named(`${m.from} ${m.subject} ${m.preview}`));
-  if (!from.length) return null;
-  const want = words(posting.title);
-  const same = m => { const has = new Set(words(`${m.subject} ${m.preview}`)); return want.length > 1 && want.filter(w => has.has(w)).length / want.length >= 0.75; };
-  const hit = from.find(same);
-  return { mail: hit || from[0], same: !!hit };
-}

@@ -3,9 +3,10 @@
 // stayed "drafted" — with Gmail connected the whole time.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findConfirmation, companyKeys, withoutClaims } from "../server/agent/workflows/apply/confirm.js";
+import { findConfirmation, companyKeys } from "../server/agent/workflows/apply/confirm.js";
+import { withoutClaims } from "../server/agent/guardrails/claims.js";
 import { setup, waitForEvent, call, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
 
 const TOAST = "https://careers.toasttab.com/jobs/senior-principal-product-manager-vision-ai-experiences-remote-united-states?gh_jid=8402925";
 const job = { company: "Toast", url: TOAST };
@@ -91,7 +92,7 @@ test("the page shows the thank-you: submitted, marked applied, no Gmail needed",
 });
 
 test("a refused submit says why, from what the site answered", async () => {
-  const { refusal } = await import("../server/agent/tools/browser.js");
+  const { refusal } = await import("../server/agent/guardrails/submit.js");
   assert.equal(refusal({ invalid: [{ field: "What's your postal code?", message: "Please fill out this field." }] }), "What's your postal code?: Please fill out this field.");
   assert.equal(refusal({ submitEvent: true, turbo: { success: false, status: 422 }, errors: ["Resume can't be blank"] }), "the server answered 422 (“Resume can't be blank”)");
   assert.equal(refusal({ submitEvent: false, ended: "timeout", errors: [] }), "the form never submitted (the click didn't start a submission)");
@@ -100,7 +101,7 @@ test("a refused submit says why, from what the site answered", async () => {
 });
 
 test("removing a false 'Gmail isn't connected' keeps bold list items, like a job shortlist's titles", async () => {
-  const { withoutNotConnected } = await import("../server/agent/workflows/apply/confirm.js");
+  const { withoutNotConnected } = await import("../server/agent/guardrails/claims.js");
   const list = "Top jobs:\n\n1. **[Senior PM at Engine](https://jobs/engine)**\n   - **Fit**: 86\n2. **Chainguard**\n   - **Fit**: 84";
   assert.equal(withoutNotConnected(list), list, "nothing to remove, nothing removed");
   assert.equal(withoutNotConnected(list + "\n\nGmail isn't connected, so I can't check for replies."), list);

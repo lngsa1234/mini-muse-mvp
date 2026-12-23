@@ -2,15 +2,15 @@
 // extension talks to the page), so they are client tools: the server agent asks
 // the open tab to run them (orchestrator/turn.js → client_tool event → /api/agent/answer).
 // The approval for browser_click is still asked and checked on the server.
+import { cleanProfile, contactFromResume } from "../../../public/js/features/jobs/profile.js";
 import { S } from "./schema.js";
 import { masterResume } from "../../../public/js/features/library/rank.js";
-import { contactFromResume, cleanProfile } from "../../../public/js/features/jobs/profile.js";
 import { resumePdf, resumeFileName } from "../../platform/documents/resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
-import { looksLikeJobPage, pageName, jobFromPage } from "../../../public/js/agent/jobpage.js";
-import { mentions } from "../workflows/apply/form.js";
-import { isPlaceholder, unanswered, tidyFields, requiredQuestions, checkboxGroup, boxesNamed, DELEGATE } from "../context/applicant.js";
+import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
+import { isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../context/applicant.js";
 import { isCodeStep, codeField } from "../workflows/apply/confirm.js";
+import { submitHeading, filledCount, realInvalid, CONFIRMED, refusal, submitSummary } from "../guardrails/submit.js";
 
 // Once per turn, before any browser action: back to the tab of the application
 // this conversation is on. At 12:23 the user's answer went to the model, which
@@ -26,34 +26,6 @@ const relay = async (ctx, name, input) => {
   return name === "browser_fields" ? tidyFields(out) : out;
 };
 
-// What the form will send, for the Submit card: the page and every filled
-// field (from the Submit button's own frame), the attached files, and any
-// required field that's still empty. Sensitive fields are never shown.
-const MAX_ROWS = 14;
-// Why a submit didn't go through, from submitAndWatch's report, or "".
-// "invalid" is read just before the click, so it's a prediction; the page moving
-// on, or the server accepting, is what happened (Motive, Dec 22: the page moved
-// on and Motive emailed a confirmation, while Muse said "Not submitted").
-export function refusal(out) {
-  if (!out || typeof out !== "object") return "";
-  if (out.ended === "navigated" || out.turbo?.success === true) return "";
-  if (out.invalid?.length) return out.invalid.map(i => `${i.field || "a field"}: ${i.message}`).join("; ");
-  if (out.turbo && out.turbo.success === false) return `the server answered ${out.turbo.status || "with an error"}${out.errors?.length ? ` (“${out.errors.join("”, “")}”)` : ""}`;
-  if (out.errors?.length) return `the page shows: “${out.errors.join("”, “")}”`;
-  if (out.submitEvent === false && out.ended === "timeout") return "the form never submitted (the click didn't start a submission)";
-  return "";
-}
-// Without the "check this box" messages for a "pick any" question that already
-// has a box ticked: the browser asks for all ten, the site needs one.
-export function realInvalid(invalid, form) {
-  const name = t => String(t || "").replace(/[\s*]+$/, "").trim().toLowerCase();
-  const boxes = (form?.fields || []).filter(checkboxGroup);
-  const answered = new Set(boxes.filter(b => b.checked).map(checkboxGroup));
-  const fine = new Set(boxes.filter(b => answered.has(checkboxGroup(b))).map(b => name(b.label)));
-  return (invalid || []).filter(i => !fine.has(name(i.field)));
-}
-// What a site says after taking an application.
-const CONFIRMED = /\b(?:thank you for (?:applying|your (?:application|interest))|application (?:has been |was )?(?:submitted|received|sent)|we(?:'ve| have) received your application|successfully (?:submitted|applied)|you(?:'ve| have) applied)\b/i;
 // The form's send button from a snapshot: one that sends, preferring "Submit".
 const sendButton = page => { const sends = (page?.buttons || []).filter(b => b.submits); return sends.find(b => /submit/i.test(b.text)) || (sends.length === 1 ? sends[0] : null); };
 // The real field for a fill request: the same selector, the same one without
@@ -78,43 +50,6 @@ async function assertJobPage(ctx) {
   if (!looksLikeJobPage(page)) throw new Error(`Not touching ${pageName(page)}: it isn't a job application. Tell the user which page the Chrome tab shows and ask them to open the job's application (or call browser_focus with the job's url).`);
   return page;
 }
-const filledCount = form => (form?.fields || []).filter(f => !f.sensitive && (f.attached || f.checked || String(f.value || "").trim())).length;
-export function submitSummary(form, selector, estimates = []) {
-  if (!form?.fields) return [["Form", "Couldn't read the form; check it in the tab"]];
-  const frame = String(selector).match(/^frame:\d+ /)?.[0] || "";
-  const mine = form.fields.filter(f => !f.sensitive && (frame ? f.selector.startsWith(frame) : !/^frame:\d+ /.test(f.selector)));
-  const fields = mine.length ? mine : form.fields.filter(f => !f.sensitive);
-  const label = f => (f.label || f.selector).replace(/\s*\*\s*$/, "").replace(/\s+/g, " ").trim().slice(0, 40);
-  const shown = f => {
-    if (f.type === "file") return f.attached || "";
-    if (f.type === "checkbox" || f.type === "radio") return f.checked ? "Yes" : "";
-    if (isPlaceholder(f.value)) return "";
-    if (f.options) return f.options.find(o => o.value === f.value)?.label || f.value || "";
-    return String(f.value || "").trim();
-  };
-  const rows = [["Page", form.title || form.url || "your Chrome tab"]];
-  // Muse's estimates first and marked, so they can't be missed; not once the
-  // user changed them.
-  const sq = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const guess = f => estimates.find(e => (e.selectors || []).includes(f.selector) && (f.type === "checkbox" ? f.checked : sq(shown(f)) === sq(e.value)));
-  const all = fields.filter(f => shown(f)), marked = all.filter(guess);
-  for (const f of marked) rows.push([label(f), `${shown(f).slice(0, 80)} (my estimate, please check)`]);
-  const filled = all.filter(f => !marked.includes(f));
-  for (const f of filled.slice(0, MAX_ROWS)) rows.push([label(f), f.type === "file" ? `${shown(f)} (attached)` : shown(f).slice(0, 80)]);
-  if (filled.length > MAX_ROWS) rows.push(["…", `and ${filled.length - MAX_ROWS} more filled fields`]);
-  const missing = requiredQuestions({ fields }).map(label);
-  if (missing.length) rows.push(["Still empty (required)", missing.join(", ")]);
-  if (!all.length) rows.push(["Filled", "Nothing filled yet"]);
-  return rows;
-}
-
-// The card's title names the company, read from the page itself: a card that said
-// "this application" got Tekmetric's sent for Samsara's (Dec 23).
-export function submitHeading(form, on) {
-  const company = on?.company && mentions(form, on.company) ? on.company : jobFromPage(form || {}).company;
-  return company ? `Submit your application to ${company}?` : "Ready to submit this application?";
-}
-
 export default {
   id: "browser",
   guidance: "Browser: the optional Mini Muse Browser Bridge controls the last non-Mini-Muse Chrome tab. Use the browser tools only to fill in (and, with approval, submit) one specific application the user has chosen. Never use them to find jobs, identify job boards, research companies, or read a posting: use jobs_search, web_search and web_open for that, which need no extension. Before reading or filling an application, call browser_focus with the chosen job's url and company (from its tracked application) so you work in that job's tab. Check the page you see is that job's application (its title, site or company). If it's something else (another company, a list of jobs, a chat or email app), fill nothing and fix it yourself: browser_focus with the company, or find the posting (jobs_search with boards like greenhouse:<company>, lever:<company>, ashby:<company>, else web_search) and browser_open it. Never ask the user to open, find or switch tabs; only ask for the link if you truly can't find the posting. To fill a job application, call browser_fields to read the form's structured inputs (forms embedded from Greenhouse, Lever, Ashby and the like are included, with \"frame:N …\" selectors: use them as given) (labels, selectors, types, dropdown options), then fill them with browser_fill. browser_fill applies values immediately so the user can review them in the page; it does not submit anything. Order: browser_fields, then read the résumé (docs_search \"résumé\", then docs_read the best match) before anything else, then browser_fill every field you can in one call. The résumé's header has their name, email, phone, city and links: fill those yourself and never ask the user for them. Never reply with the form's fields listed for the user to fill in (\"First Name: [Please provide]\"): that is your job. Answers the user gave on earlier applications are in memory as \"Application answer — <question>: <answer>\": use them and never ask those again. Only ask for what neither the résumé nor memory holds, in one message as a numbered list with the form's own question on each line (\"1. Can you work on-site in Foster City 5 days a week? (Yes/No)\"): Muse saves numbered answers for every later application. If the user answers some other way, call remember once per answer with \"Application answer — <the form's question>: <their answer>\". Dropdowns list their options in browser_fields: pass one option's label exactly. Agreement and acknowledgement checkboxes (terms, privacy notice, \"I certify the information is accurate\"): check them. Voluntary self-identification (gender, race, veteran, disability): choose the \"decline to self-identify\" option unless the user said otherwise. Never fill passwords, one-time codes, SSNs, payment details, or CAPTCHAs — the bridge skips those and the user handles them. After filling, summarise what you entered and ask the user to review the page. If browser_fields finds no application fields, call browser_snapshot: if its buttons include one that opens the application (Apply, Apply now, Start application), click it with browser_click, then call browser_fields again. Multi-page forms: fill this page, then click Next (approval asked) and repeat. When the form has a file field for a résumé or CV, call browser_attach_resume with that field's selector and the tailored résumé for this job (docs_search \"Résumé — <company>\"; the original résumé if none was tailored). browser_fields' page tells you what kind of page this is. Sign-in or sign-up (page.password_fields > 0): fill the email (and, for a new account, name and phone) from the résumé with browser_fill, never a password; then tell the user to click the password box and pick Chrome's saved password (or \"Use suggested password\" for a new account), press Sign in / Create account, and tell you \"done\". Stop there. CAPTCHA (page.captcha): ask the user to complete it in the tab and tell you \"done\"; never try to get around it. When the user says done or continue, call browser_fields again and carry on. If a new account needs its email verified and Gmail is connected, find the site's verification email with mail_search and open its link with browser_open; otherwise ask the user to click it. Once every field you can fill is filled and the résumé is attached, call browser_click on the form's Submit button right away: that shows the user a card summarising the form with a Submit now button, so don't ask in text whether to submit. If a required field still needs an answer only the user has, ask for it first. Submit is only ever clicked from that card.",

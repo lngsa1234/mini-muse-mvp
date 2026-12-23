@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { looksLikeJobPage } from "../public/js/agent/jobpage.js";
-import browser from "../server/agent/tools/browser.js";
 import { setup, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
+import browser from "../server/agent/tools/browser.js";
 
 const X = { title: "Home / X", url: "https://x.com/home", text: "For you Following What is happening?! Post Trends for you", buttons: [{ text: "Post", selector: "[data-testid=tweetButtonInline]", submits: true }] };
 const tool = name => browser.tools.find(t => t.name === name);

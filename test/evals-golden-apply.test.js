@@ -78,7 +78,7 @@ test("estimates: salary and 'how did you hear' are filled, marked, and need no q
 });
 
 test("the model is told exactly which required fields are left", async () => {
-  const { stillEmpty } = await import("../server/agent/orchestrator/turn.js");
+  const { stillEmpty } = await import("../server/agent/workflows/apply/form.js");
   const f = (label, value, required = true) => ({ label, selector: "#" + label, type: "text", required, value });
   assert.match(stillEmpty({ fields: [f("Email", "a@b.co"), f("Salary?", ""), f("Start date?", ""), f("Website", "", false)] }), /still empty: 1\. Salary\? 2\. Start date\?\..*numbered list/);
   assert.match(stillEmpty({ fields: [f("Email", "a@b.co")] }), /already filled: don't ask/);
@@ -126,7 +126,7 @@ test("any wording: the form is filled even when no apply rule matches (Dec 21, '
 });
 
 test("isApplicationForm tells an application from a search box", async () => {
-  const { isApplicationForm } = await import("../server/agent/orchestrator/turn.js");
+  const { isApplicationForm } = await import("../server/agent/workflows/apply/form.js");
   assert.equal(isApplicationForm({ fields: [{ label: "First Name" }, { label: "Email" }] }), true);
   assert.equal(isApplicationForm({ fields: [{ label: "Search jobs" }, { label: "Location" }] }), false);
 });

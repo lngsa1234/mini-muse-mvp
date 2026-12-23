@@ -4,8 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import MOTIVE from "../evals/engine/simulated/motive-form.json" with { type: "json" };
 import { requiredQuestions, checkboxGroup, groupAnswers, applicantFacts, answersToSave } from "../server/agent/context/applicant.js";
-import { openQuestions, requiredEmpty } from "../server/agent/orchestrator/turn.js";
+import { openQuestions, requiredEmpty } from "../server/agent/workflows/apply/form.js";
 import { fillWait } from "../public/js/features/browser/browser.js";
+import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
+import { runApp } from "../evals/engine/run-full-app.mjs";
+import { gradeGolden } from "../evals/engine/score.mjs";
 
 test("a checkbox group is one question, answered once any box is ticked", () => {
   const boxes = MOTIVE.fields.filter(f => f.type === "checkbox");
@@ -37,9 +40,6 @@ test("the page waits longer for a bigger fill, under the server's 45s", () => {
   assert.equal(fillWait(30), 40_000);
 });
 
-import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
-import { runApp } from "../evals/engine/run-full-app.mjs";
-import { gradeGolden } from "../evals/engine/score.mjs";
 const reply = text => ({ async chat() { return { text, toolUses: [], stopReason: "stop", assistantMessage: { role: "assistant", content: text } }; } });
 const draft = { answer: "Motive's AI dashcams and telematics are the kind of connected-vehicle platform I've built for years, and I'd like to bring that to fleets." };
 const runCase = async (id, json) => { const c = GOLDEN_CASES.find(x => x.id === id); const out = await runApp({ ...reply("Done: I ticked your picks and drafted the Motive answer for you to review in Chrome."), json }, c); return { out, failures: gradeGolden(c, out) }; };
@@ -65,7 +65,7 @@ test("browser_fill turns a group answer into ticks, and never types 'fill it out
 });
 
 test("picksFromList: a short list of options Muse just listed", async () => {
-  const { picksFromList } = await import("../server/agent/orchestrator/turn.js");
+  const { picksFromList } = await import("../server/agent/intent/replies.js");
   const asked = "1. **Pick any that apply:**\n   - Career Growth\n   - Remote Work\n   - Culture";
   assert.equal(picksFromList("Career growth, Remote work, Culture", asked), true);
   assert.equal(picksFromList("What is Culture?", asked), false);
@@ -73,7 +73,7 @@ test("picksFromList: a short list of options Muse just listed", async () => {
 });
 
 test("'Please apply the first 1' after a numbered shortlist picks that posting's link", async () => {
-  const { nthPosting } = await import("../server/agent/orchestrator/turn.js");
+  const { nthPosting } = await import("../server/agent/intent/replies.js");
   const list = "Here are the best fits:\n1. [Sr PM at Motive](https://job-boards.greenhouse.io/gomotive/jobs/8953002002): strong fit\n2. [Senior PM at Rivian](https://careers.rivian.com/jobs/1): possible";
   assert.equal(nthPosting("Please apply the first 1", list), "https://job-boards.greenhouse.io/gomotive/jobs/8953002002");
   assert.equal(nthPosting("apply to #2", list), "https://careers.rivian.com/jobs/1");

@@ -8,8 +8,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, U } from "../testkit/agent.js";
-import { answerWait, makeIntents, saidWithAnswers } from "../server/agent/orchestrator/turn.js";
-import { tidyFields, expandAnswers, applicantFacts, answerFor, sameQuestion } from "../server/agent/context/applicant.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
+import { makeIntents } from "../server/agent/intent/route.js";
+import { saidWithAnswers } from "../server/agent/intent/replies.js";
+import { tidyFields, expandAnswers, applicantFacts, answerFor, sameQuestion, unanswered } from "../server/agent/context/applicant.js";
+import { pickResume } from "../server/agent/context/resume.js";
+import { withoutNotConnected } from "../server/agent/guardrails/claims.js";
 
 const URL = "https://job-boards.greenhouse.io/conviva/jobs/8214282003";
 const hidden = n => ({ label: "", required: true, selector: `#application-form > div:nth-of-type(${n}) > div > input`, type: "input", value: "" });
@@ -98,9 +102,6 @@ test("replay: '7. yes 8. yes' focuses Conviva's tab (not GitHub) and code fills 
 });
 
 // ---- 22:54 and 22:57 ----
-import { pickResume } from "../server/agent/orchestrator/turn.js";
-import { withoutNotConnected } from "../server/agent/workflows/apply/confirm.js";
-import { unanswered } from "../server/agent/context/applicant.js";
 
 test("a job with no tailored résumé gets the original, never another company's (Conviva got Toast's)", () => {
   const docs = [

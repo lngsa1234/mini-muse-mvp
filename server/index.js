@@ -17,18 +17,18 @@ import { buildUpstreamRequest, UPSTREAM_UNREACHABLE, health } from "./agent/mode
 import { routeModel } from "./agent/model/routing.js";
 import { currentUserId } from "./api/auth.js";
 import { handleList, handleCreate, handleDelete } from "./platform/data/docs.js";
-import * as ideas from "./platform/data/ideas.js";
-import * as goals from "./platform/data/goals.js";
-import * as web from "./platform/web.js";
-import * as jobs from "./platform/job-boards.js";
-import * as google from "./platform/google.js";
-import * as trace from "./observe/trace.js";
 import { dispatchState } from "./api/state.js";
 import { dbStore } from "./platform/data/userdata.js";
 import { handleAgent } from "./api/agent.js";
 import { withTrace } from "./observe/trace-node.js";
 import { makeCollector, startSpan, parseTraceparent, SPAN_KIND, STATUS } from "./observe/trace-core.js";
 import { writeBatch } from "./observe/trace-store.js";
+import * as ideas from "./platform/data/ideas.js";
+import * as goals from "./platform/data/goals.js";
+import * as web from "./platform/web.js";
+import * as jobs from "./platform/job-boards.js";
+import * as google from "./platform/google.js";
+import * as trace from "./observe/trace.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;

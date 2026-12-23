@@ -44,7 +44,7 @@ Replies stream in as Muse writes them, and the user can stop a reply from any de
 
 - Internals of individual tools, such as Library, Goals, Ideas, Gmail and the Chrome extension
 - Approval workflow logic in workflow/approvals.js (not read)
-- Prompt content in server/agent/context/prompt.js and the intent regexes in server/agent/orchestrator/turn.js (makeIntents) (not read in detail)
+- Prompt content in server/agent/orchestrator/prompt.js and the intent regexes in server/agent/orchestrator/turn.js (makeIntents) (not read in detail)
 - Tracing and observability backend
 - Settings page, memory and reset
 
@@ -98,7 +98,7 @@ _The code each criterion rests on is under Evidence, at the end._
 
 _For engineers: where the behavior above lives in the code._
 
-The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn through agent/client.js and agent/run.js, and renders the streamed events. server/api/agent.js hands the request to runTurn in server/agent/orchestrator/turn.js, which saves the messages as it goes (server/platform/data/userdata.js, chat_messages), builds the prompt (server/agent/context/prompt.js) and runs the loop in server/agent/orchestrator/loop.js with the tools in server/agent/tools/, up to MAX_STEPS = 12. server/agent/model/llm.js calls OpenAI with the server-held key and a model chosen from the tier. Approvals and Chrome-bridge calls wait in agent_waits and are answered through /api/agent/answer; Stop calls /api/agent/cancel.
+The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn through agent/client.js and agent/run.js, and renders the streamed events. server/api/agent.js hands the request to runTurn in server/agent/orchestrator/turn.js, which saves the messages as it goes (server/platform/data/userdata.js, chat_messages), builds the prompt (server/agent/orchestrator/prompt.js) and runs the loop in server/agent/orchestrator/loop.js with the tools in server/agent/tools/, up to MAX_STEPS = 12. server/agent/model/llm.js calls OpenAI with the server-held key and a model chosen from the tier. Approvals and Chrome-bridge calls wait in agent_waits and are answered through /api/agent/answer; Stop calls /api/agent/cancel.
 
 ## Evidence
 

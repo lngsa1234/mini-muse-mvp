@@ -6,7 +6,7 @@ import { gradeTrajectory, gradeGolden, mixReport, toolsNamedBy, skillsNamedBy, T
 import { GOLDEN_CASES, SMOKE_CASES, JUDGED_CASES } from "../evals/engine/collect-cases.js";
 import { DEFAULT_MOCKS } from "../evals/engine/simulated/tools.js";
 import { activeTools, allTools } from "../server/agent/tools/index.js";
-import { instructions } from "../server/agent/context/prompt.js";
+import { instructions } from "../server/agent/orchestrator/prompt.js";
 import { museContext } from "../evals/engine/muse.mjs";
 
 const SUITE = [...GOLDEN_CASES, ...SMOKE_CASES, ...JUDGED_CASES];

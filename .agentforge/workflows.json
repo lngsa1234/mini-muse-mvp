@@ -62,7 +62,7 @@
             "action": "Builds the system prompt from saved memory, ideas, goals and settings, plus the last 18 messages",
             "call": "",
             "paths": [
-              "server/agent/context/prompt.js"
+              "server/agent/orchestrator/prompt.js"
             ],
             "actorName": "Agent runtime",
             "label": "Build the prompt"
@@ -598,7 +598,7 @@
             "action": "Uses the fixed check-in instruction: the user is away, do what can be done alone, do not send emails, never submit an application",
             "call": "",
             "paths": [
-              "server/agent/context/prompt.js:9",
+              "server/agent/orchestrator/prompt.js:9",
               "public/js/workflow/checkin-prompt.js"
             ],
             "label": "Use the check-in instruction",

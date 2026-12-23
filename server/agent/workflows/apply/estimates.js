@@ -7,9 +7,9 @@
  * text; code checks it and fills it. Legal and personal facts are never
  * estimated (NEVER_GUESS): those are asked.
  */
-import { isPlaceholder, checkboxGroup } from "../../context/applicant.js";
+import { isPlaceholder, checkboxGroup, ONLY_IF } from "../../context/applicant.js";
+import { NEVER_GUESS } from "../../guardrails/never-guess.js";
 
-export const NEVER_GUESS = /authori[sz]|\bsponsor|\bvisa\b|immigration|\bcitizen|right to work|eligib\w* to work|clearance|convict|criminal|felon|misdemean|background check|drug (?:test|screen)|disabilit|veteran|\bgender\b|\brace\b|ethnic|sexual|pronoun|date of birth|birth ?date|\b(?:18|21) years\b|(?:at least|over) (?:18|21)|(?:current|previous|last) (?:base )?(?:salary|compensation|pay)|salary history|non-?compete|restrictive covenant|\brelatives?\b|family member|conflict of interest|social security|\bssn\b|passport|licen[sc]e number|government official|export control|signature|\bcertify\b|\battest|references?\b/i;
 export const SALARY = /\bsalary\b|\bcompensation (?:expectation|requirement|range)|(?:desired|expected|target) (?:base )?(?:compensation|pay)\b|\bpay (?:expectation|requirement|range)|\bexpected pay\b/i;
 
 const dollars = n => "$" + Math.round(n).toLocaleString("en-US");
@@ -109,10 +109,6 @@ export function acceptAnswers(out, questions) {
   return done;
 }
 
-// "If you selected “other” above, please share the source", "If yes, please
-// explain": required on the form, but only when the answer before it says so.
-const ONLY_IF = /^\s*if\s+(?:(?:you(?:'ve| have)?\s+)?(?:selected|chose|chosen|picked|answered|marked|checked|said)\s+|(?:so|applicable|not applicable)\b|(?=["'“‘]?(?:yes|no|other)\b))["'“‘]?(other|yes|no)?/i;
-export const isFollowUp = q => ONLY_IF.test(q?.label || "");
 // The follow-ups that don't apply, as fills: [{ selector, value }]. One whose
 // condition is met, or whose question isn't answered yet, is left alone.
 export function notApplicable(form) {

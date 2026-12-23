@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, U } from "../testkit/agent.js";
-import { makeIntents } from "../server/agent/orchestrator/turn.js";
+import { makeIntents } from "../server/agent/intent/route.js";
 import { edits, fixNames, knownCompanies, unknownCompany, withoutRejected } from "../server/agent/intent/company-names.js";
-import { submitHeading } from "../server/agent/tools/browser.js";
+import { submitHeading } from "../server/agent/guardrails/submit.js";
 import { asksApplicationStatus } from "../public/js/agent/intent.js";
 
 const SAMSARA = "https://job-boards.greenhouse.io/samsara/jobs/8439071", TEK = "https://job-boards.greenhouse.io/tekmetric/jobs/6281265004";
@@ -86,7 +86,8 @@ test("the Submit card says which company it's for", () => {
 });
 
 test("“please submit application to samara” right after Tekmetric: only Samsara's posting is opened", async () => {
-  const { answerWait, runTurn } = await import("../server/agent/orchestrator/turn.js");
+  const { answerWait } = await import("../server/agent/orchestrator/waits.js");
+  const { runTurn } = await import("../server/agent/orchestrator/turn.js");
   const { tailorsResume } = await import("../testkit/agent.js");
   const t = setup({ repoSeed: { docs: [{ id: "cv", title: "Avery Quinn résumé", text: "Avery Quinn\navery@quinnmail.net | (512) 555-0147\n\nEXPERIENCE\nAcme — Senior Product Manager | 2021 - Present\n- Launched an LLM evaluation product used by 40 teams.\n\nEDUCATION\nUniversity of Texas, M.S. Computer Science, 2012", t: 1 }] },
     llm: { async chat() { return { text: "MODEL", toolUses: [], stopReason: "stop", assistantMessage: { role: "assistant", content: "MODEL" } }; }, json: tailorsResume },

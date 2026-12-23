@@ -34,14 +34,13 @@ import { planMocks } from "./simulated/plan-tools.mjs";
 import { makeLlm } from "../../server/agent/model/llm.js";
 import { askMuse } from "./muse.mjs";
 import { checkReply } from "./check-reply.mjs";
-import { runAgent } from "./run-model-only.mjs";
+import { runAgent, skillOf } from "./run-model-only.mjs";
 import { runApp, planApp } from "./run-full-app.mjs";
 import { settle } from "./trials.mjs";
 import { gradeGolden, gradeTrajectory, gradePlan } from "./score.mjs";
-import { execFileSync } from "node:child_process";
 import { pickCases } from "./pick-cases.mjs";
-import { skillOf } from "./run-model-only.mjs";
 import { runContext, trySaveRun } from "../../server/observe/eval-store.js";
+import { execFileSync } from "node:child_process";
 
 const args = process.argv.slice(2);
 const flag = name => args.includes("--" + name);

@@ -2,20 +2,17 @@
 // and score_fit (rubric score + résumé keyword check, public/js/features/jobs/fit.js).
 import { GOAL_FIRST, holdUntilGoal } from "../workflows/plan-goal/plan.js";
 import { S } from "./schema.js";
-import { rankDocs, masterResume } from "../../../public/js/features/library/rank.js";
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { rankJobs } from "../workflows/find-jobs/rank.js";
 import { findJobs } from "../workflows/find-jobs/find-jobs.js";
-import { isOn } from "./connectors.js";
-import { SENT_QUERY, sentBefore, LOG_ID } from "../workflows/apply/job-log.js";
+import { isOn } from "../guardrails/permissions.js";
+import { SENT_QUERY, sentBefore } from "../workflows/apply/confirm.js";
+import { LOG_ID } from "../../platform/data/job-log.js";
 import { saveShortlist, alreadyDecided } from "../workflows/find-jobs/shortlist.js";
 import { tailorPrompt, checkTailored, lostFacts } from "../../../public/js/features/jobs/tailor.js";
 import { sharpen, planThemes, tooFew, missesHeading, wantsStartup } from "../workflows/find-jobs/themes.js";
-
-// Every job scored this turn: score_fit calls and the jobs find_jobs scored.
-// rank_jobs and track_application (the save rule) read this.
-export const scoredThisTurn = acts => acts.flatMap(a =>
-  a.tool === "score_fit" && a.verdict ? [a] : a.tool === "find_jobs" && Array.isArray(a.scored) ? a.scored.map(s => ({ tool: "score_fit", ...s })) : []);
+import { scoredThisTurn } from "../guardrails/evidence.js";
+import { findResume } from "../context/resume.js";
 
 // Score one posting against the Library résumé (score_fit and find_jobs).
 async function scoreJob(ctx, { company, role, url, posting_text, preferences }) {
@@ -43,14 +40,6 @@ async function readPosting(ctx, url, given) {
 }
 
 const call = async p => { const r = await p; if (r.status >= 400) throw new Error(r.json?.message || r.json?.error || `request failed (${r.status})`); return r.json; };
-
-// The user's own résumé from the Library (never one tailored for another job), else the best search match.
-export function findResume(docs) {
-  const own = masterResume(docs);
-  if (own) return own;
-  const hit = rankDocs(docs, "résumé resume experience education skills", 1)[0];
-  return hit ? docs.find(d => d.id === hit.doc_id) || null : null;
-}
 
 export default {
   id: "jobs",

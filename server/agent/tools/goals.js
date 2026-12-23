@@ -3,19 +3,19 @@
 // The evidence rules (a step is only doing/done when a tool really did its work
 // this turn) now run on the server, so a modified browser can't skip them.
 import { S } from "./schema.js";
-import { LOG_ID, logGoal } from "../workflows/apply/job-log.js";
+import { LOG_ID, logGoal } from "../../platform/data/job-log.js";
 import { checkPlan, planFacts, planContext, PLANNING_TOOLS, sameGoals, oldPlan, isJobGoal, targetFromText, resumeFirstProblem, fillObviousTools } from "../workflows/plan-goal/plan.js";
 import { masterResume } from "../../../public/js/features/library/rank.js";
-import { CONNECTORS, isOn } from "./connectors.js";
-import { scoredThisTurn } from "./jobs.js";
+import { CONNECTORS, isOn } from "../guardrails/permissions.js";
+import { scoredThisTurn, approvedSubmit, MAIL_TOOLS, ranThisTurn } from "../guardrails/evidence.js";
 import { APP_STATUSES, TARGET_METRICS, normTarget, deadlineIn, normApplication, findApplication, goalProgress, revisePlan, diffPlan, normPlanStep } from "../../../public/js/features/goals/model.js";
 import { RESUME_OR_LETTER } from "../../../public/js/core/words.js";
+import { saysApplied, notInterested } from "../intent/request.js";
 
 const STATUSES = ["todo", "doing", "done", "blocked"];
 // Tools that only record intent, not real work — they can't count as proof of
 // progress when the model tries to mark a step doing/done.
 export const BOOKKEEPING = PLANNING_TOOLS;
-const MAIL_TOOLS = new Set(["mail_search", "mail_read"]);
 const TARGET_STEP = /\b(?:set|read)\b[^.]*\btarget\b|\btarget roles\b/i;
 const VERDICTS_TO_SAVE = new Set(["strong", "possible"]);
 const short = v => { const t = String(v || ""); return t.length > 60 ? t.slice(0, 59) + "…" : t; };
@@ -27,16 +27,6 @@ export const sameJob = (a, b) => { const x = compact(a), y = compact(b); return 
 // The user asked this turn to save or track this company's job themselves.
 const userAskedToSave = (text, company) => /\b(?:save|track|add)\b/i.test(String(text || "")) && norm(text).includes(norm(company));
 const DOCUMENT_STEP = RESUME_OR_LETTER;
-// The user's own word this turn that they applied ("I applied", "I've submitted it").
-export const saysApplied = text => /\b(?:i|we)(?:'ve| have)?\s+(?:just\s+|already\s+|finally\s+)?(?:applied|submitted)\b/i.test(String(text || "")) && !/\b(?:not|n't|haven't|didn't)\b[^.?!]*\b(?:applied|submitted)\b/i.test(String(text || ""));
-
-
-// "I'm not interested in Via", "skip the Motive job".
-const notInterested = text => /\b(?:not interested|no interest|skip|pass on|don'?t want|remove|drop)\b/i.test(String(text || ''));
-
-const ranThisTurn = (h, names) => h.turnActions().find(a => names.has(a.tool)) || null;
-const approvedSubmit = h => h.turnActions().find(a => a.tool === "browser_click" && a.approval === "approved" && /submit|apply|send/i.test(a.card?.summary || "")) || null;
-
 // The goal a call means. A model that creates a goal and uses it in the same
 // step can't know the new id yet (every call in a step is written before any
 // runs), so it sends "" — Dec 13: five track_application calls failed "no goal".

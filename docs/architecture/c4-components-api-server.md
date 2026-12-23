@@ -79,7 +79,7 @@ flowchart LR
 |---|---|---|---|
 | Agent endpoints | Endpoints | Turn, answer, cancel and state endpoints; streams turn events to the page. | `server/api/agent.js`, `api/agent.js`, `server/api/state.js` |
 | Agent runtime | Agent | Runs one turn at a time per user: shortcuts, the tool loop up to 12 steps, approvals and browser-tool waits, and Stop. | `server/agent/orchestrator/turn.js`, `server/agent/orchestrator/loop.js` |
-| Prompt and model client | Agent | Builds the prompt from saved data and calls the model with the server-held key and a model picked by tier. | `server/agent/context/prompt.js`, `server/agent/model/llm.js`, `server/agent/model/routing.js` |
+| Prompt and model client | Agent | Builds the prompt from saved data and calls the model with the server-held key and a model picked by tier. | `server/agent/orchestrator/prompt.js`, `server/agent/model/llm.js`, `server/agent/model/routing.js` |
 | Tool set | Tool plumbing | Collects the tools of each feature and of the connected services for a turn. | `server/agent/tools/index.js`, `server/agent/tools/schema.js` |
 | Goal and job tools | Feature tools | create_goal, update_step, revise_plan, track_application, jobs_search and score_fit, with the evidence rules. | `server/agent/tools/goals.js`, `server/agent/tools/jobs.js` |
 | Library tools | Feature tools | docs_search, docs_read, docs_add and docs_remove. | `server/agent/tools/library.js` |

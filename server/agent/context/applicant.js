@@ -10,7 +10,6 @@
  *   isPlaceholder(value)    -> "[Your Email]", "your phone", "example.com"…
  */
 
-import { isFollowUp } from "../workflows/apply/estimates.js";
 import { cleanProfile, withoutLinks } from "../../../public/js/features/jobs/profile.js";
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
@@ -358,3 +357,8 @@ export function tidyFields(form) {
   }
   return { ...form, fields: out };
 }
+
+// "If you selected “other” above, please share the source", "If yes, please
+// explain": required on the form, but only when the answer before it says so.
+export const ONLY_IF = /^\s*if\s+(?:(?:you(?:'ve| have)?\s+)?(?:selected|chose|chosen|picked|answered|marked|checked|said)\s+|(?:so|applicable|not applicable)\b|(?=["'“‘]?(?:yes|no|other)\b))["'“‘]?(other|yes|no)?/i;
+export const isFollowUp = q => ONLY_IF.test(q?.label || "");

@@ -4,14 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, tailorsResume, U } from "../testkit/agent.js";
-import { makeIntents } from "../server/agent/orchestrator/turn.js";
+import { makeIntents } from "../server/agent/intent/route.js";
 import { runApp } from "../evals/engine/run-full-app.mjs";
 import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
-import { addToLog, keepApplications, withLog, repoWithLog, sentBefore, logGoal } from "../server/agent/workflows/apply/job-log.js";
+import { addToLog, keepApplications, withLog, repoWithLog, logGoal } from "../server/platform/data/job-log.js";
+import { sentBefore } from "../server/agent/workflows/apply/confirm.js";
 import { alreadyDecided, saveShortlist } from "../server/agent/workflows/find-jobs/shortlist.js";
-import { nthPosting, waitingAnswer } from "../server/agent/workflows/apply/form.js";
-import { sameQuestion, requiredQuestions } from "../server/agent/context/applicant.js";
-import { acceptAnswers, notApplicable, isFollowUp } from "../server/agent/workflows/apply/estimates.js";
+import { nthPosting, waitingAnswer } from "../server/agent/intent/replies.js";
+import { sameQuestion, requiredQuestions, isFollowUp } from "../server/agent/context/applicant.js";
+import { acceptAnswers, notApplicable } from "../server/agent/workflows/apply/estimates.js";
 import { checkTailored, lostFacts } from "../public/js/features/jobs/tailor.js";
 import { goalContext } from "../public/js/features/goals/model.js";
 
@@ -96,7 +97,7 @@ test(`Samsara, “${said}”: a bad tailored résumé is redone, Apply is presse
   const t = setup({ script: [{ text: "MODEL" }], repoSeed: { docs: [{ id: "cv", title: "Avery Quinn résumé", text: CV, t: 1 }, { id: "bad", title: "Résumé — Samsara · Senior PM", text: CV.replace(/\nB\.S.*/, ""), t: 2 }] }, llm: llm(tailorsResume),
     services: { jobPosting: async () => ({ status: 200, json: { closed: false, title: "Senior PM", text: "Own the roadmap for connected products. ".repeat(20), facts: {} } }) } });
   await t.store.saveMessage(U, { id: "a1", role: "assistant", text: `1. [PM at Acme](https://acme.example/jobs/1)\n2. [PM at Beta](https://beta.example/jobs/2)\n3. [Senior PM at Samsara](${url})`, acts: [], t: 1 });
-  const { answerWait } = await import("../server/agent/orchestrator/turn.js");
+  const { answerWait } = await import("../server/agent/orchestrator/waits.js");
   let open = false; const names = [];
   const emit = (n, d) => { if (n !== "client_tool") return; names.push(d.name);
     const page = { title: "Senior PM at Samsara", url, text: "Senior PM", buttons: open ? [{ text: "Submit application", selector: "#go", submits: true }] : [{ text: "Apply Now", selector: "#apply", submits: false }] };

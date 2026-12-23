@@ -4,8 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { masterResume, isTailored } from "../public/js/features/library/rank.js";
-import { findResume } from "../server/agent/tools/jobs.js";
-import { pickResume, resumeTexts } from "../server/agent/orchestrator/turn.js";
+import { findResume, pickResume, resumeTexts } from "../server/agent/context/resume.js";
 import { isBroad, sharpen, tooFew, wantsStartup, themesPrompt } from "../server/agent/workflows/find-jobs/themes.js";
 import { findJobs, prefilter, themeKeywords } from "../server/agent/workflows/find-jobs/find-jobs.js";
 import { fitPrompt, normFacts } from "../public/js/features/jobs/fit.js";

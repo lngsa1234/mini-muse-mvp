@@ -8,7 +8,7 @@ const goalsDb = [];
 mock.module("../server/platform/data/db.js", { namedExports: { ...fakeDb, createGoal: async (userId, g) => { const goal = { id: "g" + (goalsDb.length + 1), ...g }; goalsDb.push(goal); return goal; } } });
 const goalsApi = await import("../server/platform/data/goals.js");
 const { setup, call, waitForEvent, waitForCard, toolReply, U } = await import("../testkit/agent.js");
-const { answerWait } = await import("../server/agent/orchestrator/turn.js");
+const { answerWait } = await import("../server/agent/orchestrator/waits.js");
 
 const steps = n => Array.from({ length: n }, (_, i) => `Step ${i + 1}`);
 // A structured plan step, as create_goal and revise_plan take them.
@@ -392,7 +392,7 @@ test("goals AC27: asking for a goal, the runtime gathers plan_context and the rÃ
 });
 
 test("goals AC28: answering Muse's direction question gathers the facts for the goal asked for earlier", async () => {
-  const { makeIntents } = await import("../server/agent/orchestrator/turn.js");
+  const { makeIntents } = await import("../server/agent/intent/route.js");
   const chat = [{ role: "user", text: "please create a goal: Land at least one interview within 30 days" }, { role: "assistant", text: "Before I create the goal, what kinds of roles do you want next â€” more connected-vehicle work, or a new field?" }];
   const i = makeIntents(chat);
   assert.deepEqual(i.planningRequest("new fields: AI product manager, agent platforms"), { goal: "Land at least one interview within 30 days", answering: true });

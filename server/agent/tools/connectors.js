@@ -2,21 +2,11 @@
 // HttpOnly cookie of the request that started the turn) and Contacts (user_state).
 // A connector's tools are offered only while it is connected.
 import { companyKeys, confirmationQuery } from "../workflows/apply/confirm.js";
-import { randomBytes } from "node:crypto";
 import { S } from "./schema.js";
+import { randomBytes } from "node:crypto";
 
 const rid = () => randomBytes(4).toString("hex");
 const fmtWhen = (iso, tz) => { const d = new Date(iso); if (isNaN(d)) return String(iso); try { return d.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz || undefined }); } catch (_) { return d.toISOString(); } };
-
-// Name, permission behaviour and the user-facing label of each connector.
-export const CONNECTORS = {
-  mail: { name: "Gmail", lockAsk: true },
-  calendar: { name: "Google Calendar" },
-  contacts: { name: "Contacts" }
-};
-
-export const isOn = (ctx, k) => k === "mail" || k === "calendar" ? !!ctx.googleConnected : !!ctx.data.connectors?.[k]?.on;
-export const needsAsk = (ctx, k) => !!CONNECTORS[k].lockAsk || (ctx.data.connectors?.[k]?.writes || "ask") === "ask";
 
 // A wider Gmail query for one that found nothing: its distinctive plain words
 // joined by OR, from the last 30 days, operators (from:, newer_than:…) kept.

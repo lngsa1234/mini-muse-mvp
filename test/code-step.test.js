@@ -4,8 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
-import { withoutClaims, codeIn, isCodeStep } from "../server/agent/workflows/apply/confirm.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
+import { withoutClaims } from "../server/agent/guardrails/claims.js";
+import { codeIn } from "../server/agent/intent/replies.js";
+import { isCodeStep } from "../server/agent/workflows/apply/confirm.js";
 
 const TOAST = "https://careers.toasttab.com/jobs/senior-principal-product-manager-vision-ai-experiences-remote-united-states?gh_jid=8402925";
 const goal = () => ({ id: "g1", goal: "Land at least one interview within 30 days", t: 1, steps: [{ text: "Apply", owner: "user", status: "todo" }], applications: [{ company: "Toast", role: "Senior PM", status: "drafted", url: TOAST }] });
@@ -131,8 +133,8 @@ test("14:36 'Please check again' on the application in progress is answered from
 });
 
 test("14:36's reply loses every false 'not connected' / 'check it yourself' line; history is cleaned before the model sees it", async () => {
-  const { withoutNotConnected } = await import("../server/agent/workflows/apply/confirm.js");
-  const { buildMessages } = await import("../server/agent/context/prompt.js");
+  const { withoutNotConnected } = await import("../server/agent/guardrails/claims.js");
+  const { buildMessages } = await import("../server/agent/orchestrator/prompt.js");
   const reply = "It appears that I didn't find any confirmation from Toast regarding your application, and Gmail is still not connected, so I can't check further details.\n\n### Suggested Actions:\n1. **Manual Check**:\n   - Log into your email account to see if there is a confirmation from Toast.\n\n2. **Reconnect Gmail**: Consider connecting Gmail in the Connectors page.\n\nAnything else?";
   const left = withoutNotConnected(reply);
   assert.doesNotMatch(left, /not connected|log into|reconnect|connectors|manual check/i);

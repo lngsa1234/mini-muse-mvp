@@ -26,7 +26,7 @@ test("product evals and general-assistant evals are separate sets", async () => 
 
 test("evals send Muse's real prompt and tools, not a copy", async () => {
   const { museRequest, askMuse, museContext } = await import("../evals/engine/muse.mjs");
-  const { instructions } = await import("../server/agent/context/prompt.js");
+  const { instructions } = await import("../server/agent/orchestrator/prompt.js");
   const { activeTools } = await import("../server/agent/tools/index.js");
   const testCase = EVAL_CASES.find(c => c.id === "email-request-uses-gmail-not-web");
   const { body } = museRequest(testCase);

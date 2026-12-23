@@ -1,11 +1,7 @@
 // Observability core unit tests: `npm test` (no network, no DB needed).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  newTraceId, newSpanId, formatTraceparent, parseTraceparent,
-  capContent, CONTENT_CAP, makeCollector, startSpan, addLog,
-  traceSummaryFromSpan, setActiveSpanHook, traceChild, SPAN_KIND, STATUS
-} from "../server/observe/trace-core.js";
+import { newTraceId, newSpanId, formatTraceparent, parseTraceparent, capContent, CONTENT_CAP, makeCollector, startSpan, addLog, traceSummaryFromSpan, setActiveSpanHook, traceChild, SPAN_KIND, STATUS } from "../server/observe/trace-core.js";
 
 test("ids: W3C Trace Context sizes, lowercase hex", () => {
   assert.match(newTraceId(), /^[0-9a-f]{32}$/);

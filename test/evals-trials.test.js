@@ -5,8 +5,10 @@ import { gradePlan } from "../evals/engine/score.mjs";
 import { runAgent } from "../evals/engine/run-model-only.mjs";
 import { planMocks } from "../evals/engine/simulated/plan-tools.mjs";
 import { PLAN_CASES } from "../evals/engine/collect-cases.js";
-import { planContext } from "../server/agent/workflows/plan-goal/plan.js";
+import { planContext, fillObviousTools } from "../server/agent/workflows/plan-goal/plan.js";
 import { noResults } from "../server/agent/tools/web.js";
+import { runApp, planApp } from "../evals/engine/run-full-app.mjs";
+import { fakeLlm, call } from "../testkit/agent.js";
 
 // "p" passes, "f" fails, "e" throws.
 const from = s => { let i = 0; const once = async () => { const c = s[i++]; if (c === "e") throw new Error("429"); return { failures: c === "p" ? [] : ["bad " + i], n: i }; }; return { once, ran: () => i }; };
@@ -53,9 +55,6 @@ test("a run that uses every step still ends with an answer", async () => {
 });
 
 // ---- plan cases through the app ----
-import { runApp, planApp } from "../evals/engine/run-full-app.mjs";
-import { fillObviousTools } from "../server/agent/workflows/plan-goal/plan.js";
-import { fakeLlm, call } from "../testkit/agent.js";
 
 const caseOf = id => PLAN_CASES.find(c => c.id === id);
 test("a plan case runs the app: facts gathered in code, target from the goal's words, the user's direction searched, Engine first", async () => {
@@ -87,7 +86,7 @@ test("steps that look something up or write something down get their tools; othe
 });
 
 test("an application reply that forgets a required question gets it, numbered after its own list", async () => {
-  const { missingQuestions } = await import("../server/agent/orchestrator/turn.js");
+  const { missingQuestions } = await import("../server/agent/workflows/apply/form.js");
   assert.equal(missingQuestions("I filled most fields.", ["What are your base salary expectations for this role?"]), "To finish the application, I need:\n1. What are your base salary expectations for this role?");
   assert.equal(missingQuestions("Filled:\n1. **Name**: Avery\n2. Email", ["Start date"]), "To finish the application, I need:\n3. Start date?");
   assert.equal(missingQuestions("One question:\n1. What are your base salary expectations for this role?", ["What are your base salary expectations for this role?"]), "");

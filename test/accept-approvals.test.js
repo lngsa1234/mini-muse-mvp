@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
 import { dispatchAgent } from "../server/api/agent.js";
 
 const mailScript = (after = "Done.") => [{ tools: [call("mail_send", { to: "maya@example.com", subject: "Hi", body: "See you" })] }, { text: after }];

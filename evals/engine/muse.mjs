@@ -1,6 +1,6 @@
 /*
  * The real Muse, for evals: the system prompt and tools a turn actually gets
- * (server/agent/context/prompt.js, server/agent/tools/), and one model call through the
+ * (server/agent/orchestrator/prompt.js, server/agent/tools/), and one model call through the
  * agent's own LLM client (server/agent/model/llm.js). A prompt, guidance or tool change
  * is exactly what the evals see; nothing here is a copy.
  *
@@ -9,7 +9,7 @@
  * unless the case sets context: { google: false }. The clock is fixed so the
  * prompt is the same on every run.
  */
-import { instructions } from "../../server/agent/context/prompt.js";
+import { instructions } from "../../server/agent/orchestrator/prompt.js";
 import { activeTools } from "../../server/agent/tools/index.js";
 import { toApiTools } from "../../server/agent/orchestrator/loop.js";
 

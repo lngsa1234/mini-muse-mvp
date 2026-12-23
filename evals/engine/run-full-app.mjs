@@ -22,7 +22,8 @@
  * model's are thin. planApp(testCase) sets that up: the case's Library and
  * memory, an empty Gmail and Calendar, its web results, and the fixed job market.
  */
-import { runTurn, answerWait } from "../../server/agent/orchestrator/turn.js";
+import { runTurn } from "../../server/agent/orchestrator/turn.js";
+import { answerWait } from "../../server/agent/orchestrator/waits.js";
 import { makeMemoryStore } from "../../server/platform/data/memory-store.js";
 import { makeMemoryRepo } from "../../server/platform/data/repo.js";
 import { EVAL_NOW } from "./muse.mjs";

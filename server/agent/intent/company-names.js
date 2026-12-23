@@ -10,6 +10,8 @@
  *  - "not X", "instead of X", "mentioning X" name the company they DON'T mean;
  *  - a company Muse doesn't know is never replaced by another application.
  */
+import { tailoredFor } from "../context/resume.js";
+
 const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -24,8 +26,6 @@ export function edits(a, b) {
   return d[a.length][b.length];
 }
 
-// The companies this chat and the tracker are about.
-export const tailoredFor = doc => { const m = String(doc?.title || "").match(/^R[ée]sum[ée]\s*[—–]\s*([^·]+?)\s*·\s*(.+)$/); return m ? { company: m[1].trim(), role: m[2].trim() } : null; };
 export function knownCompanies(chat, goals, docs) {
   const out = new Map(), add = c => { const k = n(c); if (k.length >= 3 && !out.has(k)) out.set(k, String(c).trim()); };
   for (const g of goals || []) for (const a of g.applications || []) add(a.company);

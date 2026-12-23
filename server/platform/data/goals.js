@@ -9,7 +9,7 @@
  * add or update ({ application: { company, role, status, url?, note? } }).
  */
 import { dbStore } from "./userdata.js";
-import { keepApplications } from "../../agent/workflows/apply/job-log.js";
+import { keepApplications } from "./job-log.js";
 import { listGoals, getGoal, createGoal, updateGoal, deleteGoal } from "./db.js";
 import { normTarget, normDeadline, normApplication, upsertApplication, normPlanStep } from "../../../public/js/features/goals/model.js";
 

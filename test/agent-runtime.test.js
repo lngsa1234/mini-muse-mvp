@@ -2,7 +2,8 @@
 // store/repo: no network, no database.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runTurn, answerWait, cancelTurn } from "../server/agent/orchestrator/turn.js";
+import { runTurn } from "../server/agent/orchestrator/turn.js";
+import { answerWait, cancelTurn } from "../server/agent/orchestrator/waits.js";
 import { makeMemoryStore } from "../server/platform/data/memory-store.js";
 import { makeMemoryRepo } from "../server/platform/data/repo.js";
 import { readStream } from "../server/agent/model/llm.js";

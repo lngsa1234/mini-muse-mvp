@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
 
 test("agent-chat AC9: an apply request removes mail_search and mail_send from the turn's tools", async () => {
   const t = setup({ google: async () => ({ messages: [] }), script: [{ text: "I filled what I could." }] });

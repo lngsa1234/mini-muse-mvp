@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
 import { asksToFillApplication } from "../public/js/agent/intent.js";
 import browser from "../server/agent/tools/browser.js";
 import library from "../server/agent/tools/library.js";
@@ -92,7 +92,7 @@ test("docs_search without a query is an error, not 'no matches'", async () => {
 });
 
 test("'try again' after Muse wrote about the résumé or submitting continues the application", async () => {
-  const { makeIntents } = await import("../server/agent/orchestrator/turn.js");
+  const { makeIntents } = await import("../server/agent/intent/route.js");
   for (const last of ["The résumé was attached, but submitting failed.", "Your résumé has been attached.", "Submitting didn't go through."])
     assert.equal(makeIntents([{ role: "assistant", text: last }]).wantsToApply("please try again"), true, last);
 });

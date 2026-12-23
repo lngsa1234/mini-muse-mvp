@@ -180,3 +180,6 @@ export async function findJobs({ themes, location, days = 30, company = "" }, de
       : "No good fits even after broadening. Tell the user plainly what you searched (the themes) and why the results were weak (the most common reasons), and propose 1-2 different themes to try — don't list the weak jobs. Keep the same kind of role as the ones you searched and change the domain; never propose another profession (researcher, data scientist, engineer) the user didn't ask for."
   };
 }
+
+// A goal's job-research step, as the model's instructions.
+export const researchBrief = research => `The user wants to move the job-research goal step “${research.step.text}” (goal ${research.goal.id}) forward now. Do it with tools this turn: call find_jobs once with 2-3 themes — each 1-2 job titles at the user's level plus 1-3 domain words from the Library résumé and what you remember about them (where they're strong and where they're heading), never a bare title — and a location (their city or remote). Then present its ranked shortlist with the links, as the job guidance says. Do not answer with a list of job sites, do not use the browser tools, and do not use Gmail as a substitute for job research.`;

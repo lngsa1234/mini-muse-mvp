@@ -4,9 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, call, waitForEvent, U } from "../testkit/agent.js";
 import { fakeRes } from "../testkit/http.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
-import connectors from "../server/agent/tools/connectors.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
 import { handlers, handleGoogleRoute } from "../server/api/google-route.js";
+import connectors from "../server/agent/tools/connectors.js";
 import * as google from "../server/platform/google.js";
 
 test("connectors AC6: calendar_add shows an approval card with the event and time before adding", async () => {

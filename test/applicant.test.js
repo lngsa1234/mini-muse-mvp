@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { applicantFacts, answerFor, isPlaceholder } from "../server/agent/context/applicant.js";
-import browser from "../server/agent/tools/browser.js";
 import { setup, waitForEvent, U } from "../testkit/agent.js";
-import { answerWait } from "../server/agent/orchestrator/turn.js";
+import { answerWait } from "../server/agent/orchestrator/waits.js";
+import browser from "../server/agent/tools/browser.js";
 
 const RESUME = "Avery Quinn\nAustin, TX · avery@quinnmail.net · (512) 555-0147 · linkedin.com/in/averyquinn\n\nEXPERIENCE\n- PM";
 const MEMORY = ["Located in Round Rock, TX 78664", "Has a green card"];
