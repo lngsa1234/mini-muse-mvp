@@ -109,7 +109,7 @@ test.describe("J1 Land interviews within a deadline", () => {
     await goTo(page, "chat");
     await ask(page, "Tailor my résumé for Acme and fill in the application");
     const card = page.locator(".approve");
-    await expect(card.locator("h4")).toHaveText("Ready to submit this application?");
+    await expect(card.locator("h4")).toHaveText("Submit your application to Acme?");
     // An apply request goes to the tracked Acme job's tab first, reads it (snapshot, fields), then
     // Muse fills it, checks what the Submit button does and reads the form again for the card;
     // nothing is clicked yet.

@@ -20,6 +20,7 @@ import { requiredQuestions, checkboxGroup, groupAnswers, draftPrompt, isPlacehol
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { NEVER_GUESS, SALARY, postedRange, askWithin, salaryValue, salaryReason, suggestPrompt, acceptAnswers, openFields, isFollowUp, notApplicable } from "./estimates.js";
+import { rejected, unknownCompany } from "./company-names.js";
 import { LOG_ID } from "./job-log.js";
 import { ANSWER_PREFIX } from "./applicant.js";
 import { ERR } from "../../public/js/agent/errors.js";
@@ -270,6 +271,7 @@ async function answerRest(app, job, cvText) {
 // Submit card can mark them.
 const estimated = () => msg.applyingTo?.estimates || (prev?.estimates && (!msg.applyingTo || lower(prev.company) === lower(msg.applyingTo.company)) ? prev.estimates : []);
 ctx.estimates = estimated;
+ctx.applyingNow = () => msg.applyingTo;
 
 // What the user hears once the form is filled, written by code: what Muse
 // estimated or drafted, then the questions only they can answer, or the Submit
@@ -379,11 +381,18 @@ const codeFromMail = async job => {
 // Where an application stands, from Gmail: a confirmation, or a code the
 // site is still waiting for. Times in the user's time zone.
 const when = d => { try { return new Date(d).toLocaleString("en-US", { timeZone: ctx.tz || "UTC", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); } catch { return d; } };
-async function applicationStatus(job) {
-  if (!tool("mail_search")) return `I can't check: ${gmailProblem(null)}. Connect Gmail in Settings and I'll look for ${job.company}'s confirmation; or, if you know it went through, click the job's status on the Goals page.`;
+async function applicationStatus(job, { said = false } = {}) {
+  // The conversation is on this job now: "try again" next means its check.
+  if (!msg.applyingTo) msg.applyingTo = { company: job.company, role: job.role || "", url: job.url || "", goal_id: job.goal_id, ...(job.submitted_at ? { submitted_at: job.submitted_at } : {}) };
+  // Never sent by Muse, as far as it knows: say that first.
+  const known = await appFor(job);
+  const unsent = !said && !job.submitted_at && (!known || ["saved", "drafted"].includes(known.app.status));
+  const none = unsent ? `No: I haven't submitted an application to ${job.company}${job.role ? ` (“${job.role}”)` : ""}. ` : "";
+  const next = unsent ? ` Say “apply to ${job.company}” and I'll open it and fill it in.` : "";
+  if (!tool("mail_search")) return `${none}I can't check: ${gmailProblem(null)}. Connect Gmail in Settings and I'll look for ${job.company}'s confirmation; or, if you know it went through, click the job's status on the Goals page.`;
   let mails;
   try { mails = await tool("mail_search").execute({ query: confirmationQuery(job) }); }
-  catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; ctx.gmailFailed = true; return `I can't check Gmail right now: ${gmailProblem({ error: e?.message || String(e) })}.`; }
+  catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; ctx.gmailFailed = true; return `${none}I can't check Gmail right now: ${gmailProblem({ error: e?.message || String(e) })}.${next}`; }
   const all = Array.isArray(mails) ? mails : [];
   // Sent at a known time: an earlier application's email doesn't count
   // (Motive confirmed one on Dec 17 and another on Dec 22).
@@ -404,6 +413,7 @@ async function applicationStatus(job) {
     if (found && (found.app.status !== "applied" || !found.app.confirmation)) await saveApp(found, { ...(later ? {} : { status: "applied" }), confirmation: `email: ${conf.subject}` });
     return `Yes: ${job.company} confirmed it — “${conf.subject}” on ${when(conf.date)}.${found ? " It's marked applied." : ""}`;
   }
+  if (unsent) return `${none}Your Gmail has no confirmation from them either.${next}`;
   return `Not confirmed: there's no confirmation from ${job.company} in your Gmail ${/newer_than:14d/.test(confirmationQuery(job)) ? "from the last two weeks" : "since you submitted"}. If you submitted, the confirmation may still be on its way; I'll keep checking.${older ? ` (There is an earlier one, “${older.subject}” on ${when(older.date)}, from before this submit.)` : ""}`;
 }
 // Type the code into the page and press its button. The user already
@@ -559,6 +569,8 @@ const url = resume ? null : intents.applicationToOpen(text);
 // "Is my application complete?": answered from Gmail, in code. The model
 // answered without looking ("Gmail isn't connected") while it was.
 const checkAgain = /^\s*(?:please\s+|can you\s+|ok(?:ay)?,?\s+)?(?:check|look|try)(?: it| that)? (?:again|once more)\b|^\s*(?:re-?check|any (?:update|news|word)s?)\b/i.test(text) && !!ctx.applyingTo?.company
+  // "I just connected Gmail, please try again", after a check that couldn't run.
+  || /\b(?:re-?)?connect(?:ed)?\b/i.test(text) && /\b(?:again|agin|retry|check|now)\b/i.test(text) && !!ctx.applyingTo?.company && [...chatBefore].reverse().filter(m => m.role === "assistant").slice(0, 3).some(m => /I can't check/.test(m.text || ""))
   || DOUBLE_CHECK.test(text) && !!ctx.applyingTo?.company && APPLICATION_TALK.test(`${intents.lastAssistantText} ${text}`)
   || DOUBTS_MAIL.test(text) && !!ctx.applyingTo?.company && SAID_ABOUT_MAIL.test(intents.lastAssistantText) && APPLICATION_TALK.test(intents.lastAssistantText);
 // "I have submitted successfully, please check": their word marks it
@@ -566,9 +578,15 @@ const checkAgain = /^\s*(?:please\s+|can you\s+|ok(?:ay)?,?\s+)?(?:check|look|tr
 // the confirmation with the company's own query.
 if (s.reply == null && !resume && saysApplied(text)) {
   const done = intents.trackedJob(text, goals) || (ctx.applyingTo?.company ? { ...ctx.applyingTo } : null);
-  if (done?.company) {
+  // "I just submitted to Samsara, not Tekmetric", right after Muse sent
+  // Tekmetric's: own it, and don't mark either on a misunderstanding.
+  const sent = ctx.applyingTo?.submitted_at ? ctx.applyingTo : null;
+  if (sent?.company && done?.company && lower(sent.company) !== lower(done.company) && rejected(text, [sent.company]).length) {
+    msg.applyingTo = { company: done.company, role: done.role || "", url: done.url || "", goal_id: done.goal_id };
+    s.reply = `You're right, and I'm sorry: the application I sent was ${sent.company}${sent.role ? ` “${sent.role}”` : ""}, not ${done.company}. It can't be unsent from here. I haven't submitted anything to ${done.company}. Say “apply to ${done.company}” and I'll open it and fill it in. (If you sent ${done.company}'s yourself, say “I applied to ${done.company}”.)`;
+  } else if (done?.company) {
     const found = await appFor(done);
-    const status = await applicationStatus(done);
+    const status = await applicationStatus(done, { said: true });
     if (/^Not finished yet/.test(status)) s.reply = status;
     else {
       const after = await appFor(done);
@@ -605,7 +623,11 @@ if (another) {
   // on the current application (Toast waiting for its emailed code).
   s.reply = proposeNext(list);
 }
-if (intents.wantsToApply(text)) intents.setTailoredJobs(await ctx.docs());
+intents.setTailoredJobs(await ctx.docs());
+// A company Muse has no posting for: ask, and never carry on with the
+// application it was on (Dec 23: asked for Samsara, sent Tekmetric's).
+const stranger = s.reply == null && !resume && ctx.applyingTo?.company && intents.asksApply(text) && !isEmailRequest(text) ? unknownCompany(text, intents.companies()) : "";
+if (stranger) s.reply = `I don't have a posting for “${stranger}”, so I haven't opened or submitted anything. Paste its link${intents.companies().length ? `, or tell me if you mean one of these: ${intents.companies().slice(0, 6).join(", ")}` : ""}.`;
 // A link Muse opened (from its last message) is still a tracked job: its
 // tailored résumé, its tracker entry (Dec 15: Conviva's link went
 // straight to the page and got Toast's résumé).

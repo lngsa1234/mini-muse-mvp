@@ -26,3 +26,15 @@ test("a dead turn stops blocking once the platform's limit has passed", async ()
   await t.store.saveMessage(U, { ...dead, updatedAt: Date.now() - BUSY_WINDOW_MS - 1000 });
   assert.equal((await t.turn({ text: "hi" })).text, "Back.");
 });
+
+test("a slow “still working” save can't land after the final one (Dec 23: Muse refused messages for five minutes)", async () => {
+  const { setup, call, U } = await import("../testkit/agent.js");
+  const t = setup({ script: [{ tools: [call("ideas_list", {})] }, { text: "Done here." }] });
+  const save = t.store.saveMessage.bind(t.store);
+  // Saves made while the turn runs are slower than the last one.
+  t.store.saveMessage = async (u, m) => { const copy = JSON.parse(JSON.stringify(m)); await new Promise(r => setTimeout(r, m.live ? 60 : 1)); return save(u, copy); };
+  await t.turn({ text: "hello" });
+  await new Promise(r => setTimeout(r, 200));
+  const last = (await t.store.listChat(U)).at(-1);
+  assert.equal(last.live, false); assert.equal(last.text, "Done here.");
+});

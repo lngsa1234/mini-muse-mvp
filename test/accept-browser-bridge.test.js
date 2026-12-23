@@ -20,7 +20,7 @@ test("browser-bridge AC3: clicking Submit shows the filled form and a Submit now
   const ctx = relayCtx(); const cards = [];
   const h = { ask: async (_tool, card) => { cards.push(card); return true; }, act() {}, refusal: () => "refused" };
   await tool("browser_click").run({ selector: "#submit", description: "Submit application" }, ctx, h);
-  assert.equal(cards[0].heading, "Ready to submit this application?");
+  assert.equal(cards[0].heading, "Submit your application to Acme?");
   assert.equal(cards[0].yes, "Submit now");
   assert.deepEqual(ctx.sent, [["browser_click", { selector: "#submit", watch: true }]]);
 });
@@ -89,7 +89,7 @@ test("browser-bridge: 'Apply' that sends a filled form, or an extension that can
     const ctx = { sent: [], clientTool: async (name, input) => { if (name === "browser_describe") { if (!el) throw new Error("This page can't run browser_describe"); return el; } if (name === "browser_fields") return { title: "Apply – Acme", url: "https://boards.greenhouse.io/acme/jobs/1", fields: [{ selector: "#first", label: "First Name", type: "text", value: "Avery" }, { selector: "#email", label: "Email", type: "email", value: "avery@quinnmail.net" }] }; ctx.sent.push([name, input]); return {}; } };
     await tool("browser_click").run({ selector: "#go", description: "Apply" }, ctx, { ask: async (_t, c) => { cards.push(c); return false; }, refusal: () => "declined" });
     assert.equal(cards.length, 1);
-    assert.equal(cards[0].heading, "Ready to submit this application?");
+    assert.equal(cards[0].heading, "Submit your application to Acme?");
     assert.equal(ctx.sent.length, 0);
   }
 });

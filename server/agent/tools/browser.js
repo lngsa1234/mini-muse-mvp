@@ -7,7 +7,8 @@ import { masterResume } from "../../../public/js/features/library/rank.js";
 import { contactFromResume, cleanProfile } from "../../../public/js/features/jobs/profile.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
-import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
+import { looksLikeJobPage, pageName, jobFromPage } from "../../../public/js/agent/jobpage.js";
+import { mentions } from "../application-form.js";
 import { isPlaceholder, unanswered, tidyFields, requiredQuestions, checkboxGroup, boxesNamed, DELEGATE } from "../applicant.js";
 import { isCodeStep, codeField } from "../confirm.js";
 
@@ -105,6 +106,13 @@ export function submitSummary(form, selector, estimates = []) {
   if (missing.length) rows.push(["Still empty (required)", missing.join(", ")]);
   if (!all.length) rows.push(["Filled", "Nothing filled yet"]);
   return rows;
+}
+
+// The card's title names the company, read from the page itself: a card that said
+// "this application" got Tekmetric's sent for Samsara's (Dec 23).
+export function submitHeading(form, on) {
+  const company = on?.company && mentions(form, on.company) ? on.company : jobFromPage(form || {}).company;
+  return company ? `Submit your application to ${company}?` : "Ready to submit this application?";
 }
 
 export default {
@@ -248,7 +256,7 @@ export default {
         // never by the model) finishes that same application: no second card.
         const codeOnly = ctx.codeApproved === true && /verification code/i.test(String(description));
         const ok = codeOnly ? true : await h.ask("browser_click", submits
-          ? { heading: "Ready to submit this application?", rows: [...submitSummary(form, String(selector), ctx.estimates?.() || []), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
+          ? { heading: submitHeading(form, ctx.applyingNow?.() || ctx.applyingTo), rows: [...submitSummary(form, String(selector), ctx.estimates?.() || []), ["Check first", "Open the tab if you want to see the whole form"]], yes: "Submit now", summary: String(description) }
           : { heading: "Muse wants to click a button in your Chrome tab. Allow it?", rows: [["Action", String(description)]], yes: "Click button", summary: String(description) });
         if (ok !== true) return h.refusal(ok);
         const out = await relay(ctx, "browser_click", { selector: String(selector), watch: submits });

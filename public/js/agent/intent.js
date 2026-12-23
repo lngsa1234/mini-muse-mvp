@@ -33,7 +33,9 @@ const FORM_REQUEST = /\b(?:fill (?:in|out)|auto-?fill|submit (?:it|the|my|this|t
 // An explicit action ("fill in", "apply to", "submit it") still counts as applying.
 const APPLICATION_STATUS = /\b(?:went|go(?:ne)? through|status|check (?:on|whether|if)|did (?:i|it|they|my)|was (?:it|my)|have i|hear(?:d)? back|any (?:reply|replies|response|news|update)|confirm(?:ed|ation)?|received|track(?:ing)?)\b|\bis (?:it|the|my)\b[^?.]{0,50}\b(?:done|complete|completed|finished|submitted|through)\b/i;
 const APPLY_ACTION = /\b(?:apply (?:to|for|now)|fill (?:in|out|it)|submit (?:it|the|my|this)|start (?:the|my|an) application)\b/i;
-export const asksApplicationStatus = text => APPLICATION_STATUS.test(String(text || "")) && !APPLY_ACTION.test(String(text || ""));
+// "Can you check if you submitted the application to Samsara", "did you submit it?"
+const DID_YOU_SUBMIT = /\b(?:check|see|sure|know|tell me|confirm)\s+(?:if|whether|that)\s+(?:you|it|i|we|my)\b[^.?!]*\b(?:submit|sent|appl)|\b(?:did|have) (?:you|i|we)\b[^.?!]*\b(?:submit|sen[dt]|appl(?:y|ied))/i;
+export const asksApplicationStatus = text => DID_YOU_SUBMIT.test(String(text || "")) || APPLICATION_STATUS.test(String(text || "")) && !APPLY_ACTION.test(String(text || ""));
 
 // Links that are search or listing pages, or general job sites, never count as an application.
 const NOT_A_POSTING = /(?:indeed|linkedin|glassdoor|zippia|jooble|ziprecruiter|monster|builtin\w*|simplyhired|dice)\.com|\/search\b|[?&](?:q|query|keywords?)=/i;
