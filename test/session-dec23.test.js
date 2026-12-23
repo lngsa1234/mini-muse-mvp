@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setup, tailorsResume, U } from "../testkit/agent.js";
+import { makeIntents } from "../server/agent/runtime.js";
 import { runApp } from "../evals/engine/run-full-app.mjs";
 import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
 import { addToLog, keepApplications, withLog, repoWithLog, sentBefore, logGoal } from "../server/agent/job-log.js";
@@ -88,23 +89,39 @@ test("a résumé whose PDF glued “University2019” keeps its years, and lost 
   assert.match(lost.join("; "), /bachelor's degree is missing/); assert.match(lost.join("; "), /2008, 2006/);
 });
 
-test("Samsara: the posting's own Apply button is pressed, then the form that loads is filled", async () => {
+const CV = base.app.docs[0].text + "\nB.S. Computer Science, University of Texas, 2008\n";
+for (const said of ["Please proceed with 3", "please resubmit to Samsara", "submit to Samsara again", "apply to Samsara"])
+test(`Samsara, “${said}”: a bad tailored résumé is redone, Apply is pressed, and the form that loads is filled`, async () => {
   const url = "https://www.samsara.example/company/careers/roles/77";
-  const t = setup({ script: [{ text: "MODEL" }], repoSeed: { docs: [{ id: "cv", title: "Avery Quinn résumé", text: base.app.docs[0].text, t: 1 }] }, llm: llm(tailorsResume),
+  const t = setup({ script: [{ text: "MODEL" }], repoSeed: { docs: [{ id: "cv", title: "Avery Quinn résumé", text: CV, t: 1 }, { id: "bad", title: "Résumé — Samsara · Senior PM", text: CV.replace(/\nB\.S.*/, ""), t: 2 }] }, llm: llm(tailorsResume),
     services: { jobPosting: async () => ({ status: 200, json: { closed: false, title: "Senior PM", text: "Own the roadmap for connected products. ".repeat(20), facts: {} } }) } });
   await t.store.saveMessage(U, { id: "a1", role: "assistant", text: `1. [PM at Acme](https://acme.example/jobs/1)\n2. [PM at Beta](https://beta.example/jobs/2)\n3. [Senior PM at Samsara](${url})`, acts: [], t: 1 });
   const { answerWait } = await import("../server/agent/runtime.js");
   let open = false; const names = [];
   const emit = (n, d) => { if (n !== "client_tool") return; names.push(d.name);
     const page = { title: "Senior PM at Samsara", url, text: "Senior PM", buttons: open ? [{ text: "Submit application", selector: "#go", submits: true }] : [{ text: "Apply Now", selector: "#apply", submits: false }] };
-    const fields = [{ label: "Select region", selector: "#region", type: "select-one", value: "US" }, ...(open ? [{ label: "First Name", required: true, selector: "#f", type: "text", value: "" }, { label: "Email", required: true, selector: "#e", type: "text", value: "" }] : [])];
+    const fields = [{ label: "Select region", selector: "#region", type: "select-one", value: "US" }, ...(open ? [{ label: "First Name", required: true, selector: "#f", type: "text", value: "" }, { label: "Email", required: true, selector: "#e", type: "text", value: "" }, { label: "Resume/CV", required: true, selector: "#cv", type: "file", attached: "" }] : [])];
     const result = { browser_open: { opened: url }, browser_focus: { focused: url }, browser_snapshot: page, browser_fields: { title: page.title, url, page: {}, fields }, browser_describe: { text: "Apply Now", submits: false, opensApplication: true }, browser_fill: { filled: ["#f", "#e"], skipped: [], failed: [] } }[d.name] || { clicked: d.input.selector };
     if (d.name === "browser_click") open = true;
     setTimeout(() => answerWait(t.store, U, d.waitId, { result }), 30); };
   const { runTurn } = await import("../server/agent/runtime.js");
-  await runTurn({ userId: U, input: { tz: "America/Detroit", text: "Please proceed with 3" }, deps: t.deps, emit });
+  await runTurn({ userId: U, input: { tz: "America/Detroit", text: said }, deps: t.deps, emit });
+  const tailored = (await t.repo.listDocs()).filter(d => /Samsara/.test(d.title));
+  assert.equal(tailored.length, 2, "written again, and the old one kept");
+  assert.ok(tailored.some(d => /B\.S\./.test(d.text)));
   const at = names.indexOf("browser_click");
   assert.ok(at > 0 && names.indexOf("browser_fill") > at, names.join(","));
+});
+
+test("a job named from Muse's own list, titled as in the real chat", () => {
+  const list = "1. **[Applied Product Manager, AI Agents - Remote - DC; Remote - NYC; Remote - SF Bay Area at Samsara](https://job-boards.greenhouse.io/samsara/jobs/8439071)**  \n   - **Fit Score:** 64/100\n\n2. **[Staff Software Engineer – AI-Native Development at Simspace Corporation](https://jobs.ashbyhq.com/simspace/1)**";
+  const it = makeIntents([{ role: "assistant", text: list }, { role: "assistant", text: "You can apply through the [Samsara job posting](https://www.samsara.com/company/careers/roles/8439071)." }]);
+  const job = it.trackedJob("please resubmit to Samsara", []);
+  assert.deepEqual([job.company, job.role, job.url], ["Samsara", "Applied Product Manager, AI Agents", "https://job-boards.greenhouse.io/samsara/jobs/8439071"]);
+  assert.equal(it.wantsToApply("can you resubmit the application to Samsara"), true);
+  assert.equal(it.wantsToApply("submit to Samsara"), true);
+  assert.equal(it.jobInChat("Simspace Corporation").role, "Staff Software Engineer – AI-Native Development");
+  assert.equal(it.jobInChat("tell me a joke"), null);
 });
 
 test("the log reads as applications, not as a goal, and deleting a goal keeps what was applied to", async () => {

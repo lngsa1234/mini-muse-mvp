@@ -24,6 +24,7 @@ import { LOG_ID } from "./job-log.js";
 import { ANSWER_PREFIX } from "./applicant.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { findResume } from "./tools/jobs.js";
+import { lostFacts } from "../../public/js/features/jobs/tailor.js";
 import { isTailored } from "../../public/js/features/library/rank.js";
 import { looksLikeJobPage, pageName, jobFromPage } from "../../public/js/agent/jobpage.js";
 import { forUser, filledEnough, isApplicationForm, openQuestions, picksFromList, requiredEmpty, stillEmpty, missingQuestions, resumeTexts, DOUBLE_CHECK, DOUBTS_MAIL, SAID_ABOUT_MAIL, APPLICATION_TALK, boardGuesses, mentions, resumeUpload, pickResume, submitButton, sameUrl, saidWithAnswers, tailoredDoc, USE_ORIGINAL } from "./application-form.js";
@@ -84,9 +85,13 @@ async function closed(job) {
 async function ensureTailored(job, page) {
   if (!tool("tailor_resume") || s.original || !job?.company) return "";
   const docs = await ctx.docs();
-  if (tailoredDoc(docs, job)) { if (!page) await setStep(job, "tailored"); return ""; }
+  // One that lost a degree or its years (Samsara's, Dec 23) is written again,
+  // once; the old document stays in the Library, and the newest is attached.
+  const have = tailoredDoc(docs, job), mine = findResume(docs);
+  const redo = !!have && !!mine && mine.id !== have.id && docs.filter(d => d.title === have.title).length === 1 && lostFacts(have.text, mine.text).length > 0;
+  if (have && !redo) { if (!page) await setStep(job, "tailored"); return ""; }
   // Drafted before this step existed: that application already has its résumé.
-  if (job.status !== "saved" || !findResume(docs)) return "";
+  if (!redo && (job.status !== "saved" || !mine)) return "";
   const before = msg.text;
   msg.text = `Tailoring your résumé for ${job.company}…`; show();
   try {
@@ -605,7 +610,7 @@ if (intents.wantsToApply(text)) intents.setTailoredJobs(await ctx.docs());
 // tailored résumé, its tracker entry (Dec 15: Conviva's link went
 // straight to the page and got Toast's résumé).
 const tracked = !another && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
-const byUrl = url ? jobAt(url) : null;
+const byUrl = url ? jobAt(url) || intents.jobInChat("", url) : null;
 const job = url ? (byUrl || (tracked && (sameUrl(tracked.url, url) || !tracked.url) ? tracked : null)) : tracked;
 // "Not interested", and now the user asks to apply: it's back on.
 if (job?.status === "skipped") {

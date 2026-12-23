@@ -155,7 +155,7 @@ export function focusGoals(goals, lastAssistantText) {
 
 // "Please submit application to Conviva", "apply to Via": a request to apply
 // when it names a job on the tracker (Dec 15: Conviva's went to the model).
-const APPLY_TO = /\b(?:submit|send|complete|finish|start)\s+(?:an?\s+|the\s+|my\s+)?(?:job\s+)?application\b|\bapply\s+(?:to|for|at|with)\b|\bapplication\s+(?:to|for|at)\b/i;
+const APPLY_TO = /\b(?:submit|send|complete|finish|start)\s+(?:an?\s+|the\s+|my\s+)?(?:job\s+)?application\b|\bapply\s+(?:to|for|at|with)\b|\bapplication\s+(?:to|for|at)\b|\bsubmit\s+(?:again\s+)?(?:to|for|at)\b/i;
 
 export function makeIntents(chatBefore, goals = []) {
   // The newest assistant message with text (the one a short "yes" answers).
@@ -185,7 +185,7 @@ export function makeIntents(chatBefore, goals = []) {
   // résumé", or "continue" carry on with it.
   const lastMsg = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text), progress = lastMsg?.applyingTo?.progress;
   const carriesOn = message => !!progress && !!(waitingAnswer(message, lastMsg) || (/tailor/.test(progress.reason || "") && USE_ORIGINAL.test(message)) || (CONTINUE.test(message) && ["form_open", "needs_answers", "ready", "blocked"].includes(progress.step)));
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message) || !!pickedPosting(message) || (APPLY_TO.test(message) && namesTracked(message) && !/^\s*(?:should|which|what|why|is|are|do|does|would|how|when)\b/i.test(message)) || answersForm(message) || carriesOn(message));
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message) || !!pickedPosting(message) || (APPLY_TO.test(message) && (namesTracked(message) || !!jobInChat(message)) && !/^\s*(?:should|which|what|why|is|are|do|does|would|how|when)\b/i.test(message)) || answersForm(message) || carriesOn(message));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");
@@ -216,6 +216,19 @@ export function makeIntents(chatBefore, goals = []) {
   // tracked or not: the user may name one that was never saved as an application.
   let tailoredJobs = [];
   const setTailoredJobs = docs => { tailoredJobs = (docs || []).map(d => String(d.title || "").match(/^R[ée]sum[ée]\s*[—–]\s*([^·]+?)\s*·\s*(.+)$/)).filter(Boolean).map(m => ({ company: m[1].trim(), role: m[2].trim() })); };
+  // The posting Muse gave for a company the user names, from this chat: an
+  // application it went to, else a link in a list ("[Senior PM at Samsara](…)").
+  // Untracked jobs had no link, so "apply to Samsara" went nowhere (Dec 23).
+  function jobInChat(text, link) {
+    const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""), said = c => n(c).length >= 3 && n(text).includes(n(c));
+    const muse = [...chatBefore].reverse().filter(m => m.role === "assistant");
+    for (const m of muse) for (const [, label, url] of String(m.text || "").matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)) {
+      const [, role, company] = label.match(/^(.+)\s+(?:at|@)\s+(.+)$/) || [];
+      if (company && (link ? sameUrl(url, link) : said(company))) return { company: company.trim(), role: role.replace(/\s+[-–—(]\s*(?:remote|hybrid|on-?site)\b.*$/i, "").trim(), url, status: "saved", untracked: true };
+    }
+    const at = muse.map(m => m.applyingTo).find(a => a?.url && a.company && (link ? sameUrl(a.url, link) : said(a.company)));
+    return at ? { company: at.company, role: at.role || "", url: at.url, status: "saved", untracked: true } : null;
+  }
   function trackedJob(text, goals) {
     text = pickedJob(text) || text;
     const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -230,6 +243,8 @@ export function makeIntents(chatBefore, goals = []) {
     const named = all.filter(a => has(text, a)).sort((x, y) => open(x) - open(y));
     if (!named.length) {
       const fromCv = tailoredJobs.find(j => norm(j.company).length >= 3 && norm(text).includes(norm(j.company)));
+      const listed = jobInChat(text);
+      if (listed) return listed;
       if (fromCv) return { ...fromCv, url: "", status: "drafted", untracked: true };
     }
     if (named.length) return /\breapply\b|\bapply again\b|didn'?t go through/i.test(text) ? { ...named[0], status: "drafted" } : named[0];
@@ -274,7 +289,7 @@ export function makeIntents(chatBefore, goals = []) {
   // right after Muse said the form is ready to submit.
   const wantsToSubmit = message => wantsToApply(message) && (/\bsubmit\b/i.test(message) || (isAffirmation(message) && /\bsubmit\b/i.test(lastAssistantText)));
 
-  return { lastAssistantText, documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, planningRequest, trackedJob, wantsToSubmit, setTailoredJobs, tailoredFor: page => tailoredJobs.find(j => { const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return n(j.role).length > 8 && (n(page?.title).includes(n(j.role)) || n(j.role).includes(n(page?.title).slice(0, 40))); }) || null };
+  return { lastAssistantText, documentVerificationStep, jobResearchStep, applicationToOpen, wantsToApply, jobInChat, planningRequest, trackedJob, wantsToSubmit, setTailoredJobs, tailoredFor: page => tailoredJobs.find(j => { const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return n(j.role).length > 8 && (n(page?.title).includes(n(j.role)) || n(j.role).includes(n(page?.title).slice(0, 40))); }) || null };
 }
 
 function documentCompletionReply(v) {
