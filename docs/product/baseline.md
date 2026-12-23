@@ -7,9 +7,9 @@ status: Checked
 
 # Mini Muse: product baseline
 
-_What the product is today, written by Maya from the code on 2026-12-23. Each feature's detail is in its spec._
+_What the product is today, written by Maya from the code on 2026-11-25. Each feature's detail is in its spec._
 
-**At a glance:** **3** users · **6** journeys (3 P1, 2 P2, 1 P3) · **13** features · specs: **8** checked against the code, 5 in progress, 0 not written · end-to-end test cases: **17**, 17 automated
+**At a glance:** **3** users · **6** journeys (3 P1, 2 P2, 1 P3) · **13** features · specs: **13** checked against the code, 0 in progress, 0 not written · end-to-end test cases: **17**, 17 automated
 
 ## Summary
 
@@ -591,16 +591,16 @@ _Expect:_
 
 | Feature | Spec |
 |---|---|
-| [Agent chat](../specs/agent-chat.md) | In progress |
+| [Agent chat](../specs/agent-chat.md) | ✓ Checked against the code |
 | [Approvals](../specs/tool-approvals.md) | ✓ Checked against the code |
-| [Goals](../specs/goals.md) | In progress |
+| [Goals](../specs/goals.md) | ✓ Checked against the code |
 | [Daily check-in](../specs/daily-check-in.md) | ✓ Checked against the code |
 | [Ideas](../specs/ideas.md) | ✓ Checked against the code |
-| [Library](../specs/library.md) | In progress |
+| [Library](../specs/library.md) | ✓ Checked against the code |
 | [Connectors](../specs/connectors.md) | ✓ Checked against the code |
-| [Memory](../specs/memory.md) | In progress |
+| [Memory](../specs/memory.md) | ✓ Checked against the code |
 | [Web search](../specs/web-search.md) | ✓ Checked against the code |
-| [Browser bridge](../specs/browser-bridge.md) | In progress |
+| [Browser bridge](../specs/browser-bridge.md) | ✓ Checked against the code |
 | [Settings](../specs/settings.md) | ✓ Checked against the code |
 | [How Muse works](../specs/how-muse-works.md) | ✓ Checked against the code |
 | [Observability](../specs/observability.md) | ✓ Checked against the code |

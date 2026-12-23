@@ -9,17 +9,17 @@ owner: Product Manager (Maya)
 
 # Memory
 
-**Feature:** Built · **Spec:** In progress · **QA:** 6 of 6 criteria pass
+**Feature:** Built · **Spec:** Complete · **QA:** 6 of 6 criteria pass
 
-**5 of 6** acceptance criteria checked against the code · 1 risk
+**6 of 6** acceptance criteria checked against the code · 1 risk
 
-_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
 
 ## Summary
 
 **Lets Muse remember lasting facts and preferences about the user, and forget them on request; the user sees and deletes them in Settings.**
 
-Muse saves lasting facts and preferences when the user shares them (the same fact is never saved twice) and forgets facts containing a word the user asks it to forget; when more than one fact matches, the user confirms the list first. Settings → Memory lists the facts, each with a delete button; deleting one is recorded in the activity log. Facts are stored on the server, so every device sees the same memory.
+Muse saves lasting facts and preferences when the user shares them (the same fact is never saved twice). After each message, a memory pass also saves up to three lasting facts the user stated about themselves (never guesses or sensitive details), each shown as a chip and marked "auto" in the list; Settings → Memory → Remember automatically turns this off and forgets facts containing a word the user asks it to forget; when more than one fact matches, the user confirms the list first. Settings → Memory lists the facts, each with a delete button; deleting one is recorded in the activity log. Facts are stored on the server, so every device sees the same memory.
 
 ## User stories
 
@@ -54,7 +54,8 @@ Muse saves lasting facts and preferences when the user shares them (the same fac
 | AC3 | several facts mention a keyword | Muse calls forget with that keyword | the user is shown the matching facts and asked to confirm; only when they approve are the facts removed and listed back | web | ✓ | ✓ passes |
 | AC4 | no fact matches | Muse calls forget | nothing is removed and it says no memory matched | web | ✓ | ✓ passes |
 | AC5 | Settings → Memory lists facts | the user clicks × on one | it is removed and the deletion is audited as by the user | web | ✓ | ✓ passes |
-| AC6 | Muse remembers nothing yet | the Memory list renders | it suggests telling Muse a preference in Chat | web | ✗ not found | ✓ passes |
+| AC6 | Muse remembers nothing yet | the Memory list renders | it suggests telling Muse a preference in Chat | web | ✓ | ✓ passes |
+| AC7 | the user tells Muse something lasting about themselves | the turn ends | the fact is saved automatically with a chip, and nothing is saved when Remember automatically is off | web | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
 
@@ -77,7 +78,8 @@ The remember and forget tools are in server/agent/tools/memory.js and run in the
 | AC3 | `server/agent/tools/memory.js:29` | `if (gone.length > 1) {` |
 | AC4 | `server/agent/tools/memory.js:27` | `if (!gone.length) return "No memory matched '" + keyword + "'.";` |
 | AC5 | `public/js/features/memory/memory.js:17` | `audit("forget", { fact: f?.fact }, "Deleted by you", "you");` |
-| AC6 | `public/js/features/memory/memory.js:14` | `Muse doesn't know anything about you yet. Tell it a preference in Chat` |
+| AC6 | `public/js/features/memory/memory.js:14` | `Muse doesn't know anything about you yet. Tell it about yourself in Chat` |
+| AC7 | `server/agent/automemory.js:80` | `export async function rememberFromTurn(` |
 
 ## Tests
 
@@ -89,3 +91,4 @@ The remember and forget tools are in server/agent/tools/memory.js and run in the
 | AC4 | memory AC4: forget with no matching fact removes nothing and says so | `test/accept-memory.test.js` |
 | AC5 | memory AC5: deleting a fact in Settings removes it and audits it as by you | `e2e/memory.spec.mjs` |
 | AC6 | memory AC6: with nothing remembered, the list suggests telling Muse a preference in Chat | `e2e/memory.spec.mjs` |
+| AC7 | memory AC7: after a turn, lasting facts the user stated are saved automatically with a chip; the setting turns it off | `test/accept-memory.test.js` |

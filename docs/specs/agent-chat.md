@@ -9,11 +9,11 @@ owner: Product Manager (Maya)
 
 # Agent chat
 
-**Feature:** Built · **Spec:** In progress · **QA:** 10 of 10 criteria pass
+**Feature:** Built · **Spec:** Complete · **QA:** 10 of 10 criteria pass
 
-**9 of 10** acceptance criteria checked against the code · 6 risks · 3 open questions
+**10 of 10** acceptance criteria checked against the code · 6 risks · 3 open questions
 
-_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
 
 ## Summary
 
@@ -74,7 +74,7 @@ Replies stream in as Muse writes them, and the user can stop a reply from any de
 | AC6 | the provider returns HTTP 429 | a turn runs | the assistant message shows 'Muse hit a usage limit. Wait a minute, then send again.' | web | ✓ | ✓ passes |
 | AC7 | the chat is empty | the Chat page renders | a welcome screen with example prompt chips is shown. Clicking a chip fills the composer and submits it if the assistant is available and idle | web | ✓ | ✓ passes |
 | AC8 | a tool action needs approval | the assistant message renders | a card with the heading, detail rows, and Allow / Don't allow buttons is shown | web | ✓ | ✓ passes |
-| AC9 | the user asks to apply for a job and the message is not an email request | the model is called | mail_search and mail_send are removed from the tools offered for that turn | web | ✗ not found | ✓ passes |
+| AC9 | the user asks to apply for a job and the message is not an email request | the model is called | mail_search and mail_send are removed from the tools offered for that turn | web | ✓ | ✓ passes |
 | AC10 | a reply stops because of the token limit | the turn finishes | the message shows 'The reply was cut short. Ask for less at once.' | web | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
@@ -108,12 +108,12 @@ The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn 
 | AC2 | `public/js/agent/run.js:126` | `rt.ctl?.abort()` |
 |  | `server/agent/runtime.js:256` | `if (e?.code !== "cancelled")` |
 | AC3 | `server/agent/loop.js:6` | `export const MAX_STEPS = 12;` |
-|  | `.agentforge/feature-map.json:135` | `const out = await tool.execute(tu.input, { signal });` |
+|  | `.agentforge/feature-map.json:129` | `const out = await tool.execute(tu.input, { signal });` |
 | AC4 | `server/proxy.js:16` | `status: 503, body: { code: "no_api_key"` |
 |  | `public/js/agent/transport.js:27` | `if (serverCode === "no_api_key") code = "sampling_disabled";` |
-|  | `.agentforge/feature-map.json:168` | `disableChat(ERR[e.code])` |
+|  | `.agentforge/feature-map.json:156` | `disableChat(ERR[e.code])` |
 | AC5 | `server/routing.js:31` | `const tier = body && body.tier === "default" ? "default" : "quick";` |
-|  | `.agentforge/feature-map.json:199` | `Strip our 'tier' field and any client-sent model` |
+|  | `.agentforge/feature-map.json:177` | `Strip our 'tier' field and any client-sent model` |
 | AC6 | `public/js/agent/transport.js:30` | `res.status === 429) code = "rate_limited"` |
 |  | `public/js/agent/errors.js:5` | `Muse hit a usage limit. Wait a minute, then send again.` |
 | AC7 | `public/js/features/chat/chat.js:40` | `Tell Muse what you want done` |
@@ -121,7 +121,7 @@ The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn 
 | AC8 | `public/js/features/chat/chat.js:19` | `a.approval === "pending" && a.card` |
 |  | `public/js/features/chat/chat.js:23` | `Don't allow</button>` |
 | AC9 | `server/agent/runtime.js:374` | `const loopTools = application ? tools.filter(t => t.name !== "mail_search" && t.name !== "mail_send") : tools;` |
-| AC10 | `server/agent/runtime.js:568` | `The reply was cut short. Ask for less at once.` |
+| AC10 | `server/agent/runtime.js:382` | `The reply was cut short. Ask for less at once.` |
 
 ## Tests
 

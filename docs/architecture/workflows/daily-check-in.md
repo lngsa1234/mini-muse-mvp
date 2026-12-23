@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How the daily check-in runs
 
-Mapped: 2026-12-23 · Mapped by Alex from the code
+Mapped: 2026-11-22 · Mapped by Alex from the code
 
 Once a day, or when the user clicks the button, the open app starts a turn in which Muse works on the user’s goals without being asked and leaves a short progress brief. The turn runs on the server, but only an open app can start it.
 

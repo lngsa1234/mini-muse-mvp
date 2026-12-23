@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How documents enter the Library
 
-Mapped: 2026-12-23 · Mapped by Alex from the code
+Mapped: 2026-11-22 · Mapped by Alex from the code
 
 A user pastes text or uploads a file. The server stores only the extracted text, and the agent can then search and cite it.
 

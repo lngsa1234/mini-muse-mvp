@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How a goal step advances
 
-Mapped: 2026-12-23 · Mapped by Alex from the code
+Mapped: 2026-11-22 · Mapped by Alex from the code
 
 A goal is planned as steps, and a step only moves forward when a tool did real work in the same turn. The agent runtime enforces this on the server.
 

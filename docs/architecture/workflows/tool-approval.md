@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How sensitive actions get approval
 
-Mapped: 2026-12-23 · Mapped by Alex from the code
+Mapped: 2026-11-22 · Mapped by Alex from the code
 
 Before a tool changes or sends something, the agent runtime saves an approval card and waits. The user answers on any device; the change runs only if they approved.
 

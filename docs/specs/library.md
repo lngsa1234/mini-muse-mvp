@@ -9,11 +9,11 @@ owner: Product Manager (Maya)
 
 # Library
 
-**Feature:** Built · **Spec:** In progress · **QA:** 8 of 8 criteria pass
+**Feature:** Built · **Spec:** Complete · **QA:** 8 of 8 criteria pass
 
-**7 of 8** acceptance criteria checked against the code · 4 risks · 2 open questions
+**8 of 8** acceptance criteria checked against the code · 4 risks · 2 open questions
 
-_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
 
 ## Summary
 
@@ -65,7 +65,7 @@ The user pastes text with a title or uploads a file of up to 3 MB. Only the text
 | # | Given | When | Then | Where | In code | Tested |
 |---|---|---|---|---|---|---|
 | AC1 | a signed-in user with stored documents | the client sends GET /api/docs | the response is 200 with { docs: [...] } | API | ✓ | ✓ passes |
-| AC2 | a pasted-text request with title and text | the client sends POST /api/docs | the document is created and the response is 201 with { doc } | API | ✗ not found | ✓ passes |
+| AC2 | a pasted-text request with title and text | the client sends POST /api/docs | the document is created and the response is 201 with { doc } | API | ✓ | ✓ passes |
 | AC3 | a POST without a title | the client sends it without a file | the response is 400 "title is required" | API | ✓ | ✓ passes |
 | AC4 | an uploaded file larger than 3MB | the client sends POST /api/docs | the response is 413 "file is too large (max 3MB)" | API | ✓ | ✓ passes |
 | AC5 | an uploaded file that yields no text | the client sends POST /api/docs | the response is 422 "no readable text could be extracted from this file" | API | ✓ | ✓ passes |

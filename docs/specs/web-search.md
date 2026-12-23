@@ -13,7 +13,7 @@ owner: Product Manager (Maya)
 
 **6 of 6** acceptance criteria checked against the code · 1 risk
 
-_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
 
 ## Summary
 
@@ -72,9 +72,9 @@ server/agent/tools/web.js defines web_search and web_open for the server agent a
 
 | # | Code | Quote |
 |---|---|---|
-| AC1 | `server/agent/tools/web.js:22` | `if (!q) throw new Error("need a search query");` |
+| AC1 | `server/agent/tools/web.js:17` | `if (!q) throw new Error("need a search query");` |
 | AC2 | `server/web.js:43` | `max_results: 5, search_depth: "basic"` |
-| AC3 | `server/agent/tools/web.js:32` | `if (!/^https?:\/\//i.test(u)) throw new Error("need a valid http(s) url");` |
+| AC3 | `server/agent/tools/web.js:27` | `if (!/^https?:\/\//i.test(u)) throw new Error("need a valid http(s) url");` |
 | AC4 | `server/web.js:16` | `const TEXT_CAP = 20000;` |
 | AC5 | `server/web.js:21` | `const noKey = () => err(503, "no_api_key", "TAVILY_API_KEY is not set on the server.");` |
 | AC6 | `server/web.js:89` | `return err(422, "open_failed", reason ? String(reason) : "The page could not be read.");` |

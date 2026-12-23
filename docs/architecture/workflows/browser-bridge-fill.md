@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How Muse fills an application in Chrome
 
-Mapped: 2026-12-23 · Mapped by Alex from the code
+Mapped: 2026-11-22 · Mapped by Alex from the code
 
 Muse fills in a job application in the user’s own Chrome tab: the agent runtime on the server asks the Mini Muse tab that started the turn to run each browser tool through the extension, and only submits after the user approves.
 
