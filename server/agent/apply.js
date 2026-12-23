@@ -19,6 +19,7 @@ import { isEmailRequest, asksApplicationStatus } from "../../public/js/agent/int
 import { requiredQuestions, checkboxGroup, groupAnswers, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, unanswered, answersNumbered } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
+import { ERR } from "../../public/js/agent/errors.js";
 import { findResume } from "./tools/jobs.js";
 import { isTailored } from "../../public/js/features/library/rank.js";
 import { looksLikeJobPage, pageName, jobFromPage } from "../../public/js/agent/jobpage.js";
@@ -94,9 +95,10 @@ async function ensureTailored(job, page) {
     const why = String(e?.message || e);
     if (/posting is closed/i.test(why)) return closed(job);
     // The posting couldn't be read from its link: try again from the open page.
-    if (!page && !/usable tailored|valid JSON/i.test(why)) return "";
+    const busy = ["no_credits", "rate_limited"].includes(e?.code) ? ERR[e.code] : "";
+    if (!page && !busy && !/usable tailored|valid JSON/i.test(why)) return "";
     await setStep(job, "blocked", { reason: "couldn't tailor the résumé" });
-    return `I couldn't tailor your résumé for ${job.company}${job.role ? ` “${job.role}”` : ""}, so I haven't filled anything in. Say “try again”, or “use my original résumé” and I'll apply with that one.`;
+    return `I couldn't tailor your résumé for ${job.company}${job.role ? ` “${job.role}”` : ""}, so I haven't filled anything in.${busy ? ` ${busy}` : ""} Say “try again”, or “use my original résumé” and I'll apply with that one.`;
   } finally { msg.text = before; }
 }
 // Fill the open application form from what Muse knows, in code: attach the

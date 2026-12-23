@@ -8,6 +8,7 @@ import { answerWait, makeIntents } from "../server/agent/runtime.js";
 import { waitingAnswer, tailoredDoc, pickResume } from "../server/agent/application-form.js";
 import { proposeNext, nextJobs, alreadyDecided } from "../server/agent/shortlist.js";
 import { findJobs } from "../server/agent/findjobs.js";
+import { LlmError, errorCode } from "../server/agent/llm.js";
 import { fakeChrome } from "../evals/engine/run-full-app.mjs";
 import { applyLabel, normApplication, nextStatus, upsertApplication } from "../public/js/features/goals/model.js";
 
@@ -100,6 +101,16 @@ test("tailoring failed: Muse asks, never attaches the original silently; 'use my
   assert.match(w.chrome.state.form.fields.find(f => f.selector === "#resume").attached, /^Avery Quinn Resume.*\.pdf$/);
   assert.equal(w.app().apply.original, true);
   assert.equal(w.t.repo.data.docs.length, 1);
+});
+
+test("out of OpenAI credits: the reply says so instead of a bare failure", async () => {
+  assert.equal(errorCode(429, "You have no credits remaining. Add credits to continue"), "no_credits");
+  assert.equal(errorCode(429, "Rate limit reached for gpt-4o"), "rate_limited");
+  const w = world();
+  w.t.llm.json = async () => { throw new LlmError("You have no credits remaining.", "no_credits", 429); };
+  const msg = await w.say("apply to Motive");
+  assert.match(msg.text, /couldn't tailor your résumé for Motive.*out of credits/);
+  assert.deepEqual(w.names, []);
 });
 
 test("a link that isn't on the tracker gets a tailored résumé too, and is tracked", async () => {

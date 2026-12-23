@@ -26,7 +26,7 @@ export function errorCode(status, message = "") {
   if (status === 503) return "sampling_disabled";
   if (status === 401) return "session_expired";
   if (status === 403) return "not_granted";
-  if (status === 429) return "rate_limited";
+  if (status === 429) return /credit|quota|billing/i.test(message) ? "no_credits" : "rate_limited";
   if (status === 400 && /too long|max.*token|exceed|context length/i.test(message)) return "prompt_too_large";
   if (status === 400) return "refused";
   return "upstream_error";
