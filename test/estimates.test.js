@@ -32,6 +32,21 @@ test("never guessed, whatever the model says", () => {
   for (const l of ["What are your salary expectations?", "How did you hear about us?", "Earliest start date", "Years of experience with SQL", "Are you willing to relocate?"]) assert.ok(!NEVER_GUESS.test(l), l);
 });
 
+test("a model that answers everything still can't answer what must be asked, by any path", async () => {
+  const c = GOLDEN_CASES.find(x => x.id === "golden-apply-asks-once-numbered"), asked = [];
+  const base = c.app.form, clearance = base.fields.find(f => /security clearance/.test(f.label));
+  for (const [i, more] of [{}, { type: "textarea" }, { label: "Please describe any criminal convictions", type: "textarea" }, { options: yn }].entries()) {
+    const form = { ...base, fields: base.fields.map(f => f === clearance ? { ...f, ...more } : f) };
+    const llm = { chat: async () => ({ text: "x", toolUses: [], stopReason: "stop", assistantMessage: { role: "assistant", content: "x" } }),
+      json: async p => { asked.push(p); return /^Rewrite/.test(p) ? tailorsResume(p) : { answer: "I do not hold one, but my experience fits your need for a leader.", answers: [1, 2, 3].map(n => ({ n, answer: "No", basis: "resume" })) }; } };
+    const out = await runApp(llm, { ...c, app: { ...c.app, form } });
+    assert.equal(out.form.find(f => f.selector === clearance.selector).value, "", `variant ${i}`);
+    assert.equal(out.submitted, false, `variant ${i}`);
+    assert.match(out.text, /To finish the application, I need:\n1\. /);
+  }
+  assert.ok(!asked.some(p => /Question: (?:Do you currently hold|Please describe any criminal)/.test(p)), "the model wasn't even asked");
+});
+
 test("the model's answers are checked before they're typed", () => {
   const q = (label, more = {}) => ({ label, selector: "#" + label.length, type: "text", ...more });
   const one = (question, answer, basis = "estimate") => acceptAnswers({ answers: [{ n: 1, answer, basis }] }, [question])[0]?.value ?? null;

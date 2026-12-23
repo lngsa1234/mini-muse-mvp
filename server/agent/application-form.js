@@ -4,6 +4,7 @@
  */
 import { isResumeTitle } from "../../public/js/features/jobs/tailor.js";
 import { looksLikeResume, isTailored } from "../../public/js/features/library/rank.js";
+import { NEVER_GUESS } from "./estimates.js";
 import { requiredQuestions, sameQuestion, expandAnswers } from "./applicant.js";
 
 // Tool errors carry notes for the model ("Don't retry browser tools this turn…").
@@ -27,7 +28,10 @@ export function filledEnough(form) {
 // Required fields the form still needs (sensitive ones are the user's anyway).
 // Required questions Muse can draft an answer to ("What about Motive makes it
 // an appealing place to work?"), not facts only the user knows.
-export const openQuestions = form => requiredQuestions(form).filter(q => !q.group && !q.options && (q.type === "textarea" || /\?\s*$/.test(q.label || ""))
+// Never a fact Muse mustn't guess, nor a yes/no question: drafted as prose, "Do
+// you hold a security clearance?" got an invented "I do not…" (evals, Dec 23).
+const YES_NO = /^\s*(?:are|is|do|does|did|have|has|had|will|would|can|could|may|were|was)\b/i;
+export const openQuestions = form => requiredQuestions(form).filter(q => !q.group && !NEVER_GUESS.test(q.label || "") && !YES_NO.test(q.label || "") && !q.options && (q.type === "textarea" || /\?\s*$/.test(q.label || ""))
   && !/hear about|referr|salary|compensation|pay\b|start date|notice period|available|relocat|visa|sponsor|authori[sz]ed|years of experience|gpa|date of birth|address/i.test(q.label || "")).map(q => q.label);
 // A form that asks for the applicant's own details (not a search box or a sign-in).
 export const isApplicationForm = form => (form?.fields || []).filter(f => /\b(?:first name|last name|full name|e-?mail|phone|r[ée]sum[ée]|cv)\b/i.test(f.label || "")).length >= 2;
