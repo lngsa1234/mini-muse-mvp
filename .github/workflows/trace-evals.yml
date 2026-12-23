@@ -6,6 +6,8 @@ name: Trace evals
 # a PR. Every run is saved to the eval scoreboard (the Evals page in the app),
 # where you can also agree or disagree with each grade to spot-check the judge.
 # Turns already on the scoreboard are skipped.
+# Real conversations hold personal details: the results go to the database only.
+# Don't upload them as an artifact or print them in the log.
 # Needs the DATABASE_URL and OPENAI_API_KEY repository secrets.
 on:
   schedule:
@@ -50,9 +52,3 @@ jobs:
         run: |
           SINCE=$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)
           { echo '```'; npm run --silent evals:traces -- --since "$SINCE" --limit 200 2>&1; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always() && steps.keys.outputs.present == 'true'
-        with:
-          name: trace-grades
-          path: evals/out/trace-grades-*.json
-          if-no-files-found: ignore

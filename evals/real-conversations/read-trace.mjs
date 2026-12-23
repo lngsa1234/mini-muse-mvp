@@ -50,4 +50,17 @@ export function toTrajectory({ trace, spans }, { chat = [] } = {}) {
   };
 }
 
+// One graded turn, for the terminal. quiet (GitHub Actions): the verdict, trace
+// id and tool names only, nothing the user or Muse wrote.
+export function gradeLines(t, g, { quiet = false } = {}) {
+  const pass = g.verdict === "pass", path = toolPath(t).join(" → ") || "no tools", floors = g.failedFloors?.length ? `below the floor on: ${g.failedFloors.join(", ")}` : "";
+  const head = `${pass ? "PASS" : "FAIL"}  ${String(t.traceId).slice(0, 12)}`;
+  if (quiet) return [`${head}  [${path}]${!pass && floors ? `  (${floors})` : ""}`];
+  const out = [`${head}  ${JSON.stringify((t.prompt || "(check-in)").slice(0, 70))}   [${path}]`];
+  if (pass) return out;
+  out.push(`      ${g.summary}${floors ? `  (${floors})` : ""}`, ...(g.issues || []).map(i => `      step ${i.step ?? "?"}: ${i.problem}`));
+  if (g.expectedPath?.length) out.push(`      expected: ${g.expectedPath.join(" → ")}`);
+  return out;
+}
+
 export const toolPath = t => t.steps.filter(s => s.type === "tool").map(s => s.name);

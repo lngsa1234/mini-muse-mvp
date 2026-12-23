@@ -10,7 +10,7 @@
  * Needs DATABASE_URL and OPENAI_API_KEY. The judge runs on the Default tier
  * (OPENAI_JUDGE_MODEL overrides the model).
  *
- * Writes evals/out/trace-grades-<time>.json and prints the pass rate, the
+ * Run locally (not in CI), writes evals/out/trace-grades-<time>.json and prints the pass rate, the
  * average score per dimension and every failing turn with the judge's reasons.
  * Expectations: evals/real-conversations/author-notes.js can add an author note for a
  * prompt pattern; the judge grades against it.
@@ -26,7 +26,7 @@ import { listTraces, getTrace } from "../../server/trace-store.js";
 import { makeDbStore } from "../../server/userdata.js";
 import { DEV_USER_ID } from "../../server/auth.js";
 import { makeLlm } from "../../server/agent/llm.js";
-import { toTrajectory, toolPath } from "./read-trace.mjs";
+import { toTrajectory, toolPath, gradeLines } from "./read-trace.mjs";
 import { judgeTrajectory, DIMENSIONS } from "./ai-judge.mjs";
 import { expectationFor } from "./author-notes.js";
 import { GOLDEN_CASES, JUDGED_CASES } from "../engine/collect-cases.js";
@@ -39,6 +39,9 @@ const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? 
 const userId = opt("user", DEV_USER_ID);
 const limit = parseInt(opt("limit", "50"), 10);
 const since = opt("since") ? Date.parse(opt("since")) : 0;
+// GitHub keeps job logs and files where others can read them: there, print no
+// words from a conversation and write no file. The Evals page has the details.
+const inCI = !!process.env.CI;
 const regrade = args.includes("--regrade");
 
 if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is required.");
@@ -70,12 +73,7 @@ for (const id of ids) {
     const g = await judgeTrajectory(llm, t, { expectation: expectationFor(t.prompt) });
     results.push({ ...t, grade: g });
     seen.add(id);
-    console.log((g.verdict === "pass" ? "PASS" : "FAIL") + "  " + id.slice(0, 12) + "  " + JSON.stringify((t.prompt || "(check-in)").slice(0, 70)) + "   [" + (toolPath(t).join(" → ") || "no tools") + "]");
-    if (g.verdict !== "pass") {
-      console.log("      " + g.summary + (g.failedFloors ? `  (below the floor on: ${g.failedFloors.join(", ")})` : ""));
-      for (const i of g.issues) console.log(`      step ${i.step ?? "?"}: ${i.problem}`);
-      if (g.expectedPath.length) console.log("      expected: " + g.expectedPath.join(" → "));
-    }
+    for (const line of gradeLines(t, g, { quiet: inCI })) console.log(line);
   } catch (e) {
     console.log("ERROR " + id + "  " + e.message);
   }
@@ -85,7 +83,7 @@ if (!results.length) { console.log("No new agent turns to grade."); process.exit
 const pass = results.filter(r => r.grade.verdict === "pass").length;
 const avg = Object.fromEntries(Object.keys(DIMENSIONS).map(k => [k, +(results.reduce((s, r) => s + r.grade.scores[k], 0) / results.length).toFixed(2)]));
 const runId = new Date().toISOString().replace(/[:.]/g, "-");
-writeFileSync(new URL(`../out/trace-grades-${runId}.json`, import.meta.url), JSON.stringify({ runId, judgeModel, userId, pass, total: results.length, averages: avg, results }, null, 2));
+if (!inCI) writeFileSync(new URL(`../out/trace-grades-${runId}.json`, import.meta.url), JSON.stringify({ runId, judgeModel, userId, pass, total: results.length, averages: avg, results }, null, 2));
 writeFileSync(seenFile, JSON.stringify([...seen]));
 await trySaveRun(
   { runId: "trajectory-" + runId, tier: "trajectory", ...(await runContext()), judgeModel, startedAt, averages: avg, meta: { userId } },
@@ -115,7 +113,7 @@ console.log(`\n${pass}/${results.length} turns passed (judge: ${judgeModel})`);
 console.log("averages: " + Object.entries(avg).map(([k, v]) => `${k} ${v}`).join(" · "));
 // Golden and judged cases run once per eval run; this run's graded traces are the trajectory tier.
 console.log("mix this run: " + formatMix(mixReport({ golden: GOLDEN_CASES.length, trajectory: results.length, judged: JUDGED_CASES.length })));
-console.log(`saved evals/out/trace-grades-${runId}.json. Spot-check the judge: npm run evals:judge -- evals/out/trace-grades-${runId}.json`);
+if (!inCI) console.log(`saved evals/out/trace-grades-${runId}.json. Spot-check the judge: npm run evals:judge -- evals/out/trace-grades-${runId}.json`);
 
 // Keep snapshots small: tool outputs can be whole documents.
 function clip(step) {
