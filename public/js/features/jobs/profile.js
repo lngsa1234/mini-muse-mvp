@@ -44,16 +44,29 @@ const CITY = /\b([A-Z][a-zA-Z.]+(?:[ -][A-Z][a-zA-Z.]+){0,3}),\s*([A-Z]{2})\b/;
 const LINKEDIN = /(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[\w%-]+\/?/i;
 const GITHUB = /(?:https?:\/\/)?(?:www\.)?github\.com\/[\w-]+\/?/i;
 
+// Text without web addresses, [LinkedIn](https://…) included: the digits in one
+// look like a phone number or a postal code.
+export const withoutLinks = t => String(t || "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(?:https?:\/\/|www\.|linkedin\.com\/|github\.com\/)\S*/gi, "");
+
 // Contact details from a résumé's text, to pre-fill the profile. Never the
 // legal answers or preferences.
 export function contactFromResume(text) {
   const lines = String(text || "").split("\n").map(l => l.replace(/^#+\s*/, "").trim()).filter(Boolean);
-  const head = lines.slice(0, 6).join("\n"), city = head.match(CITY);
+  const top = lines.slice(0, 6).join("\n"), head = withoutLinks(top), city = head.match(CITY);
   const name = lines[0] || "";
   return cleanProfile({
     full: /^[\p{L}][\p{L} .'-]{1,40}$/u.test(name) && !/^[A-Z\s]{4,}$/.test(name) ? name : "",
     email: head.match(EMAIL)?.[0], phone: head.match(PHONE)?.[0],
     city: city ? `${city[1]}, ${city[2]}` : "", postal: head.match(POSTAL)?.[0],
-    linkedin: String(text || "").match(LINKEDIN)?.[0], github: String(text || "").match(GITHUB)?.[0]
+    linkedin: String(text || "").match(LINKEDIN)?.[0], github: String(text || "").match(GITHUB)?.[0],
+    website: top.match(/\[[^\]]*\b(?:portfolio|website|site|blog)\b[^\]]*\]\((https?:[^)]+)\)/i)?.[1]
   });
+}
+
+// What a résumé doesn't give, for the note under "Fill contact details": the
+// missing fields, and which of them are words whose link was lost on upload.
+export function missingContact(text, found = contactFromResume(text)) {
+  const missing = PROFILE_FIELDS.filter(f => ["full", "email", "phone", "city", "postal", "linkedin", "github"].includes(f.key) && !found[f.key]);
+  const lost = missing.filter(f => (f.key === "linkedin" || f.key === "github") && new RegExp(`\\b${f.key}\\b`, "i").test(String(text || "").split("\n").filter(l => l.trim()).slice(0, 6).join("\n")));
+  return { missing: missing.filter(f => !lost.includes(f)).map(f => f.label), lost: lost.map(f => f.label) };
 }

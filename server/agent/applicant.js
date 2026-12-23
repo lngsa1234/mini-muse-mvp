@@ -10,7 +10,7 @@
  *   isPlaceholder(value)    -> "[Your Email]", "your phone", "example.com"…
  */
 
-import { cleanProfile } from "../../public/js/features/jobs/profile.js";
+import { cleanProfile, withoutLinks } from "../../public/js/features/jobs/profile.js";
 
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
@@ -88,7 +88,7 @@ export function applicantFacts({ resumes = [], memory = [], said = [], profile =
   const facts = (memory || []).map(f => (typeof f === "string" ? f : f?.fact || "")).filter(Boolean);
   const userSaid = (said || []).map(String).filter(Boolean).reverse();  // newest first
   const cityZip = first(userSaid, /\b([A-Z][a-zA-Z.]+(?:[ -][A-Z][a-zA-Z.]+){0,3}),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?\b/);
-  const headers = resumes.map(r => lines(r).slice(0, 6).join("\n"));
+  const headers = resumes.map(r => withoutLinks(lines(r).slice(0, 6).join("\n")));
   const name = resumes.map(r => lines(r)[0] || "").find(n => /^[\p{L}][\p{L} .'-]{1,40}$/u.test(n) && !/^[A-Z\s]{4,}$/.test(n)) || "";
   const parts = name.split(/\s+/);
   // Where the user lives now: what they told Muse beats the résumé's header.

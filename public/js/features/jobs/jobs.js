@@ -7,7 +7,7 @@ import { defineFeature } from "../../core/registry.js";
 import { save } from "../../core/storage.js";
 import { audit } from "../../core/activity.js";
 import { masterResume } from "../library/rank.js";
-import { PROFILE_FIELDS, cleanProfile, contactFromResume } from "./profile.js";
+import { PROFILE_FIELDS, cleanProfile, contactFromResume, missingContact } from "./profile.js";
 
 let editing = false; // don't redraw over what the user is typing
 let shown = "";
@@ -42,7 +42,13 @@ $("profForm").addEventListener("click", e => {
   let n = 0;
   for (const [k, v] of Object.entries(found)) { const box = $("profForm").elements[k]; if (box && !box.value) { box.value = v; n++; } }
   if (n) editing = true;
-  $("profNote").textContent = !cv ? "Add your résumé to the Library first" : n ? `Filled ${n} from “${cv.title}”. Check them, then Save` : "Nothing new to fill from your résumé";
+  if (!cv) { $("profNote").textContent = "Add your résumé to the Library first"; return; }
+  const empty = k => !$("profForm").elements[k]?.value, list = a => a.join(", ");
+  const label = keep => PROFILE_FIELDS.filter(f => empty(f.key)).map(f => f.label).filter(l => keep.includes(l));
+  const { missing, lost } = missingContact(cv.text, found), none = label(missing), links = label(lost);
+  $("profNote").textContent = [n ? `Filled ${n} from “${cv.title}”. Check them, then Save.` : "Nothing new to fill from your résumé.",
+    none.length ? `Not in your résumé: ${list(none)}.` : "",
+    links.length ? `${list(links)}: your saved résumé has the word but not the link. Upload the file again, or type the address.` : ""].filter(Boolean).join(" ");
 });
 
 defineFeature({ id: "jobs", render });

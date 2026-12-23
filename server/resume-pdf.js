@@ -3,7 +3,31 @@
  * bullets, as tailor_resume writes it) -> a one-column US Letter PDF, so the
  * Browser Bridge can attach it to an application's upload field.
  */
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFString, StandardFonts, rgb } from "pdf-lib";
+
+const href = url => { const u = String(url || "").trim(); if (!u) return ""; try { const x = new URL(/^https?:\/\//i.test(u) ? u : "https://" + u); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch { return ""; } };
+const ADDRESS = /https?:\/\/[^\s|)]+|(?:www\.)?(?:linkedin\.com\/in|github\.com)\/[\w%-]+(?:\/[\w.%-]+)*\/?/gi;
+// A line -> { text, links: [{ start, end, url }] }: [LinkedIn](https://…) shows
+// its word, a written-out address links to itself, and in the contact header a
+// bare "LinkedIn" or "GitHub" gets the user's own address (known).
+export function linkedLine(line, known = {}, header = false) {
+  let text = "", last = 0; const links = [];
+  const src = String(line).replace(/\s+/g, " ").trim();
+  for (const m of src.matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)) {
+    text += src.slice(last, m.index);
+    const url = href(m[2]);
+    if (url) links.push({ start: text.length, end: text.length + m[1].length, url });
+    text += m[1]; last = m.index + m[0].length;
+  }
+  text += src.slice(last);
+  const free = (a, b) => !links.some(l => a < l.end && b > l.start);
+  for (const m of text.matchAll(ADDRESS)) { const s = m[0].replace(/[.,;]+$/, ""), url = href(s); if (url && free(m.index, m.index + s.length)) links.push({ start: m.index, end: m.index + s.length, url }); }
+  if (header) for (const [word, to] of [["linkedin", known.linkedin], ["github", known.github]]) {
+    const m = text.match(new RegExp(`(?<![\\w./@-])${word}(?![\\w./@-])`, "i")), url = href(to);
+    if (m && url && free(m.index, m.index + m[0].length)) links.push({ start: m.index, end: m.index + m[0].length, url });
+  }
+  return { text, links: links.sort((a, b) => a.start - b.start) };
+}
 
 const PAGE = { w: 612, h: 792, margin: 54 };
 const SIZE = { name: 17, heading: 11.5, body: 10.2 };
@@ -21,7 +45,8 @@ export const isHeading = line => /^#{1,3}\s+\S/.test(line)
   || (/^[A-Z][A-Z &/,'()-]{2,40}:?$/.test(line) && /[A-Z]{3}/.test(line))
   || (/^[A-Z][\w &/,'()-]{2,30}:$/.test(line));
 
-export async function resumePdf({ text, title = "Résumé" }) {
+// links: { linkedin, github }, the user's addresses for a header that only has the words.
+export async function resumePdf({ text, title = "Résumé", links: known = {} }) {
   const doc = await PDFDocument.create();
   doc.setTitle(String(title)); doc.setCreator("Mini Muse"); doc.setProducer("Mini Muse");
   const regular = await doc.embedFont(StandardFonts.Helvetica);
@@ -47,18 +72,30 @@ export async function resumePdf({ text, title = "Résumé" }) {
     if (cur) lines.push(cur);
     return lines;
   };
-  const write = (str, { font = regular, size = SIZE.body, x = 0, indent = 0, color = rgb(0.1, 0.1, 0.12) } = {}) => {
+  const write = (str, { font = regular, size = SIZE.body, x = 0, indent = 0, color = rgb(0.1, 0.1, 0.12), links = [] } = {}) => {
+    let from = 0;
     for (const [i, line] of wrap(str, font, size, width - x - indent).entries()) {
       room(size * LEAD);
       y -= size * LEAD;
-      page.drawText(line, { x: PAGE.margin + x + (i ? indent : 0), y, size, font, color });
+      const left = PAGE.margin + x + (i ? indent : 0), at = Math.max(str.indexOf(line, from), 0); from = at + line.length;
+      const wide = n => font.widthOfTextAtSize(line.slice(0, n), size);
+      let done = 0;
+      const put = (to, url) => {
+        if (to <= done) return;
+        page.drawText(line.slice(done, to), { x: left + wide(done), y, size, font, color: url ? rgb(0.05, 0.33, 0.65) : color });
+        if (url) page.node.addAnnot(doc.context.register(doc.context.obj({ Type: "Annot", Subtype: "Link", Rect: [left + wide(done), y - 2, left + wide(to), y + size], Border: [0, 0, 0], A: { Type: "Action", S: "URI", URI: PDFString.of(url) } })));
+        done = to;
+      };
+      for (const l of links) { const a = Math.max(l.start - at, 0), b = Math.min(l.end - at, line.length); if (b > a && a >= done) { put(a); put(b, l.url); } }
+      put(line.length);
     }
   };
 
   const lines = String(text || "").replace(/\r/g, "").split("\n").map(l => clean(l.replace(/\s+$/, "")));
-  let first = true;
+  let first = true, seen = 0;
   for (const raw of lines) {
-    const line = raw.trim().replace(/\*\*(.+?)\*\*/g, "$1");
+    const { text: line, links } = linkedLine(raw.trim().replace(/\*\*(.+?)\*\*/g, "$1"), known, seen < 6);
+    if (line) seen++;
     if (!line) { y -= SIZE.body * 0.55; continue; }
     if (first) { write(line.replace(/^#+\s*/, ""), { font: bold, size: SIZE.name }); y -= 3; first = false; continue; }
     if (isHeading(line)) {
@@ -71,10 +108,10 @@ export async function resumePdf({ text, title = "Résumé" }) {
     if (bullet) {
       room(SIZE.body * LEAD);
       page.drawText("•", { x: PAGE.margin + 4, y: y - SIZE.body * LEAD, size: SIZE.body, font: regular });
-      write(bullet[1], { x: 14 });
+      { const cut = line.length - bullet[1].length; write(bullet[1], { x: 14, links: links.map(l => ({ ...l, start: l.start - cut, end: l.end - cut })) }); }
       continue;
     }
-    write(line);
+    write(line, { links });
   }
   return doc.save();
 }

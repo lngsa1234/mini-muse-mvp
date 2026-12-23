@@ -11,6 +11,7 @@ test("the profile fills contact details from the résumé, saves on Save, and su
   await page.locator("#profFill").click();
   await expect(page.locator("[name=email]")).toHaveValue("avery@quinnmail.net");
   await expect(page.locator("[name=authorized]")).toHaveValue("");
+  await expect(page.locator("#profNote")).toContainText("Not in your résumé: LinkedIn, GitHub.");
   expect((await serverState(page)).state.applicant?.email).toBeUndefined();
   await page.locator("[name=authorized]").selectOption("yes");
   await page.locator("#profForm button[type=submit]").click();

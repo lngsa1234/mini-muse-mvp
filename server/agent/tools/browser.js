@@ -3,6 +3,8 @@
 // the open tab to run them (runtime.js → client_tool event → /api/agent/answer).
 // The approval for browser_click is still asked and checked on the server.
 import { S } from "./schema.js";
+import { masterResume } from "../../../public/js/features/library/rank.js";
+import { contactFromResume, cleanProfile } from "../../../public/js/features/jobs/profile.js";
 import { resumePdf, resumeFileName } from "../../resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
@@ -192,7 +194,9 @@ export default {
           if (!cv) throw new Error(`No résumé upload field matches ${selector}. Upload fields on the page: ${files.map(f => `${f.label || "unlabelled"} (${f.selector})`).join(", ")}.`);
           selector = cv.selector;
         } else if (form) throw new Error("This page has no file upload field. If the form has an \"Attach\" or \"Upload\" button, the upload field may appear after Apply is clicked, or on the next page.");
-        const bytes = await resumePdf({ text: d.text, title: d.title });
+        // A header that only says "LinkedIn | GitHub" gets the user's own links.
+        const links = { ...contactFromResume(masterResume(docs)?.text), ...cleanProfile(ctx.data?.applicant) };
+        const bytes = await resumePdf({ text: d.text, title: d.title, links });
         const name = resumeFileName({ text: d.text, title: d.title });
         const out = await relay(ctx, "browser_upload", { selector: String(selector), name, mime: "application/pdf", base64: Buffer.from(bytes).toString("base64") });
         h.act(`attached ${name}`);
