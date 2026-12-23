@@ -18,7 +18,7 @@
         "route:api/agent.js"
       ],
       "spec": {
-        "status": "complete",
+        "status": "in_progress",
         "acceptanceCriteria": [
           "AC1: Given The chat composer is focused with text entered, when The user presses Enter without Shift, then The form is submitted and the message is sent; Shift+Enter does not send..",
           "AC2: Given A turn is in progress, when The user clicks Stop, then The request is aborted. No error banner is shown for the cancellation..",
@@ -130,8 +130,8 @@
                 },
                 {
                   "path": ".agentforge/feature-map.json",
-                  "startLine": 129,
-                  "endLine": 129,
+                  "startLine": 135,
+                  "endLine": 135,
                   "quote": "const out = await tool.execute(tu.input, { signal });"
                 }
               ],
@@ -163,8 +163,8 @@
                 },
                 {
                   "path": ".agentforge/feature-map.json",
-                  "startLine": 156,
-                  "endLine": 156,
+                  "startLine": 168,
+                  "endLine": 168,
                   "quote": "disableChat(ERR[e.code])"
                 }
               ],
@@ -194,8 +194,8 @@
                 },
                 {
                   "path": ".agentforge/feature-map.json",
-                  "startLine": 177,
-                  "endLine": 177,
+                  "startLine": 199,
+                  "endLine": 199,
                   "quote": "Strip our 'tier' field and any client-sent model"
                 }
               ],
@@ -321,8 +321,8 @@
               "evidence": [
                 {
                   "path": "server/agent/runtime.js",
-                  "startLine": 382,
-                  "endLine": 382,
+                  "startLine": 568,
+                  "endLine": 568,
                   "quote": "The reply was cut short. Ask for less at once."
                 }
               ],
@@ -357,12 +357,14 @@
           ],
           "howItWorks": "The Chat page (features/chat/chat.js) sends the message to POST /api/agent/turn through agent/client.js and agent/run.js, and renders the streamed events. server/agent/http.js hands the request to runTurn in server/agent/runtime.js, which saves the messages as it goes (server/userdata.js, chat_messages), builds the prompt (server/agent/prompt.js) and runs the loop in server/agent/loop.js with the tools in server/agent/tools/, up to MAX_STEPS = 12. server/agent/llm.js calls OpenAI with the server-held key and a model chosen from the tier. Approvals and Chrome-bridge calls wait in agent_waits and are answered through /api/agent/answer; Stop calls /api/agent/cancel."
         },
-        "problems": [],
+        "problems": [
+          "AC9 cites code whose quote was not found (server/agent/runtime.js:374: quote not found)."
+        ],
         "counts": {
           "criteria": 10,
-          "verified": 10
+          "verified": 9
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -445,8 +447,8 @@
               "evidence": [
                 {
                   "path": "server/agent/runtime.js",
-                  "startLine": 253,
-                  "endLine": 253,
+                  "startLine": 386,
+                  "endLine": 386,
                   "quote": "msg.status = \"Waiting for your approval…\""
                 }
               ],
@@ -508,8 +510,8 @@
               "evidence": [
                 {
                   "path": "server/agent/runtime.js",
-                  "startLine": 268,
-                  "endLine": 268,
+                  "startLine": 401,
+                  "endLine": 401,
                   "quote": "a.approval = ok === true ? \"approved\" : ok === null ? \"expired\" : \"declined\";"
                 }
               ],
@@ -529,8 +531,8 @@
               "evidence": [
                 {
                   "path": "server/agent/runtime.js",
-                  "startLine": 270,
-                  "endLine": 270,
+                  "startLine": 403,
+                  "endLine": 403,
                   "quote": "await audit(\"approval\", { [tool]: card.summary }, a.approval, \"you\");"
                 }
               ],
@@ -550,8 +552,8 @@
               "evidence": [
                 {
                   "path": "server/agent/runtime.js",
-                  "startLine": 261,
-                  "endLine": 261,
+                  "startLine": 394,
+                  "endLine": 394,
                   "quote": "// The turn is out of time but the card isn't: pause with the card open."
                 },
                 {
@@ -645,7 +647,7 @@
           "criteria": 7,
           "verified": 7
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -690,7 +692,7 @@
         "module:server/agent/tools/jobs.js"
       ],
       "spec": {
-        "status": "complete",
+        "status": "in_progress",
         "acceptanceCriteria": [
           "AC1: Given Muse is connected and not busy, when the user submits a goal in the Goals form, then Muse is asked to plan it with every step left as todo.",
           "AC2: Given Muse calls create_goal, when it passes fewer than 3 or more than 6 steps, then the tool refuses and asks for a plan of 3 to 6 steps.",
@@ -784,8 +786,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/goals.js",
-                  "startLine": 62,
-                  "endLine": 62,
+                  "startLine": 152,
+                  "endLine": 152,
                   "quote": "no tool did any work this turn"
                 }
               ],
@@ -805,8 +807,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/goals.js",
-                  "startLine": 68,
-                  "endLine": 68,
+                  "startLine": 166,
+                  "endLine": 166,
                   "quote": "set \"evidence\" to the tool you used this turn for THIS step"
                 }
               ],
@@ -826,8 +828,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/jobs.js",
-                  "startLine": 26,
-                  "endLine": 26,
+                  "startLine": 127,
+                  "endLine": 127,
                   "quote": "give keywords (the job title) to search the hiring sites, or name company boards"
                 }
               ],
@@ -847,8 +849,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/jobs.js",
-                  "startLine": 37,
-                  "endLine": 37,
+                  "startLine": 21,
+                  "endLine": 21,
                   "quote": "No résumé in the Library."
                 }
               ],
@@ -868,8 +870,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/goals.js",
-                  "startLine": 109,
-                  "endLine": 109,
+                  "startLine": 235,
+                  "endLine": 235,
                   "quote": "there's no proof it was submitted this turn"
                 }
               ],
@@ -889,8 +891,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/goals.js",
-                  "startLine": 115,
-                  "endLine": 115,
+                  "startLine": 241,
+                  "endLine": 241,
                   "quote": "Count this as ${app.status === \"offer\" ? \"an offer\" : \"an interview\"}?"
                 }
               ],
@@ -910,8 +912,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/goals.js",
-                  "startLine": 84,
-                  "endLine": 84,
+                  "startLine": 184,
+                  "endLine": 184,
                   "quote": "yes: \"Update plan\""
                 }
               ],
@@ -952,8 +954,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/goals.js",
-                  "startLine": 107,
-                  "endLine": 107,
+                  "startLine": 233,
+                  "endLine": 233,
                   "quote": "else if (saysApplied(ctx.userText)) proof = \"you said you applied\";"
                 }
               ],
@@ -1056,12 +1058,15 @@
           ],
           "howItWorks": "The Goals form sends Muse a prompt and Muse calls create_goal, defined with the other goal tools in server/agent/tools/goals.js, which also enforces the evidence rules on the server. update_step refuses doing or done unless a non-bookkeeping tool ran this turn and is named as evidence. Job tools: jobs_search and score_fit (server/agent/tools/jobs.js, with server/jobs.js) for postings on public Greenhouse, Lever and Ashby boards and for scoring the Library résumé, track_application with status proof from the same turn. revise_plan goes through an approval card."
         },
-        "problems": [],
+        "problems": [
+          "AC2 cites code whose quote was not found (server/agent/tools/goals.js:36: quote not found).",
+          "AC10 cites code whose quote was not found (server/agent/tools/goals.js:80: quote not found)."
+        ],
         "counts": {
           "criteria": 12,
-          "verified": 12
+          "verified": 10
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -1317,7 +1322,7 @@
           "criteria": 6,
           "verified": 6
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -1532,8 +1537,8 @@
                 },
                 {
                   "path": ".agentforge/feature-map.json",
-                  "startLine": 1430,
-                  "endLine": 1430,
+                  "startLine": 1542,
+                  "endLine": 1542,
                   "quote": "'New from Muse <span>updated"
                 }
               ],
@@ -1663,7 +1668,7 @@
           "criteria": 10,
           "verified": 10
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -1708,7 +1713,7 @@
         "module:server/agent/tools/library.js"
       ],
       "spec": {
-        "status": "complete",
+        "status": "in_progress",
         "acceptanceCriteria": [
           "AC1: Given A signed-in user with stored documents, when The client sends GET /api/docs, then The response is 200 with { docs: [...] }..",
           "AC2: Given A pasted-text request with title and text, when The client sends POST /api/docs, then The document is created and the response is 201 with { doc }..",
@@ -1941,12 +1946,14 @@
           ],
           "howItWorks": "The API is GET/POST /api/docs and DELETE /api/docs/:id, as Vercel Node functions sharing handlers in server/docs.js with the local Express server. Uploads arrive base64-encoded and server/extract.js pulls out the text, which is stored in Postgres per user id."
         },
-        "problems": [],
+        "problems": [
+          "AC2 cites code whose quote was not found (server/docs.js:34: quote not found)."
+        ],
         "counts": {
           "criteria": 8,
-          "verified": 8
+          "verified": 7
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -2131,8 +2138,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/connectors.js",
-                  "startLine": 27,
-                  "endLine": 27,
+                  "startLine": 64,
+                  "endLine": 64,
                   "quote": "Muse wants to send this Gmail message. Allow it?"
                 }
               ],
@@ -2156,8 +2163,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/connectors.js",
-                  "startLine": 40,
-                  "endLine": 40,
+                  "startLine": 77,
+                  "endLine": 77,
                   "quote": "Muse wants to add this to Google Calendar. Allow it?"
                 }
               ],
@@ -2177,8 +2184,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/connectors.js",
-                  "startLine": 63,
-                  "endLine": 63,
+                  "startLine": 100,
+                  "endLine": 100,
                   "quote": "\"No contact found.\""
                 }
               ],
@@ -2240,7 +2247,7 @@
           "criteria": 8,
           "verified": 8
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -2284,7 +2291,7 @@
         "module:server/userdata.js"
       ],
       "spec": {
-        "status": "complete",
+        "status": "in_progress",
         "acceptanceCriteria": [
           "AC1: Given Muse already remembers a fact, when it calls remember with the same fact in different case, then nothing new is saved and it is told it is already remembered.",
           "AC2: Given Muse calls remember, when the fact is empty, then the tool refuses.",
@@ -2448,12 +2455,14 @@
           "limitations": [],
           "howItWorks": "The remember and forget tools are in server/agent/tools/memory.js and run in the server agent; facts are saved with the rest of the user's state in Postgres (server/userdata.js, user_state). features/memory/memory.js renders Settings → Memory and saves deletions back, writing an audit entry."
         },
-        "problems": [],
+        "problems": [
+          "AC6 cites code whose quote was not found (public/js/features/memory/memory.js:14: quote not found)."
+        ],
         "counts": {
           "criteria": 6,
-          "verified": 6
+          "verified": 5
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -2531,8 +2540,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/web.js",
-                  "startLine": 17,
-                  "endLine": 17,
+                  "startLine": 22,
+                  "endLine": 22,
                   "quote": "if (!q) throw new Error(\"need a search query\");"
                 }
               ],
@@ -2573,8 +2582,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/web.js",
-                  "startLine": 27,
-                  "endLine": 27,
+                  "startLine": 32,
+                  "endLine": 32,
                   "quote": "if (!/^https?:\\/\\//i.test(u)) throw new Error(\"need a valid http(s) url\");"
                 }
               ],
@@ -2663,7 +2672,7 @@
           "criteria": 6,
           "verified": 6
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -2703,7 +2712,7 @@
         "module:server/agent/tools/browser.js"
       ],
       "spec": {
-        "status": "complete",
+        "status": "in_progress",
         "acceptanceCriteria": [
           "AC1: Given the extension isn't installed, when Muse calls a browser tool, then it fails with a message that the bridge did not respond.",
           "AC2: Given Muse calls browser_fill, when with no fields, then the tool refuses.",
@@ -2803,8 +2812,8 @@
               "evidence": [
                 {
                   "path": "server/agent/tools/browser.js",
-                  "startLine": 35,
-                  "endLine": 35,
+                  "startLine": 243,
+                  "endLine": 243,
                   "quote": "if (ok !== true) return h.refusal(ok);"
                 }
               ],
@@ -2891,12 +2900,16 @@
           ],
           "howItWorks": "features/browser/browser.js talks to the Chrome extension with window.postMessage, checking the message origin. chrome-extension/target.js reads and fills fields in the user's tab and skips fields matching its SENSITIVE pattern. Clicks go through the approval flow."
         },
-        "problems": [],
+        "problems": [
+          "AC1 cites code whose quote was not found (public/js/features/browser/browser.js:8: quote not found).",
+          "AC2 cites code whose quote was not found (server/agent/tools/browser.js:22: quote not found).",
+          "AC3 cites code whose quote was not found (server/agent/tools/browser.js:33: quote not found)."
+        ],
         "counts": {
           "criteria": 5,
-          "verified": 5
+          "verified": 2
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -3107,7 +3120,7 @@
           "criteria": 6,
           "verified": 6
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -3310,7 +3323,7 @@
           "criteria": 6,
           "verified": 6
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",
@@ -3454,8 +3467,8 @@
               "evidence": [
                 {
                   "path": "server/trace-core.js",
-                  "startLine": 66,
-                  "endLine": 66,
+                  "startLine": 72,
+                  "endLine": 72,
                   "quote": "if (!capture) return { redacted: true, length: str.length };"
                 }
               ],
@@ -3496,8 +3509,8 @@
               "evidence": [
                 {
                   "path": "public/js/features/observability/observability.js",
-                  "startLine": 105,
-                  "endLine": 105,
+                  "startLine": 218,
+                  "endLine": 218,
                   "quote": "<div class=\"obs-flags\">${statusDot(trace.status)} ${spans.length} spans · ${hasTools ? \"ran tools\" : \"no tool calls\"}</div>"
                 }
               ],
@@ -3517,8 +3530,8 @@
               "evidence": [
                 {
                   "path": "public/js/features/observability/observability.js",
-                  "startLine": 53,
-                  "endLine": 53,
+                  "startLine": 80,
+                  "endLine": 80,
                   "quote": "`<p class=\"empty\">No traces yet. Send a chat message, then refresh.</p>`;"
                 }
               ],
@@ -3538,8 +3551,8 @@
               "evidence": [
                 {
                   "path": "server/trace.js",
-                  "startLine": 95,
-                  "endLine": 95,
+                  "startLine": 116,
+                  "endLine": 116,
                   "quote": "if (!trace) return { status: 404, json: { error: \"trace not found\" } };"
                 }
               ],
@@ -3571,7 +3584,7 @@
           "criteria": 8,
           "verified": 8
         },
-        "checkedAt": "2026-11-22T03:35:49.505Z"
+        "checkedAt": "2026-12-23T18:08:58.162Z"
       },
       "qa": {
         "status": "complete",

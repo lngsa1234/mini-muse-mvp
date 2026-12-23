@@ -34,12 +34,12 @@ import { capContent } from "../trace-core.js";
 import { ERR } from "../../public/js/agent/errors.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../public/js/agent/intent.js";
 import { RESUME_OR_LETTER } from "../../public/js/core/words.js";
-import { expandAnswers, answersNumbered, answersToSave } from "./applicant.js";
+import { expandAnswers, answersNumbered, answersToSave, learnProfile } from "./applicant.js";
 import { withoutNotConnected } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
 import { jobFromPage } from "../../public/js/agent/jobpage.js";
 import { makeApply } from "./apply.js";
-import { readyToSubmit, filledEnough, isApplicationForm, nthPosting, picksFromList, requiredEmpty, stillEmpty, missingQuestions, submitButton, sameUrl, SUBMIT_NOW, ASKING, CONTINUE, APPLICATION_TALK } from "./application-form.js";
+import { readyToSubmit, filledEnough, isApplicationForm, nthPosting, picksFromList, requiredEmpty, stillEmpty, missingQuestions, submitButton, sameUrl, SUBMIT_NOW, ASKING, CONTINUE, APPLICATION_TALK, waitingAnswer, USE_ORIGINAL } from "./application-form.js";
 // Kept here for the code and tests that import them from the turn.
 export { readyToSubmit, filledEnough, openQuestions, isApplicationForm, nthPosting, picksFromList, requiredEmpty, stillEmpty, missingQuestions, resumeTexts, boardGuesses, mentions, resumeUpload, pickResume, submitButton, saidWithAnswers, sameUrl } from "./application-form.js";
 
@@ -175,7 +175,12 @@ export function makeIntents(chatBefore, goals = []) {
   // model sometimes searched for jobs again instead).
   const pickedPosting = message => nthPosting(message, lastAssistantText);
   const answersForm = message => (answersNumbered(message, lastAssistantText) || picksFromList(message, lastAssistantText)) && APPLICATION_TALK.test(lastAssistantText);
-  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message) || !!pickedPosting(message) || (APPLY_TO.test(message) && namesTracked(message) && !/^\s*(?:should|which|what|why|is|are|do|does|would|how|when)\b/i.test(message)) || answersForm(message));
+  // The application Muse's last message was working on, from its saved step:
+  // the plain answer to the one question it waits for, "use my original
+  // résumé", or "continue" carry on with it.
+  const lastMsg = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text), progress = lastMsg?.applyingTo?.progress;
+  const carriesOn = message => !!progress && !!(waitingAnswer(message, lastMsg) || (/tailor/.test(progress.reason || "") && USE_ORIGINAL.test(message)) || (CONTINUE.test(message) && ["form_open", "needs_answers", "ready", "blocked"].includes(progress.step)));
+  const wantsToApply = message => !isEmailRequest(message) && !asksApplicationStatus(message) && (asksToFillApplication(message) || (isAffirmation(message) && offersToApply(lastAssistantText)) || continuesApplication(message) || !!pickedJob(message) || !!pickedPosting(message) || (APPLY_TO.test(message) && namesTracked(message) && !/^\s*(?:should|which|what|why|is|are|do|does|would|how|when)\b/i.test(message)) || answersForm(message) || carriesOn(message));
 
   function documentVerificationStep(text, goals) {
     const message = String(text || "");
@@ -226,7 +231,7 @@ export function makeIntents(chatBefore, goals = []) {
     // Several named ("Next up: Via… Other saved jobs: 2. ParallelPartners…"):
     // the one named first is the one a "yes" answers.
     const at = a => norm(lastAssistantText).indexOf(norm(a.company));
-    const earlier = apps.filter(a => has(lastAssistantText, a)).sort((x, y) => at(x) - at(y));
+    const earlier = progress ? [] : apps.filter(a => has(lastAssistantText, a)).sort((x, y) => at(x) - at(y));
     if (earlier.length) return earlier[0];
     // The application this conversation was working on (saved on Muse's
     // message when it went to that job), at any status: "try again" means it.
@@ -438,7 +443,13 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   // the user had answered it for Toast). Settings → Memory shows them.
   if (!resume && text) {
     const asked = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "";
-    const fresh = answersToSave(expandAnswers(text, asked), ctx.data?.memory || []);
+    const lastMsg = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text);
+    const given = [...expandAnswers(text, asked), waitingAnswer(text, lastMsg)].filter(Boolean);
+    // Work authorization, sponsorship, salary and notice period also fill a
+    // blank Application profile, where the user can see and change them.
+    const learned = learnProfile(given, ctx.data?.applicant);
+    if (Object.keys(learned).length) await ctx.setData({ applicant: { ...(ctx.data?.applicant || {}), ...learned } }).catch(() => {});
+    const fresh = answersToSave(given, ctx.data?.memory || []);
     if (fresh.length) await ctx.setData({ memory: [...(ctx.data?.memory || []), ...fresh.map(fact => ({ id: "a" + Math.random().toString(36).slice(2, 10), fact, t: Date.now() }))] }).catch(() => {});
   }
 
@@ -549,6 +560,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     const clicked = (msg.acts || []).some(a => a.tool === "browser_click" && /submit|site confirmed|didn't accept/i.test(a.label || ""));
     const liveForm = apply.s.application && reply && !clicked && tool("browser_fields") ? await tool("browser_fields").execute({}).catch(() => null) : undefined;
     if (liveForm) {
+      await apply.noteForm(liveForm);
       const extra = missingQuestions(reply, requiredEmpty(liveForm));
       if (extra) reply = reply.trim() + "\n\n" + extra;
     }

@@ -111,10 +111,39 @@ export function pickResume(docs, job) {
   const cvs = (docs || []).filter(d => isResumeTitle(d.title) || looksLikeResume(d));
   const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const forJob = job && norm(job.company).length >= 3 ? cvs.filter(d => norm(d.title).includes(norm(job.company))) : [];
+  const own = job && tailoredDoc(cvs, job);
+  if (own) return own;
   const newest = list => [...list].sort((a, b) => (b.t || b.created_at || 0) > (a.t || a.created_at || 0) ? 1 : -1)[0];
   // Never another job's tailored résumé (Dec 15: Conviva got "Ling Wang
   // Resume - Toast.pdf"): with none for this job, the original résumé.
-  return newest(forJob) || newest(cvs.filter(d => !isTailored(d))) || null;
+  return newest(forJob.filter(d => !job.role || !/·/.test(d.title || ""))) || newest(cvs.filter(d => !isTailored(d))) || null;
+}
+// The résumé already tailored for this job: same company and, when both name a
+// role, mostly the same role (two openings at one company need two résumés).
+export function tailoredDoc(docs, job) {
+  const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""), w = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 1);
+  if (n(job?.company).length < 3) return null;
+  const sameRole = role => { const a = w(role), b = new Set(w(job.role)); return !a.length || !b.size || n(role) === n(job.role) || a.filter(x => b.has(x)).length / Math.max(a.length, b.size) >= 0.6; };
+  return (docs || []).filter(d => { const m = String(d.title || "").match(/^R[ée]sum[ée]\s*[—–]\s*([^·]+?)\s*(?:·\s*(.+))?$/); return m && n(m[1]) === n(job.company) && sameRole(m[2]); })
+    .sort((a, b) => ((b.t || b.created_at || 0) > (a.t || a.created_at || 0) ? 1 : -1))[0] || null;
+}
+// "use my original résumé", after Muse couldn't tailor one.
+export const USE_ORIGINAL = /\b(?:original|untailored|master|regular|existing)\b[^.?!]{0,20}\b(?:r[ée]sum[ée]|cv|one)|\bas[- ]is\b/i;
+// The user's plain reply to the one question an application is waiting on
+// ("around 200k, and can you continue" after "Desired salary?"), as
+// "Desired salary? around 200k", or "". Only when the reply clearly fits the
+// question; anything else goes to the model as before.
+export function waitingAnswer(message, prev) {
+  const at = prev?.applyingTo?.progress, q = String(at?.waiting?.[0] || ""), sq = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (at?.step !== "needs_answers" || at.waiting?.length !== 1 || !sq(q) || !sq(prev.text).includes(sq(q))) return "";
+  const m = String(message || "").trim();
+  if (!m || m.length > 120 || /^\s*\d{1,2}[.):]\s/.test(m)) return "";
+  const a = m.replace(/[\s,.;]*\b(?:and |then |so )*(?:(?:can|could|would) you |please |you can )*(?:continue|go on|carry on|keep going|proceed|go ahead)\b[\s\S]*$/i, "").trim();
+  if (!a || /\?/.test(a)) return "";
+  const fits = /\bsalary|compensation\b/i.test(q) ? /\d/.test(a) && !/\b(?:job|apply|find)\b/i.test(a)
+    : /notice period|start date|when (?:can|could) you start/i.test(q) ? /\d|\bimmediate|\bweeks?\b|\bmonths?\b/i.test(a)
+    : /^\s*(?:are|do|does|will|would|can|have|is)\b/i.test(q) ? /^(?:yes|no|yep|yeah|nope)\b[\s.!]*$/i.test(a) : false;
+  return fits ? `${q.replace(/[\s*:?]+$/, "")}? ${a.replace(/[.!]+$/, "")}` : "";
 }
 // The form's Submit button from a snapshot: one that sends, preferring "Submit".
 export function submitButton(page) {
@@ -131,6 +160,8 @@ export function saidWithAnswers(chatBefore, text) {
     if (m.role !== "user" || !m.text) return;
     const asked = [...msgs.slice(0, i)].reverse().find(x => x.role === "assistant" && x.text)?.text || "";
     out.push(m.text, ...expandAnswers(m.text, asked));
+    const plain = waitingAnswer(m.text, [...msgs.slice(0, i)].reverse().find(x => x.role === "assistant" && x.text));
+    if (plain) out.push(plain);
     // Boxes picked by name under Muse's list stay answered on later turns
     // (Motive: picked Dec 21, asked for again Dec 22).
     if (picksFromList(m.text, asked)) out.push(`Pick any that apply: ${asked.split("\n").filter(l => /^\s*(?:[-*•]|\d+[.)])\s/.test(l)).join(", ").replace(/[?*]/g, "")}? ${m.text.replace(/\s+/g, " ")}`);

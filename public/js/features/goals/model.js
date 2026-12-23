@@ -8,7 +8,24 @@
  *   { company, role, url?, status, note?, t }
  */
 
-export const APP_STATUSES = ["saved", "drafted", "applied", "interview", "offer", "rejected"];
+export const APP_STATUSES = ["saved", "drafted", "applied", "interview", "offer", "rejected", "skipped"];
+// skipped: the user isn't interested. find_jobs doesn't suggest it again.
+export const statusLabel = s => (s === "skipped" ? "not interested" : s);
+// Where an application is between "saved" and "applied" (server/agent/apply.js).
+export const APPLY_STEPS = ["picked", "checked", "tailored", "form_open", "needs_answers", "ready", "submitted", "confirmed", "blocked"];
+// "Needs your answer: Desired salary", for the Goals page and the prompt.
+export function applyLabel(a) {
+  const x = a?.apply;
+  if (!x || !["saved", "drafted"].includes(a.status)) return "";
+  const ask = (x.waiting || []).join(", ");
+  return { picked: "Starting", checked: "Posting is open", tailored: "Résumé ready", form_open: "Form open in Chrome", needs_answers: `Needs your answer${ask ? `: ${ask}` : ""}`,
+    ready: "Ready to submit", submitted: ask ? `Waiting for: ${ask}` : "Submitted, waiting for confirmation", blocked: `Stopped${x.reason ? `: ${x.reason}` : ""}` }[x.step] || "";
+}
+export function normApply(x, now = Date.now()) {
+  if (!APPLY_STEPS.includes(x?.step)) return null;
+  const waiting = (Array.isArray(x.waiting) ? x.waiting : []).map(w => clip(w, 200)).filter(Boolean).slice(0, 20);
+  return { step: x.step, ...(waiting.length ? { waiting } : {}), ...(clip(x.reason, 1) ? { reason: clip(x.reason, 200) } : {}), ...(x.original ? { original: true } : {}), t: Number(x.t) || now };
+}
 export const TARGET_METRICS = ["interviews", "applications"];
 // Which application statuses count toward each kind of target.
 const COUNTS = {
@@ -61,6 +78,8 @@ export function normApplication(a, now = Date.now()) {
   if (confirmation) out.confirmation = confirmation;
   const submitted = clip(a?.submitted_at, 40);
   if (submitted && !Number.isNaN(Date.parse(submitted))) out.submitted_at = submitted;
+  const apply = normApply(a?.apply, now);
+  if (apply) out.apply = apply;
   // The fit score find_jobs gave it (0-100): orders "apply to the next one".
   const fit = Number(a?.fit);
   if (a?.fit != null && a?.fit !== "" && Number.isFinite(fit)) out.fit = Math.max(0, Math.min(100, Math.round(fit)));
@@ -86,7 +105,9 @@ export const findApplication = (list, company, role) =>
   (Array.isArray(list) ? list : []).find(x => sameJob(x, { company: String(company || ""), role: String(role || "") })) || null;
 
 // Next status when the user clicks an application's status chip.
-export const nextStatus = s => APP_STATUSES[(APP_STATUSES.indexOf(s) + 1) % APP_STATUSES.length];
+// "Not interested" has its own button; clicking that chip brings the job back.
+const CYCLE = APP_STATUSES.filter(s => s !== "skipped");
+export const nextStatus = s => CYCLE[(CYCLE.indexOf(s) + 1) % CYCLE.length];
 
 // { metric, count, done, daysLeft } for a goal with a target, else null.
 // daysLeft is null without a deadline, and 0 on or after the deadline day.
@@ -156,7 +177,7 @@ export function goalContext(g, now = new Date()) {
     lines.push(`  Applications (${apps.length}):`);
     for (const a of apps.slice(-30)) {
       const age = Math.max(0, Math.floor((now.getTime() - (a.t || 0)) / 86400000));
-      lines.push(`    - ${a.company} · ${a.role} [${a.status}, updated ${age}d ago]${a.url ? ` ${a.url}` : ""}`);
+      lines.push(`    - ${a.company} · ${a.role} [${statusLabel(a.status)}, updated ${age}d ago]${applyLabel(a) ? ` (${applyLabel(a)})` : ""}${a.url ? ` ${a.url}` : ""}`);
     }
   }
   return lines.join("\n");

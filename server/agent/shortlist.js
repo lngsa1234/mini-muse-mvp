@@ -44,6 +44,13 @@ export async function saveShortlist(ctx, h, ranked) {
   return { saved, goal_id: goal.id };
 }
 
+// Jobs not to suggest again: already sent, or the user isn't interested.
+export function alreadyDecided(goals) {
+  const done = (goals || []).flatMap(g => g.applications || []).filter(a => !["saved", "drafted"].includes(a.status));
+  return p => done.some(a => (a.url && p.url && link(a.url) === link(p.url)) || (n(a.role) && n(a.role) === n(p.title) && (n(p.company).includes(n(a.company)) || n(a.company).includes(n(p.company)))));
+}
+const link = u => String(u || "").toLowerCase().replace(/[?#].*$/, "").replace(/\/+$/, "");
+
 // Tracked jobs still to apply to: drafted (a tailored résumé exists) before
 // saved, then by fit. `skip` is the job the conversation is already on.
 export function nextJobs(goals, skip) {
@@ -51,7 +58,7 @@ export function nextJobs(goals, skip) {
   const skips = (Array.isArray(skip) ? skip : [skip]).filter(x => x?.company);
   const isSkip = a => skips.some(k => n(a.company) === n(k.company) && (!k.role || !a.role || n(a.role) === n(k.role) || n(a.role).includes(n(k.role)) || n(k.role).includes(n(a.role))));
   const rank = { drafted: 0, saved: 1 };
-  return all.filter(a => a.status in rank && !isSkip(a))
+  return all.filter(a => a.status in rank && !isSkip(a) && !/posting is closed/.test(a.apply?.reason || ""))
     .sort((a, b) => (rank[a.status] - rank[b.status]) || ((b.fit ?? 0) - (a.fit ?? 0)));
 }
 

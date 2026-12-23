@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How Google connectors sign in
 
-Mapped: 2026-11-22 · Mapped by Alex from the code
+Mapped: 2026-12-23 · Mapped by Alex from the code
 
 Gmail and Calendar share one Google sign-in. The server keeps the tokens in an HttpOnly cookie, and the browser only learns whether Google is connected.
 

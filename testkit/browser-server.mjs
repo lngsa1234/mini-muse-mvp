@@ -17,7 +17,7 @@ import { makeMemoryStore } from "../server/agent/memory-store.js";
 import { makeMemoryRepo } from "../server/agent/repo.js";
 import { serveTurn, dispatchAgent } from "../server/agent/http.js";
 import { dispatchState } from "../server/state.js";
-import { fakeLlm } from "./agent.js";
+import { fakeLlm, tailorsResume } from "./agent.js";
 import { currentUserId } from "../server/auth.js";
 import { handleCreate } from "../server/docs.js";
 import { scoreboard, withChanges } from "../server/eval-store.js";
@@ -33,7 +33,7 @@ function reset(seed = {}) {
   const repo = makeMemoryRepo({ ideas: seed.ideas, goals: seed.goals, docs: seed.docs });
   const turns = [];
   world = { store, repo, seed, turns, json: [], google: !!seed.google, googleCalls: [], llm: fakeLlm(seed.script || [], turns) };
-  if (seed.fit) world.llm.json = async () => JSON.parse(JSON.stringify(seed.fit));
+  if (seed.fit) world.llm.json = async prompt => /^Rewrite the candidate's résumé/.test(String(prompt)) ? tailorsResume(prompt) : JSON.parse(JSON.stringify(seed.fit));
   if (seed.llmError) world.llm.chat = async () => { throw Object.assign(new Error(seed.llmError.message || "llm error"), seed.llmError); };
   return world;
 }

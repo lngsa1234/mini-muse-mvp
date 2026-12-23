@@ -13,3 +13,4 @@ Each record is a point-in-time decision: written once and not edited to match la
 | [0007](0007-gate-agent-actions-on-approvals-and-tool-evidence.md) | Gate agent actions on approvals and tool evidence | accepted | 2026-11-18 | yes |
 | [0008](0008-keep-chat-memory-and-settings-on-the-server-not-in-localstorage.md) | Keep chat, memory and settings on the server, not in localStorage | accepted | 2026-11-20 | yes |
 | [0009](0009-run-the-agent-loop-on-the-server.md) | Run the agent loop on the server | accepted | 2026-11-20 | yes |
+| [0010](0010-save-each-application-step-and-keep-an-applicant-profile.md) | Save each application step, and keep an applicant profile | accepted | 2026-12-23 | yes |

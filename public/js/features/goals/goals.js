@@ -9,7 +9,7 @@ import { save } from "../../core/storage.js";
 import { audit } from "../../core/activity.js";
 import { say } from "../../agent/run.js";
 import { updateStep, removeGoal, saveApplication } from "../../core/api.js";
-import { nextStatus, goalProgress } from "./model.js";
+import { nextStatus, goalProgress, statusLabel, applyLabel } from "./model.js";
 import { renderGoalSuggs, maybeUpdateGoals, initGoalSuggestions } from "./suggestions.js";
 import { renderDaily } from "../../workflow/checkin.js";
 // Why a step needs the user (plan steps carry owner and why).
@@ -26,7 +26,7 @@ function targetHtml(g) {
 function appsHtml(g) {
   const apps = g.applications || []; if (!apps.length) return "";
   return `<details class="apps"${apps.length <= 6 ? " open" : ""}><summary>${apps.length} application${apps.length === 1 ? "" : "s"}</summary><ul>${apps.map((a, i) =>
-    `<li><span class="job">${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.company)}</a>` : esc(a.company)} · ${esc(a.role)}</span><button class="app-st a-${a.status}" data-app="${g.id}:${i}" title="Click to change the status">${a.status}</button></li>`).join("")}</ul></details>`;
+    `<li><span class="job">${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.company)}</a>` : esc(a.company)} · ${esc(a.role)}${applyLabel(a) ? `<span class="sub app-step">${esc(applyLabel(a))}</span>` : ""}</span>${["saved", "drafted"].includes(a.status) ? `<button class="app-skip" data-app-skip="${g.id}:${i}" title="Muse won't suggest this job again">Not interested</button>` : ""}<button class="app-st a-${a.status}" data-app="${g.id}:${i}" title="Click to change the status">${statusLabel(a.status)}</button></li>`).join("")}</ul></details>`;
 }
 
 function renderGoals() {
@@ -62,12 +62,14 @@ onClick("step", async v => {
   try { replaceGoal(await updateStep(gid, +i + 1, status)); audit("update_step", s.text, status + " (by you)", "you"); renderMine(); save(); } catch (e) {}
 });
 
-onClick("app", async v => {
+onClick("app", v => setStatus(v, a => nextStatus(a.status)));
+onClick("appSkip", v => setStatus(v, () => "skipped"));
+async function setStatus(v, to) {
   const [gid, i] = v.split(":"); const g = state.plans.find(p => p.id === gid); const a = g?.applications?.[+i];
   if (!a) return;
-  const status = nextStatus(a.status);
+  const status = to(a);
   try { replaceGoal(await saveApplication(gid, { ...a, status })); audit("track_application", `${a.company} · ${a.role}`, status + " (by you)", "you"); renderMine(); save(); } catch (e) {}
-});
+}
 
 defineFeature({
   id: "goals",

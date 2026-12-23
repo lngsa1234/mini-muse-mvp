@@ -1,16 +1,28 @@
 /*
- * Applying to a job: open the posting, fill the form, submit, confirm.
+ * Applying to a job, one step after another, each step saved:
+ *
+ *   picked → checked (the posting is still open) → tailored → form_open
+ *     → needs_answers / ready → submitted → confirmed      (or blocked + why)
+ *
+ * setStep() writes the step on the job's tracker entry (application.apply) and
+ * on Muse's message (applyingTo.progress), so the next turn knows where the
+ * application is instead of working it out from the chat, and the Goals page
+ * shows it. The résumé is tailored before the form is opened when the posting
+ * can be read, and always before one is attached; if it can't be tailored, Muse
+ * asks before using the original.
  */
 import { saysApplied } from "./tools/goals.js";
 import { ANOTHER_JOB, nextJobs, proposeNext, proposedIn } from "./shortlist.js";
 import { startChildSpan } from "../trace-node.js";
 import { capContent } from "../trace-core.js";
 import { isEmailRequest, asksApplicationStatus } from "../../public/js/agent/intent.js";
-import { requiredQuestions, checkboxGroup, groupAnswers, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, unanswered } from "./applicant.js";
+import { requiredQuestions, checkboxGroup, groupAnswers, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, unanswered, answersNumbered } from "./applicant.js";
 import { findConfirmation, confirmationQuery, withoutClaims, withoutCheckYourself, codeField, codeIn, findCodeEmail, codeQuery } from "./confirm.js";
 import { isJobGoal } from "./plan.js";
+import { findResume } from "./tools/jobs.js";
+import { isTailored } from "../../public/js/features/library/rank.js";
 import { looksLikeJobPage, pageName, jobFromPage } from "../../public/js/agent/jobpage.js";
-import { forUser, filledEnough, openQuestions, requiredEmpty, stillEmpty, missingQuestions, resumeTexts, DOUBLE_CHECK, DOUBTS_MAIL, SAID_ABOUT_MAIL, APPLICATION_TALK, boardGuesses, mentions, resumeUpload, pickResume, submitButton, sameUrl, saidWithAnswers } from "./application-form.js";
+import { forUser, filledEnough, openQuestions, picksFromList, requiredEmpty, stillEmpty, missingQuestions, resumeTexts, DOUBLE_CHECK, DOUBTS_MAIL, SAID_ABOUT_MAIL, APPLICATION_TALK, boardGuesses, mentions, resumeUpload, pickResume, submitButton, sameUrl, saidWithAnswers, tailoredDoc, USE_ORIGINAL } from "./application-form.js";
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -18,6 +30,75 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // answered), the application page and form, and whether a posting was opened.
 export function makeApply({ ctx, msg, tool, goals, intents, chatBefore, text, signal, T, act, audit, show, resume }) {
 const s = { reply: null, application: null, opened: null, lost: null };
+const prev = ctx.applyingTo;
+const stop = e => e?.code === "cancelled" || e?.code === "parked";
+const lower = v => String(v || "").toLowerCase();
+// Muse asked whether to use the original résumé, and the user said yes.
+s.original = !!prev?.progress?.original || (/tailor/.test(prev?.progress?.reason || "") && USE_ORIGINAL.test(text));
+
+// Save where this application is. Best effort: tracking never stops the work.
+async function setStep(job, step, { waiting, reason } = {}) {
+  const at = { step, ...(waiting?.length ? { waiting } : {}), ...(reason ? { reason } : {}), ...(s.original ? { original: true } : {}) };
+  const on = msg.applyingTo || job;
+  if (!on) return;
+  msg.applyingTo = { company: on.company || "", role: on.role || "", url: on.url || "", goal_id: on.goal_id, ...on, progress: at };
+  try {
+    const found = await appFor(msg.applyingTo);
+    if (found && JSON.stringify({ ...found.app.apply, t: 0 }) !== JSON.stringify({ ...at, t: 0 })) await saveApp(found, { apply: at });
+  } catch (e) { if (stop(e)) throw e; }
+}
+// The step a form is at: which required questions are still empty, if any.
+async function noteForm(form) {
+  if (!form?.fields?.length || !msg.applyingTo) return;
+  const waiting = requiredEmpty(form);
+  await setStep(null, waiting.length ? "needs_answers" : "ready", { waiting });
+}
+// This conversation already has the job's form open: no need to start over.
+// (Answers to Muse's numbered questions about a form mean the same.)
+const answering = answersNumbered(text, intents.lastAssistantText) || picksFromList(text, intents.lastAssistantText);
+const underWay = job => !!job && (answering || ["form_open", "needs_answers", "ready", "submitted"].includes(prev?.progress?.step) && lower(prev.company) === lower(job.company));
+
+// Before Chrome is touched: is the posting still open, and is the résumé
+// tailored? Returns what to tell the user when the application stops here, or "".
+async function prepare(job, url = job?.url) {
+  if (underWay(job)) return "";
+  if (job) await setStep(job, "picked");
+  const posting = url && ctx.services.jobPosting ? await ctx.services.jobPosting({ url }).catch(() => null) : null;
+  if (posting?.status === 200) {
+    if (posting.json.closed) return closed(job);
+    if (job) await setStep(job, "checked");
+  }
+  return job?.url ? ensureTailored(job) : "";
+}
+async function closed(job) {
+  if (job) await setStep(job, "blocked", { reason: "the posting is closed" });
+  return `${job ? `The ${job.company}${job.role ? ` “${job.role}”` : ""}` : "That"} posting is closed, so I didn't apply. Say “apply to the next one” and I'll suggest another saved job.`;
+}
+// The résumé for this job: the one already tailored, else a new one. page: the
+// open posting, for when the link alone couldn't be read.
+async function ensureTailored(job, page) {
+  if (!tool("tailor_resume") || s.original || !job?.company) return "";
+  const docs = await ctx.docs();
+  if (tailoredDoc(docs, job)) { if (!page) await setStep(job, "tailored"); return ""; }
+  // Drafted before this step existed: that application already has its résumé.
+  if (job.status !== "saved" || !findResume(docs)) return "";
+  const before = msg.text;
+  msg.text = `Tailoring your résumé for ${job.company}…`; show();
+  try {
+    const posting_text = String(page?.text || "").length >= 200 ? String(page.text) : undefined;
+    await tool("tailor_resume").execute({ company: job.company, role: job.role || page?.title || "", url: job.url || page?.url, ...(posting_text ? { posting_text } : {}), goal_id: job.goal_id });
+    await setStep(job, "tailored");
+    return "";
+  } catch (e) {
+    if (stop(e)) throw e;
+    const why = String(e?.message || e);
+    if (/posting is closed/i.test(why)) return closed(job);
+    // The posting couldn't be read from its link: try again from the open page.
+    if (!page && !/usable tailored|valid JSON/i.test(why)) return "";
+    await setStep(job, "blocked", { reason: "couldn't tailor the résumé" });
+    return `I couldn't tailor your résumé for ${job.company}${job.role ? ` “${job.role}”` : ""}, so I haven't filled anything in. Say “try again”, or “use my original résumé” and I'll apply with that one.`;
+  } finally { msg.text = before; }
+}
 // Fill the open application form from what Muse knows, in code: attach the
 // résumé, then name, email, phone, location, work authorization… from the
 // résumé, saved application answers and what the user said. The model only
@@ -26,7 +107,7 @@ const s = { reply: null, application: null, opened: null, lost: null };
 // filled the same way however it was asked for (Dec 21: "Please apply the
 // first 1" matched no rule, and the model listed every field back with
 // "[Your First Name]" placeholders).
-async function fillOpenForm(app, job) {
+async function fillOpenForm(app, job, { tailor = true } = {}) {
   try { app.form = await tool("browser_fields").execute({}); } catch (e) { app.formError = e?.message || String(e); }
   // Remember the application this conversation is on, link included, and
   // make an untracked one a tracked job (Toast never was, so later turns
@@ -43,6 +124,7 @@ async function fillOpenForm(app, job) {
       const goal = goals.find(g => g.id === job?.goal_id) || goals.find(g => isJobGoal(g.goal));
       if (goal && !(goal.applications || []).some(x => String(x.company).toLowerCase() === cv.company.toLowerCase())) {
         await ctx.repo.updateGoal(goal.id, { application: { company: cv.company, role: cv.role || "", status: "drafted", url: pageUrl, note: "Added when Muse started this application." } }).catch(() => {});
+        ctx.changed("plans");
         msg.applyingTo.goal_id = goal.id;
       }
     }
@@ -51,7 +133,13 @@ async function fillOpenForm(app, job) {
   // résumé now (it sends nothing) instead of leaving it to the model,
   // which asked the user to click "Upload Resume".
   const upload = resumeUpload(app.form);
-  const cvForUpload = upload && tool("browser_attach_resume") ? pickResume(await ctx.docs(), job) : null;
+  if (app.form?.fields?.length) await setStep(job, "form_open");
+  if (upload && tailor && !answering) {
+    const at = msg.applyingTo || {};
+    app.blocked = await ensureTailored(job || (at.company && at.role && !intents.tailoredFor(app.page) ? { ...at, status: "saved" } : null), app.page || {});
+    if (app.blocked) return app;
+  }
+  const cvForUpload = upload && tool("browser_attach_resume") ? resumeFor(await ctx.docs(), job || msg.applyingTo) : null;
   if (cvForUpload) {
     try {
       await tool("browser_attach_resume").execute({ selector: upload.selector, doc_id: cvForUpload.id });
@@ -63,7 +151,7 @@ async function fillOpenForm(app, job) {
   // name, email, phone, location, postal code, links, work authorization,
   // sponsorship, agreements, declined self-ID. Code fills them, then the
   // model only handles what's left.
-  const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: saidWithAnswers(chatBefore, text) });
+  const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: saidWithAnswers(chatBefore, text), profile: ctx.data?.applicant });
   const answers = [...(app.form?.fields || []).filter(f => unanswered(f) && !checkboxGroup(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value), ...groupAnswers(app.form, facts, { asked: intents.lastAssistantText, text })];
   if (answers.length && tool("browser_fill")) {
     try {
@@ -85,7 +173,7 @@ async function fillOpenForm(app, job) {
   // The whole résumé, header included (name, email, phone, city): search
   // snippets can leave the header out, and then Muse asked the user for them.
   try {
-    const cv = pickResume(await ctx.docs(), job);
+    const cv = resumeFor(await ctx.docs(), job || msg.applyingTo);
     app.resume = cv && tool("docs_read") ? await tool("docs_read").execute({ doc_id: cv.id }) : await tool("docs_search").execute({ query: "résumé resume CV name email phone experience education skills" });
   } catch (_) {}
   // Open questions ("What about Motive makes it an appealing place to
@@ -105,8 +193,11 @@ async function fillOpenForm(app, job) {
       app.form = await tool("browser_fields").execute({}).catch(() => app.form);
     }
   }
+  await noteForm(app.form);
   return app;
 }
+// With "use my original résumé", that one, even if another job's exists.
+const resumeFor = (docs, job) => s.original ? pickResume(docs.filter(d => !isTailored(d)), null) : pickResume(docs, job);
 
 // One tool for any application: the model calls it instead of reading and
 // filling field by field.
@@ -120,10 +211,15 @@ if (tool("browser_fields") && tool("browser_fill") && tool("browser_snapshot")) 
       const span = startChildSpan("tool.fill_application", { kind: "tool" });
       span?.set({ "tool.name": "fill_application", "tool.input": capContent({ url }) });
       try {
+        const job = url ? jobAt(url) : msg.applyingTo?.company ? jobAt(msg.applyingTo.url) : null;
+        if (job) msg.applyingTo = { company: job.company, role: job.role || "", url: job.url || "", goal_id: job.goal_id };
+        const halt = url ? await prepare(job, url) : "";
+        if (halt) { span?.set({ "tool.output": halt }).end("ok"); return halt; }
         if (url) { await tool("browser_open").execute({ url }); await sleep(T.pageLoad ?? 2500); }
         const app = { page: await tool("browser_snapshot").execute({}) };
         if (!looksLikeJobPage(app.page)) { const r = `The Chrome tab is ${pageName(app.page)}, which isn't a job application, so nothing was filled. Open the posting (pass its url) and call fill_application again.`; span?.set({ "tool.output": r }).end("ok"); return r; }
-        await fillOpenForm(app, msg.applyingTo?.company ? msg.applyingTo : null);
+        await fillOpenForm(app, job || (msg.applyingTo?.company ? msg.applyingTo : null));
+        if (app.blocked) { span?.set({ "tool.output": app.blocked }).end("ok"); return app.blocked; }
         if (!s.application) s.application = app; else Object.assign(s.application, app);
         const filled = (app.autofill?.filled || []).length;
         act("fill_application", `filled ${filled} field${filled === 1 ? "" : "s"} from your résumé and saved answers${app.attached ? ", attached your résumé" : ""}`);
@@ -139,14 +235,21 @@ if (tool("browser_fields") && tool("browser_fill") && tool("browser_snapshot")) 
 }
 
 }
+// The tracked job behind a link.
+function jobAt(url) { return goals.flatMap(g => (g.applications || []).map(a => ({ ...a, goal_id: g.id }))).find(a => sameUrl(a.url, url)) || null; }
 // The tracked application a submit or a pending confirmation belongs to.
 const appFor = async job => {
   if (!job?.company) return null;
   const goals = await ctx.goals();
-  for (const g of goals) for (const a of g.applications || []) if (String(a.company).toLowerCase() === String(job.company).toLowerCase()) return { goal: g, app: a };
-  return null;
+  const at = goals.flatMap(goal => (goal.applications || []).filter(a => lower(a.company) === lower(job.company)).map(app => ({ goal, app })));
+  // Two openings at one company: the one with this role or link.
+  return at.find(x => job.role && lower(x.app.role) === lower(job.role)) || at.find(x => sameUrl(x.app.url, job.url)) || at[0] || null;
 };
-const saveApp = (found, patch) => ctx.repo.updateGoal(found.goal.id, { application: { ...found.app, ...patch } }).catch(() => {});
+// Only what changes, so a step saved meanwhile isn't overwritten.
+const saveApp = async (found, patch) => {
+  await ctx.repo.updateGoal(found.goal.id, { application: { company: found.app.company, role: found.app.role, status: found.app.status, ...patch } }).catch(() => {});
+  ctx.changed("plans");
+};
 const searchMail = async job => {
   if (!tool("mail_search")) return { checked: false, found: null };
   try { return { checked: true, found: findConfirmation(await tool("mail_search").execute({ query: confirmationQuery(job) }), job, job.submitted_at) }; }
@@ -230,6 +333,7 @@ async function settleSubmit() {
         return;
       }
       msg.applyingTo = { ...(msg.applyingTo || ctx.applyingTo || {}), step: "code" };
+      await setStep(null, "submitted", { waiting: ["the code they emailed you"] });
       msg.text = `Almost done: ${name} accepted the form and emailed you a verification code to finish the application. Paste the code here and I'll enter it.${got.problem ? ` (I couldn't read it from Gmail myself: ${got.problem}.)` : ""}`;
       return;
     }
@@ -237,6 +341,7 @@ async function settleSubmit() {
   if (refused && !confirmed) {
     const job = msg.applyingTo || ctx.applyingTo || null;
     const why = refused.label.replace(/^.*the site didn't accept it: /, "");
+    if (job) { msg.applyingTo ||= job; await setStep(job, "blocked", { reason: `the site didn't accept it: ${why}` }); }
     msg.text = `Not submitted: ${job?.company || "the site"} didn't accept the application. The reason it gave: ${why}.\n\n${withoutClaims(msg.text)}`.trim();
     return;
   }
@@ -248,6 +353,7 @@ async function settleSubmit() {
   if (confirmed) {
     sentNow(job, now, "page");
     if (found) await saveApp(found, { status: "applied", submitted_at: now, confirmation: "the site's confirmation page" });
+    await setStep(job, "confirmed");
     // The model wrote its text before the confirmation: drop its own claims and
     // its "no confirmation yet" / "check your email" lines.
     const rest = withoutCheckYourself(withoutClaims(msg.text)).replace(/[^.!?\n]*\bno confirmation\b[^.!?\n]*[.!?]?/gi, "").trim();
@@ -257,6 +363,7 @@ async function settleSubmit() {
   // No thank-you on the page: look for the company's email.
   const mail = await searchMail({ ...job, submitted_at: now });
   sentNow(job, now, mail.found ? "email" : "pending");
+  await setStep(job, mail.found ? "confirmed" : "submitted");
   if (mail.found) {
     if (found) await saveApp(found, { status: "applied", submitted_at: now, confirmation: `email: ${mail.found.subject}` });
     msg.text = `Submitted: ${job?.company || "the company"} emailed a confirmation (“${mail.found.subject}”).${found ? " I've marked it applied." : ""}\n\n${withoutCheckYourself(withoutClaims(msg.text))}`.trim();
@@ -319,6 +426,7 @@ const openPosting = async () => {
   const link = job.url || await findPosting(job);
   if (!link) {
     s.reply = `I couldn't find the ${job.company}${job.role ? ` “${job.role}”` : ""} posting on ${job.company}'s job board or on the web, and no Chrome tab shows it. Paste its link and I'll open it and carry on.`;
+    await setStep(job, "blocked", { reason: "couldn't find the posting" });
     return;
   }
   try { s.opened = await tool("browser_open").execute({ url: link }); }
@@ -337,12 +445,6 @@ const openPosting = async () => {
 async function start() {
 // 3. Apply through a website: open the posting, then read the page and form.
 const url = resume ? null : intents.applicationToOpen(text);
-if (url) {
-  try { s.opened = await tool("browser_open").execute({ url }); }
-  catch (e) { s.reply = `I couldn’t open the application page: ${e?.message || e}`; }
-  // A freshly opened tab needs a moment to load before we read its form.
-  if (s.opened) await sleep(T.pageLoad ?? 2500);
-}
 // "Is my application complete?": answered from Gmail, in code. The model
 // answered without looking ("Gmail isn't connected") while it was.
 const checkAgain = /^\s*(?:please\s+|can you\s+|ok(?:ay)?,?\s+)?(?:check|look|try)(?: it| that)? (?:again|once more)\b|^\s*(?:re-?check|any (?:update|news|word)s?)\b/i.test(text) && !!ctx.applyingTo?.company
@@ -397,8 +499,14 @@ if (intents.wantsToApply(text)) intents.setTailoredJobs(await ctx.docs());
 // tailored résumé, its tracker entry (Dec 15: Conviva's link went
 // straight to the page and got Toast's résumé).
 const tracked = !another && !resume && intents.wantsToApply(text) ? intents.trackedJob(text, goals) : null;
-const byUrl = url ? goals.flatMap(g => (g.applications || []).map(a => ({ ...a, goal_id: g.id }))).find(a => sameUrl(a.url, url)) : null;
+const byUrl = url ? jobAt(url) : null;
 const job = url ? (byUrl || (tracked && (sameUrl(tracked.url, url) || !tracked.url) ? tracked : null)) : tracked;
+// "Not interested", and now the user asks to apply: it's back on.
+if (job?.status === "skipped") {
+  job.status = "saved";
+  const found = await appFor(job);
+  if (found) await saveApp(found, { status: "saved" });
+}
 // lost: the job Muse must find itself (no tab shows it, or the tab is another job)
 // Already sent (applied, interview, offer, rejected): say so rather than
 // working in some tab to send it again.
@@ -408,17 +516,17 @@ if (job && s.reply == null && !job.viaConversation && !["saved", "drafted"].incl
 }
 // Remember which application this conversation is on, for "try again".
 if (job) msg.applyingTo = { company: job.company, role: job.role || "", url: job.url || "", goal_id: job.goal_id };
-// A saved job has no tailored résumé yet: write it now (the user picked
-// this job), so the upload is the tailored one.
-if (job && s.reply == null && job.status === "saved" && job.url && tool("tailor_resume")) {
-  const k = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const has = (await ctx.docs()).some(d => /^R[ée]sum[ée]\s*[—–]/.test(d.title || "") && k(d.title).includes(k(job.company)));
-  if (!has) {
-    msg.text = `Tailoring your résumé for ${job.company}…`; show();
-    try { await tool("tailor_resume").execute({ company: job.company, role: job.role || "", url: job.url, goal_id: job.goal_id }); }
-    catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
-    msg.text = "";
+// First the posting and the résumé, then Chrome.
+if (s.reply == null && !resume && (job || url) && intents.wantsToApply(text)) s.reply = await prepare(job, url || job?.url) || null;
+if (url && s.reply == null) {
+  try { s.opened = await tool("browser_open").execute({ url }); }
+  catch (e) {
+    if (stop(e)) throw e;
+    s.reply = `I couldn’t open the application page: ${e?.message || e}`;
+    if (job) await setStep(job, "blocked", { reason: "couldn't open the page in Chrome" });
   }
+  // A freshly opened tab needs a moment to load before we read its form.
+  if (s.opened) await sleep(T.pageLoad ?? 2500);
 }
 if (job && s.reply == null) {
   let focus = null;
@@ -456,7 +564,8 @@ for (let pass = 0; pass < 2 && s.reply == null && !resume && !s.lost && (s.opene
       s.application = null;
       throw Object.assign(new Error("not a job page"), { code: "not_job_page" });
     }
-    await fillOpenForm(s.application, job);
+    await fillOpenForm(s.application, job, { tailor: intents.wantsToApply(text) });
+    if (s.application.blocked) { s.reply = s.application.blocked; s.application = null; break; }
     // "Go" / "submit it" on a form that's already filled: straight to the
     // final card (live summary + Submit now), no model step in between.
     const button = intents.wantsToSubmit(text) && filledEnough(s.application.form) ? submitButton(s.application.page) : null;
@@ -475,7 +584,8 @@ for (let pass = 0; pass < 2 && s.reply == null && !resume && !s.lost && (s.opene
   } catch (e) {
     if (e?.code === "cancelled" || e?.code === "parked") throw e;
     if (e?.code === "not_job_page") { /* reply already says which page */ } else
-    s.reply = s.application?.form ? `I couldn’t finish the application in Chrome: ${forUser(e?.message || e)}` : `I can’t access an application page yet: ${forUser(e?.message || e)} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`;
+    { if (msg.applyingTo) await setStep(null, "blocked", { reason: forUser(e?.message || e) });
+    s.reply = s.application?.form ? `I couldn’t finish the application in Chrome: ${forUser(e?.message || e)}` : `I can’t access an application page yet: ${forUser(e?.message || e)} Open the job application in Chrome, enable the Mini Muse Browser Bridge, then ask me to continue. I won’t use Gmail as a substitute unless you explicitly ask to send an email.`; }
   }
   // The tab was another company's job: open the real posting and read again.
   if (s.lost && s.reply == null && pass === 0) { await openPosting(); continue; }
@@ -483,5 +593,5 @@ for (let pass = 0; pass < 2 && s.reply == null && !resume && !s.lost && (s.opene
 }
 }
 
-return { s, start, settleSubmit, checkWaiting, addFillTool };
+return { s, start, settleSubmit, checkWaiting, addFillTool, noteForm };
 }

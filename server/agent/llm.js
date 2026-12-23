@@ -135,8 +135,8 @@ export function makeLlm({ env = process.env, fetchImpl = fetch } = {}) {
     // the chat. Returns the parsed object. Recorded as a gen_ai.json span under
     // the tool that asked. purpose: what it's for ("Score fit"); about: what it's
     // on ("Acme · Senior PM"); using: the document it read (the résumé's title).
-    async json(prompt, { tier = "default", signal, purpose, about, using } = {}) {
-      const body = { tier, stream: false, max_tokens: 1024, messages: [{ role: "user", content: String(prompt) }] };
+    async json(prompt, { tier = "default", signal, purpose, about, using, maxTokens = 1024 } = {}) {
+      const body = { tier, stream: false, max_tokens: maxTokens, messages: [{ role: "user", content: String(prompt) }] };
       const span = startChildSpan("gen_ai.json", { kind: SPAN_KIND.LLM });
       span?.set({
         "gen_ai.system": "openai", "gen_ai.request.model": routeModel(body, env), "gen_ai.request.tier": tier,

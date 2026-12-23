@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How turns are traced
 
-Mapped: 2026-11-22 · Mapped by Alex from the code
+Mapped: 2026-12-23 · Mapped by Alex from the code
 
 Each chat turn is recorded as a trace on the server, with the model calls and each tool as spans, so the builder can replay it on the Observability page. The browser still sends its own spans for page activity.
 

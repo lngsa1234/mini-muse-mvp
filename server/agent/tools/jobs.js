@@ -6,7 +6,7 @@ import { rankDocs, masterResume } from "../../../public/js/features/library/rank
 import { fitPrompt, buildFit, saveAdvice } from "../../../public/js/features/jobs/fit.js";
 import { rankJobs } from "../jobrank.js";
 import { findJobs } from "../findjobs.js";
-import { saveShortlist } from "../shortlist.js";
+import { saveShortlist, alreadyDecided } from "../shortlist.js";
 import { tailorPrompt, checkTailored } from "../../../public/js/features/jobs/tailor.js";
 import { sharpen, planThemes, tooFew, missesHeading, wantsStartup } from "../themes.js";
 
@@ -75,6 +75,7 @@ export default {
         const out = await findJobs({ themes: sharp.themes, location, days: days || 30, company: startup ? "startup" : "" }, {
           search: async q => call(ctx.services.jobsSearch({ boards: [], keywords: q.keywords, location: q.location, days: q.days, region: "US", limit: 60, ...(q.company ? { company: q.company } : {}) })),
           score: async p => (await scoreJob(ctx, { company: p.company, role: p.role, url: p.url })).fit,
+          decided: alreadyDecided(await ctx.goals()),
           now: +ctx.now()
         });
         const { scored, ...result } = out;
@@ -97,7 +98,8 @@ export default {
         if (!resume) throw new Error("No résumé in the Library. Ask the user to add their résumé on the Library page first.");
         const { text: posting, facts: official } = await readPosting(ctx, url, posting_text);
         if (official.closed) throw new Error("This posting is closed, so there's nothing to tailor for. Tell the user, and suggest another job from the tracker.");
-        const ask = { tier: "default", signal: ctx.signal, purpose: "Write tailored résumé", about: `${company} · ${role}`, using: resume.title };
+        // A whole résumé: the usual 1,024 tokens could cut a long one off.
+        const ask = { maxTokens: 4096, tier: "default", signal: ctx.signal, purpose: "Write tailored résumé", about: `${company} · ${role}`, using: resume.title };
         let out = await ctx.llm.json(tailorPrompt({ company, role, resume: resume.text, posting }), ask);
         let problems = checkTailored(out?.resume, resume.text);
         if (problems.length) {

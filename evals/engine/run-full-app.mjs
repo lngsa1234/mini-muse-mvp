@@ -77,6 +77,9 @@ export function fakeChrome({ form, page, slowFill, afterSubmit }) {
 
 const GOOGLE = { "mail/search": () => ({ messages: [] }), "calendar/list": () => ({ events: [] }), "calendar/add": () => ({ id: "evt-1" }), "mail/send": () => ({ id: "m1" }) };
 const ok = json => ({ status: 200, json });
+// The posting behind an application form, as its public job board returns it:
+// Muse reads it to tailor the résumé before it attaches one.
+const posting = page => async ({ url }) => ok({ closed: false, title: page?.title || "", facts: {}, text: `Title: ${page?.title || "Product Manager"}\n\nYou will own the roadmap for our AI and connected products, work with engineering, design and data teams, and bring agent features from idea to launch. Requirements: 6+ years of product management, a technical background, experience with AI or connected platforms, and clear writing. ${url}` });
 
 export function planApp(testCase) {
   const market = marketServices();
@@ -117,7 +120,7 @@ export async function runApp(llm, testCase, { tier = "quick", app = testCase.app
   };
   const msg = await runTurn({
     userId: USER, input: { text: testCase.user, tier, tz: "America/Detroit" }, emit,
-    deps: { store, repo, llm, env: {}, googleConnected: !!app.google || !!app.mail, services: { ...(app.services || {}), ...(app.mail ? { google: gmailWith(app.mail) } : {}) }, now: () => EVAL_NOW, timeouts: { approval: 60000, clientTool: 10000, poll: 10, pageLoad: 0 } }
+    deps: { store, repo, llm, env: {}, googleConnected: !!app.google || !!app.mail, services: { ...(app.page ? { jobPosting: posting(app.page) } : {}), ...(app.services || {}), ...(app.mail ? { google: gmailWith(app.mail) } : {}) }, now: () => EVAL_NOW, timeouts: { approval: 60000, clientTool: 10000, poll: 10, pageLoad: 0 } }
   });
   await Promise.all(answers);
   // A model or network failure is the run's problem, not a wrong answer: throw, so it's retried.

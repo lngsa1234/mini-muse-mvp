@@ -13,7 +13,7 @@ owner: Product Manager (Maya)
 
 **7 of 7** acceptance criteria checked against the code
 
-_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
 
 ## Summary
 
@@ -82,12 +82,12 @@ A tool that changes something calls h.ask in server/agent/runtime.js, which adds
 
 | # | Code | Quote |
 |---|---|---|
-| AC1 | `server/agent/runtime.js:253` | `msg.status = "Waiting for your approval…"` |
+| AC1 | `server/agent/runtime.js:386` | `msg.status = "Waiting for your approval…"` |
 | AC2 | `public/js/workflow/approvals.js:28` | `onClick("approve", id => answer(id, true));` |
 | AC3 | `public/js/workflow/approvals.js:29` | `onClick("decline", id => answer(id, false));` |
-| AC4 | `server/agent/runtime.js:268` | `a.approval = ok === true ? "approved" : ok === null ? "expired" : "declined";` |
-| AC5 | `server/agent/runtime.js:270` | `await audit("approval", { [tool]: card.summary }, a.approval, "you");` |
-| AC6 | `server/agent/runtime.js:261` | `// The turn is out of time but the card isn't: pause with the card open.` |
+| AC4 | `server/agent/runtime.js:401` | `a.approval = ok === true ? "approved" : ok === null ? "expired" : "declined";` |
+| AC5 | `server/agent/runtime.js:403` | `await audit("approval", { [tool]: card.summary }, a.approval, "you");` |
+| AC6 | `server/agent/runtime.js:394` | `// The turn is out of time but the card isn't: pause with the card open.` |
 |  | `server/agent/http.js:89` | `return { status: 200, json: { ok, resume: waitId } };` |
 | AC7 | `server/agent/http.js:82` | `if (park?.status === "pending" && Date.now() > Number(park.request?.until \|\| 0)) {` |
 

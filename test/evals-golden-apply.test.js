@@ -11,6 +11,7 @@ import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
 import { runAgent } from "../evals/engine/run-model-only.mjs";
 import { runApp } from "../evals/engine/run-full-app.mjs";
 import { gradeGolden } from "../evals/engine/score.mjs";
+import { tailorsResume } from "../testkit/agent.js";
 
 const byId = id => GOLDEN_CASES.find(c => c.id === id);
 
@@ -38,7 +39,7 @@ const FILL_ID = "golden-apply-fills-from-resume-and-memory", ASK_ID = "golden-ap
 // The same, through the app: code focuses, attaches and fills; the scripted model does what's left.
 const runInApp = async (id, steps, text) => {
   const c = byId(id), m = scripted(steps, text);
-  const out = await runApp({ ...m.llm, json: async () => ({}) }, c);
+  const out = await runApp({ ...m.llm, json: tailorsResume }, c);
   return { out, failures: gradeGolden(c, out), system: m.system() };
 };
 
@@ -57,7 +58,7 @@ test("fills from résumé and memory: re-asking a saved answer, wiping a field o
   assert.ok(wrong.failures.some(f => /“Email” should match/.test(f)), wrong.failures.join("\n"));
   assert.ok(wrong.failures.some(f => /on-site.*should match/.test(f)), wrong.failures.join("\n"));
   const tools = scripted([], "ok"); let offered;
-  await runApp({ chat: async b => { offered = offered || b.tools.map(t => t.function.name); return tools.llm.chat(b); }, json: async () => ({}) }, byId(FILL_ID));
+  await runApp({ chat: async b => { offered = offered || b.tools.map(t => t.function.name); return tools.llm.chat(b); }, json: tailorsResume }, byId(FILL_ID));
   assert.ok(!offered.includes("browser_open") && offered.includes("browser_fill"), "the form is open: no new tabs");
 });
 

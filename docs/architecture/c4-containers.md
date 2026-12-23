@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # Containers — Mini Muse
 
-Mapped: 2026-11-22 · Mapped by Alex from the code (C4 model)
+Mapped: 2026-12-23 · Mapped by Alex from the code (C4 model)
 
 C4 level 2: the deployable parts and data stores, how they talk, and the people and outside systems around them. The inside of the browser app, and how each feature works with the agent, is in [Components](c4-components-api-server.md). How requests flow step by step is in [Workflows](workflows/README.md).
 

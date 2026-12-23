@@ -26,6 +26,7 @@ import { initGoals } from "./features/goals/goals.js";
 import { renderGoalSuggs } from "./features/goals/suggestions.js";
 import "./features/memory/memory.js";
 import "./features/library/library.js";
+import "./features/jobs/jobs.js";
 import { initConnectors } from "./features/connectors/index.js";
 import { initSettings } from "./features/settings/settings.js";
 import "./features/hood/hood.js";

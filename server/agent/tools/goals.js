@@ -30,6 +30,9 @@ const DOCUMENT_STEP = RESUME_OR_LETTER;
 export const saysApplied = text => /\b(?:i|we)(?:'ve| have)?\s+(?:just\s+|already\s+|finally\s+)?(?:applied|submitted)\b/i.test(String(text || "")) && !/\b(?:not|n't|haven't|didn't)\b[^.?!]*\b(?:applied|submitted)\b/i.test(String(text || ""));
 
 
+// "I'm not interested in Via", "skip the Motive job".
+const notInterested = text => /\b(?:not interested|no interest|skip|pass on|don'?t want|remove|drop)\b/i.test(String(text || ''));
+
 const ranThisTurn = (h, names) => h.turnActions().find(a => names.has(a.tool)) || null;
 const approvedSubmit = h => h.turnActions().find(a => a.tool === "browser_click" && a.approval === "approved" && /submit|apply|send/i.test(a.card?.summary || "")) || null;
 
@@ -188,7 +191,7 @@ export default {
         h.act(`${g.goal}: ${changed.map(([k, v]) => `${k} ${v}`).join("; ")}`);
         return { goal_id: g.id, steps: next.map((s, i) => `${i + 1}. ${s.text} (${s.status})`) };
       } },
-    { name: "track_application", description: "Add or update a job application on a goal's tracker, matched by company and role. Statuses: saved (a posting score_fit rated strong or possible without dealbreakers this turn, or one the user asked to save), drafted (a tailored résumé was written with tailor_resume, or a cover letter saved with docs_add, this turn), applied (right after the user approved your browser_click on Submit this turn, when the user said this turn that they applied, or after mail_search / mail_read found the company's application confirmation email this turn; put the email's subject in note), interview / offer / rejected (only after mail_search or mail_read found the employer's email this turn; interview and offer also ask the user to confirm). The tool refuses a status the turn's actions don't prove; then ask the user to click the status on the Goals page instead.",
+    { name: "track_application", description: "Add or update a job application on a goal's tracker, matched by company and role. Statuses: saved (a posting score_fit rated strong or possible without dealbreakers this turn, or one the user asked to save), drafted (a tailored résumé was written with tailor_resume, or a cover letter saved with docs_add, this turn), applied (right after the user approved your browser_click on Submit this turn, when the user said this turn that they applied, or after mail_search / mail_read found the company's application confirmation email this turn; put the email's subject in note), interview / offer / rejected (only after mail_search or mail_read found the employer's email this turn; interview and offer also ask the user to confirm), skipped (the user said this turn they are not interested in that job). The tool refuses a status the turn's actions don't prove; then ask the user to click the status on the Goals page instead.",
       inputSchema: { type: "object", properties: { goal_id: S, company: S, role: S, status: { type: "string", enum: APP_STATUSES }, url: S, note: S }, required: ["goal_id", "company", "role", "status"] },
       run: async ({ goal_id, company, role, status, url, note }, ctx, h) => {
         // No job goal to save it on, and the user didn't ask for one: say so and
@@ -200,7 +203,8 @@ export default {
         const app = normApplication({ company, role, status, url, note });
         const job = `${app.company} · ${app.role}`;
         const prev = findApplication(g.applications, app.company, app.role);
-        if (prev && APP_STATUSES.indexOf(app.status) < APP_STATUSES.indexOf(prev.status) && app.status !== "saved")
+        if (prev?.status === "skipped" && app.status !== "skipped" && !userAskedToSave(ctx.userText, app.company)) throw new Error(`The user isn't interested in ${job}. Don't bring it back unless they ask.`);
+        if (prev && APP_STATUSES.indexOf(app.status) < APP_STATUSES.indexOf(prev.status) && app.status !== "saved" && prev.status !== "skipped")
           throw new Error(`${job} is already ${prev.status}. Only the user can move it back, by clicking its status on the Goals page.`);
         let proof = "";
         if (app.status === "saved" && !prev) {
@@ -216,6 +220,9 @@ export default {
           else if (userAskedToSave(ctx.userText, app.company)) proof = "you asked to save it";
           else if (scored.length) throw new Error(`Don't save ${job}: score_fit rated it ${scored[0].verdict}${scored[0].dealbreakers ? " with dealbreakers" : ""}. Save only strong or possible fits without dealbreakers.`);
           else throw new Error(`Cannot save ${job}: score it with score_fit first (same company and role), and save it only if it's a strong or possible fit.`);
+        } else if (app.status === "skipped") {
+          if (!notInterested(ctx.userText)) throw new Error(`Only mark ${job} as skipped when the user says they aren't interested in it.`);
+          proof = "you said you're not interested";
         } else if (app.status === "drafted") {
           const made = ranThisTurn(h, new Set(["tailor_resume", "docs_add"]));
           if (!made) throw new Error(`Cannot mark ${job} as drafted: write the tailored résumé with tailor_resume first.`);

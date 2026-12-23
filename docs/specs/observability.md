@@ -13,7 +13,7 @@ owner: Product Manager (Maya)
 
 **8 of 8** acceptance criteria checked against the code · 3 risks · 1 open question
 
-_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
 
 ## Summary
 
@@ -58,7 +58,6 @@ The Observability page lists the 50 latest traces. Opening one shows a timeline 
 | AC6 | a trace is open | its spans load | the header says whether any tool ran | web | ✓ | ✓ passes |
 | AC7 | no traces exist yet | the page loads | it says to send a chat message and refresh | web | ✓ | ✓ passes |
 | AC8 | an unknown trace id is requested | the server reads it | it returns 404 | API | ✓ | ✓ passes |
-| AC9 | a tool asked the LLM something itself (scoring a job, writing a résumé) | its turn is opened | each of those calls shows under the tool, with what it was for, the model, tokens, prompt and answer | web | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
 
@@ -85,12 +84,11 @@ The browser tracer (core/trace.js) and the server send spans and logs to /api/tr
 | AC1 | `server/trace.js:62` | `if (!enabled) return { status: 202, json: { written: { traces: 0, spans: 0, logs: 0 }, disabled: true } };` |
 | AC2 | `server/trace.js:64` | `const traces = asArray(body && body.traces).map(t => ({ ...t, user_id: userId \|\| t.user_id \|\| null }));` |
 | AC3 | `server/trace.js:68` | `return { status: 400, json: { error: "no traces, spans or logs in body" } };` |
-| AC4 | `server/trace-core.js:66` | `if (!capture) return { redacted: true, length: str.length };` |
+| AC4 | `server/trace-core.js:72` | `if (!capture) return { redacted: true, length: str.length };` |
 | AC5 | `server/trace-core.js:28` | `export const CONTENT_CAP = 10000;` |
-| AC6 | `public/js/features/observability/observability.js:105` | `<div class="obs-flags">${statusDot(trace.status)} ${spans.length} spans · ${hasTools ? "ran tools" : "no tool calls"}</d` |
-| AC7 | `public/js/features/observability/observability.js:53` | `'<p class="empty">No traces yet. Send a chat message, then refresh.</p>';` |
-| AC8 | `server/trace.js:95` | `if (!trace) return { status: 404, json: { error: "trace not found" } };` |
-| AC9 | `public/js/features/observability/observability.js:129` | `function llmCalls(calls)` |
+| AC6 | `public/js/features/observability/observability.js:218` | `<div class="obs-flags">${statusDot(trace.status)} ${spans.length} spans · ${hasTools ? "ran tools" : "no tool calls"}</d` |
+| AC7 | `public/js/features/observability/observability.js:80` | `'<p class="empty">No traces yet. Send a chat message, then refresh.</p>';` |
+| AC8 | `server/trace.js:116` | `if (!trace) return { status: 404, json: { error: "trace not found" } };` |
 
 ## Tests
 
@@ -104,7 +102,6 @@ The browser tracer (core/trace.js) and the server send spans and logs to /api/tr
 | AC6 | observability AC6: an open trace's header says whether any tool ran | `e2e/observability.spec.mjs` |
 | AC7 | observability AC7: with no traces yet, it says to send a chat message and refresh | `e2e/observability.spec.mjs` |
 | AC8 | observability AC8: an unknown trace id returns 404 | `test/accept-observability.test.js` |
-| AC9 | observability AC9: a tool's own model calls show under it, with the model, tokens, prompt and answer | `e2e/observability.spec.mjs` |
 
 ## Not confirmed from the code
 

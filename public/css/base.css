@@ -127,7 +127,14 @@ input.field:focus,textarea.field:focus{outline:none;border-color:var(--accent)}
 .app-st{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:2px 9px;font:600 11px var(--f-mono);cursor:pointer}
 .app-st.a-applied{color:var(--ink);border-color:var(--muted)}
 .app-st.a-interview,.app-st.a-offer{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
-.app-st.a-rejected{text-decoration:line-through}
+.app-st.a-rejected,.app-st.a-skipped{text-decoration:line-through}
+.apps .job{flex:1}
+.app-step{display:block}
+.app-skip{flex:none;border:0;background:none;color:var(--muted);padding:2px 4px;font-size:12px;text-decoration:underline;cursor:pointer}
+.prof{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:4px}
+.prof label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.prof input,.prof select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.prof-foot{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .workbar .daily{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);white-space:nowrap}
 .st{margin-left:auto;font:11px var(--f-mono);color:var(--muted);flex:none}
 .s-blocked .st{color:var(--wait)}

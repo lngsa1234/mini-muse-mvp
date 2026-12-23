@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # Workflows
 
-How the product works at runtime, flow by flow. Mapped by Alex from the code on 2026-11-22; every step's code is checked against the repository.
+How the product works at runtime, flow by flow. Mapped by Alex from the code on 2026-12-23; every step's code is checked against the repository.
 
 - [How a chat turn runs](chat-turn.md) — A message goes to the agent runtime on the server, which saves it, builds the prompt from the user’s saved data, calls the model and runs the tools it asks for, and streams progress back to the page. The turn keeps going if the tab closes.
 - [How sensitive actions get approval](tool-approval.md) — Before a tool changes or sends something, the agent runtime saves an approval card and waits. The user answers on any device; the change runs only if they approved.

@@ -13,7 +13,7 @@ owner: Product Manager (Maya)
 
 **10 of 10** acceptance criteria checked against the code · 6 risks · 4 open questions
 
-_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
 
 ## Summary
 
@@ -110,7 +110,7 @@ server/ideas.js holds the handlers for GET/POST /api/ideas and PATCH/DELETE /api
 | AC4 | `api/ideas/index.js:23` | `return send(res, { status: 405, json: { error: "method not allowed" } });` |
 | AC5 | `public/js/features/ideas/ideas.js:51` | `Starter ideas <span>${gen.busy ? "Muse is personalizing these…" : "from simple rules"}</span>` |
 | AC6 | `public/js/features/ideas/ideas.js:93` | `status: "new", by: "muse" }));` |
-|  | `.agentforge/feature-map.json:1430` | `'New from Muse <span>updated` |
+|  | `.agentforge/feature-map.json:1542` | `'New from Muse <span>updated` |
 | AC7 | `public/js/features/ideas/ideas.js:131` | `replaceIdea(i = await updateIdea(i.id, { status: "saved" }))` |
 | AC8 | `public/js/features/ideas/ideas.js:137` | `replaceIdea(await updateIdea(i.id, { status: "dismissed" }))` |
 |  | `public/js/features/ideas/ideas.js:47` | `filter(i => ideaStatus(i) !== "dismissed")` |

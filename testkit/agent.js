@@ -24,6 +24,13 @@ export function fakeLlm(script, seen = []) {
   };
 }
 
+// A model that tailors a résumé by handing back the original (which passes
+// tailor_resume's checks); {} for every other one-shot question.
+export const tailorsResume = async prompt => {
+  if (!/^Rewrite the candidate's résumé/.test(String(prompt))) return {};
+  return { resume: String(prompt).match(/<resume>\n([\s\S]*?)\n<\/resume>/)?.[1] || "", changes: ["Led with what the posting asks for"], gaps: [] };
+};
+
 export function setup({ script = [], repoSeed = {}, google, ...extra } = {}) {
   const store = makeMemoryStore(), repo = makeMemoryRepo(repoSeed), llm = fakeLlm(script);
   const events = [];

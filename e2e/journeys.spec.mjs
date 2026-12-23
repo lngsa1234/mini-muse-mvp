@@ -74,7 +74,7 @@ test.describe("J1 Land interviews within a deadline", () => {
   test("J1-T1 goal to submitted application", async ({ page }) => {
     await fakeExtension(page);
     await open(page, {
-      docs: [resume], jobs, fit, google: true,
+      docs: [resume], jobs, fit, google: true, page: { title: "Senior Product Manager – Acme", url: jobs[0].url, text: posting.padEnd(260, " Work with design and engineering.") },
       script: [
         { tools: [call("plan_context", { goal: "Land 3 interviews in 30 days" })] },
         { tools: [call("docs_read", { doc_id: resume.id })] },
@@ -87,8 +87,7 @@ test.describe("J1 Land interviews within a deadline", () => {
         { tools: [call("score_fit", { company: "Acme", role: "Senior Product Manager", posting_text: posting })] },
         { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "saved", url: jobs[0].url })] },
         { text: "Acme is a strong fit. Want me to tailor your résumé and apply?" },
-        { tools: [call("docs_add", { title: "Résumé — Acme Senior PM", text: tailoredForAcme })] },
-        { tools: [call("track_application", { goal_id: "g1", company: "Acme", role: "Senior Product Manager", status: "drafted" })] },
+        // (Code tailored the résumé and marked the job drafted before Chrome was touched.)
         { tools: [call("browser_fields", {})] },
         { tools: [call("browser_fill", { fields: [{ selector: "#name", value: "Ling" }, { selector: "#email", value: "ling@lingmail.net" }] })] },
         { tools: [call("browser_click", { selector: "#submit", description: "Submit the Acme application" })] },
@@ -130,7 +129,7 @@ test.describe("J1 Land interviews within a deadline", () => {
     // The click, then Muse reads the page again: the thank-you confirms it, so no more reads.
     expect((await extRequests(page)).slice(-2)).toEqual(["click", "snapshot"]);
     await goTo(page, "library");
-    await expect(page.locator("#libList")).toContainText("Résumé — Acme Senior PM");
+    await expect(page.locator("#libList")).toContainText("Résumé — Acme · Senior Product Manager");
     await goTo(page, "goals");
     await expect(goal.locator(".apps summary")).toHaveText("1 application");
     await expect(goal.locator(".app-st")).toHaveText("applied");

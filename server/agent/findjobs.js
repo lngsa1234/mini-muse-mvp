@@ -21,6 +21,7 @@
  *
  * deps: { search({ keywords, location, days, company }) -> { jobs, errors? },
  *         score({ company, role, url, snippet }) -> fit (buildFit's shape),
+ *         decided(posting) -> true for a job already applied to or not wanted,
  *         now }  — injected so tests and evals run this exact code.
  */
 import { rankJobs } from "./jobrank.js";
@@ -119,13 +120,15 @@ export async function findJobs({ themes, location, days = 30, company = "" }, de
   const errors = [];
   const startup = company === "startup";
   const allPostings = [], scored = [], scoredKeys = new Set(), established = [];
+  let decided = 0;
   const keyOf = p => p.url || `${p.company}|${p.title}`;
 
   async function round(broaden) {
     const searches = await Promise.all(list.map((t, i) => deps.search({ keywords: themeKeywords(t, broaden), location: loc, days: broaden ? Math.max(days, 60) : days, ...(startup ? { company } : {}) })
       .then(r => { if (r?.errors?.length) errors.push(...r.errors); return (r?.jobs || []).map(p => ({ ...p, theme: i })); })
       .catch(e => { errors.push(e.message || String(e)); return []; })));
-    const found = searches.flat();
+    const all = searches.flat(), found = deps.decided ? all.filter(p => !deps.decided(p)) : all;
+    decided += all.length - found.length;
     allPostings.push(...found);
     const fresh = found.filter(p => !scoredKeys.has(keyOf(p)));
     const { keep, next, offTheme, dropped } = prefilter(fresh, list);
@@ -161,7 +164,7 @@ export async function findJobs({ themes, location, days = 30, company = "" }, de
   return {
     themes: list.map(t => themeKeywords(t)),
     location: loc,
-    searched: { postings: first.found + (second?.found || 0), scored: first.scored + (second?.scored || 0), skipped_off_theme: first.offTheme + (second?.offTheme || 0), skipped_not_product: first.dropped + (second?.dropped || 0), ...(startup ? { skipped_not_startup: established.length } : {}) },
+    searched: { postings: first.found + (second?.found || 0), scored: first.scored + (second?.scored || 0), skipped_off_theme: first.offTheme + (second?.offTheme || 0), skipped_not_product: first.dropped + (second?.dropped || 0), ...(startup ? { skipped_not_startup: established.length } : {}), ...(decided ? { skipped_already_decided: decided } : {}) },
     broadened: !!second,
     ranked: ranked.ranked.slice(0, 8),
     // The shortlist, written in code: the model kept dropping the links or the

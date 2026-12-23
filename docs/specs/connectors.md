@@ -13,7 +13,7 @@ owner: Product Manager (Maya)
 
 **8 of 8** acceptance criteria checked against the code · 6 risks · 4 open questions
 
-_Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
+_Written by Maya from the code on 2026-12-23. It describes the feature as built, not as planned._
 
 ## Summary
 
@@ -107,9 +107,9 @@ The Connectors page (features/connectors) sends the browser to /api/google/autho
 | AC2 | `public/js/features/connectors/index.js:37` | `Sending email always needs your approval.` |
 | AC3 | `public/js/features/connectors/index.js:77` | `for (const key of ["mail", "calendar"]) state.connectors[key].on = on;` |
 | AC4 | `public/js/features/connectors/index.js:55` | `Disconnected Gmail and Google Calendar · tools removed` |
-| AC5 | `server/agent/tools/connectors.js:27` | `Muse wants to send this Gmail message. Allow it?` |
-| AC6 | `server/agent/tools/connectors.js:40` | `Muse wants to add this to Google Calendar. Allow it?` |
-| AC7 | `server/agent/tools/connectors.js:63` | `"No contact found."` |
+| AC5 | `server/agent/tools/connectors.js:64` | `Muse wants to send this Gmail message. Allow it?` |
+| AC6 | `server/agent/tools/connectors.js:77` | `Muse wants to add this to Google Calendar. Allow it?` |
+| AC7 | `server/agent/tools/connectors.js:100` | `"No contact found."` |
 | AC8 | `server/index.js:88` | `app.post("/api/google/mail/search"` |
 
 ## Tests

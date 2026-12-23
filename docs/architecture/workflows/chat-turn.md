@@ -6,7 +6,7 @@ owner: Alex (Technical Lead)
 
 # How a chat turn runs
 
-Mapped: 2026-11-22 · Mapped by Alex from the code
+Mapped: 2026-12-23 · Mapped by Alex from the code
 
 A message goes to the agent runtime on the server, which saves it, builds the prompt from the user’s saved data, calls the model and runs the tools it asks for, and streams progress back to the page. The turn keeps going if the tab closes.
 
