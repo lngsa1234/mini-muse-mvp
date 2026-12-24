@@ -4,7 +4,7 @@
  */
 
 import { NEVER_GUESS } from "../../guardrails/never-guess.js";
-import { isFollowUp, requiredQuestions, checkboxGroup, unanswered, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, ANSWER_PREFIX, groupAnswers } from "../../context/applicant.js";
+import { typeAndPick, isFollowUp, requiredQuestions, checkboxGroup, unanswered, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, ANSWER_PREFIX, groupAnswers } from "../../context/applicant.js";
 import { isJobGoal } from "../plan-goal/plan.js";
 import { LOG_ID } from "../../../platform/data/job-log.js";
 import { jobFromPage } from "../../../../public/js/agent/jobpage.js";
@@ -55,6 +55,8 @@ export function addFill(turn) {
     // résumé now (it sends nothing) instead of leaving it to the model,
     // which asked the user to click "Upload Resume".
     const upload = resumeUpload(app.form);
+    // Known answers still not in the form: the user has to set these.
+    const stillEmpty = list => list.map(a => ({ ...a, label: (app.form?.fields || []).find(f => f.selector === a.selector && unanswered(f))?.label })).filter(a => a.label);
     if (app.form?.fields?.length) await setStep(job, "form_open");
     if (upload && tailor && !answering) {
       const at = msg.applyingTo || {};
@@ -74,7 +76,12 @@ export function addFill(turn) {
     // sponsorship, agreements, declined self-ID. Code fills them, then the
     // model only handles what's left.
     const facts = applicantFacts({ resumes: resumeTexts(await ctx.docs()), memory: ctx.data?.memory || [], said: saidWithAnswers(chatBefore, text), profile: ctx.data?.applicant });
-    const answers = [...(app.form?.fields || []).filter(f => unanswered(f) && !checkboxGroup(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value), ...groupAnswers(app.form, facts, { asked: intents.lastAssistantText, text })];
+    const known = [...(app.form?.fields || []).filter(f => unanswered(f) && !checkboxGroup(f)).map(f => ({ selector: f.selector, value: answerFor(f, facts) })).filter(a => a.value), ...groupAnswers(app.form, facts, { asked: intents.lastAssistantText, text })];
+    // A type-and-pick box (location, school) waits on the site's own lookup and can
+    // hang, and nothing after it was tried (Samsara, Dec 23): those go last.
+    const later = known.filter(a => typeAndPick((app.form?.fields || []).find(f => f.selector === a.selector)));
+    app.later = later.map(a => a.selector);
+    const answers = known.filter(a => !later.includes(a));
     if (answers.length && tool("browser_fill")) {
       try {
         app.autofill = await tool("browser_fill").execute({ fields: answers });
@@ -90,8 +97,7 @@ export function addFill(turn) {
           delete app.fillError;
         } catch (e) { if (e?.code === "cancelled" || e?.code === "parked") throw e; }
         app.form = await tool("browser_fields").execute({}).catch(() => app.form);
-        // Known answers the site won't keep: the user has to set these.
-        app.stuck = left.map(a => ({ ...a, label: (app.form?.fields || []).find(f => f.selector === a.selector && unanswered(f))?.label })).filter(a => a.label);
+        app.stuck = stillEmpty(left);
       }
     }
     // The whole résumé, header included (name, email, phone, city): search
@@ -103,7 +109,7 @@ export function addFill(turn) {
     // Open questions ("What about Motive makes it an appealing place to
     // work?"): drafted here from the résumé and the posting, filled, and shown
     // to the user to review. The model wrote generic ones from neither (Dec 21).
-    const open = openQuestions(app.form).slice(0, 3);
+    const open = openQuestions({ ...app.form, fields: (app.form?.fields || []).filter(f => !app.later.includes(f.selector)) }).slice(0, 3);
     const cvText = typeof app.resume === "object" ? app.resume?.text : "";
     if (open.length && cvText && ctx.llm?.json && tool("browser_fill")) {
       const company = job?.company || msg.applyingTo?.company || "";
@@ -124,6 +130,11 @@ export function addFill(turn) {
       try { await tool("browser_fill").execute({ fields: skip }); } catch (e) { if (stop(e)) throw e; }
       app.form = await tool("browser_fields").execute({}).catch(() => app.form);
     }
+    for (const a of later) {
+      try { await tool("browser_fill").execute({ fields: [a] }); } catch (e) { if (stop(e)) throw e; }
+      app.form = await tool("browser_fields").execute({}).catch(() => app.form);
+    }
+    app.stuck = [...(app.stuck || []), ...stillEmpty(later)];
     await noteForm(app.form);
     return app;
   }
@@ -132,7 +143,7 @@ export function addFill(turn) {
   // it. Pay comes from the posting's own range when it has one.
   async function answerRest(app, job, cvText) {
     if (!tool("browser_fill") || !isApplicationForm(app.form)) return;
-    const stuck = new Set((app.stuck || []).map(x => x.selector));
+    const stuck = new Set([...(app.stuck || []).map(x => x.selector), ...(app.later || [])]);
     const open = requiredQuestions(app.form).filter(q => !stuck.has(q.selector) && !isFollowUp(q) && !NEVER_GUESS.test(q.label || ""));
     if (!open.length) return;
     const company = job?.company || msg.applyingTo?.company || "", role = job?.role || msg.applyingTo?.role || "";

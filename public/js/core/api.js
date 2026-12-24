@@ -148,6 +148,8 @@ export async function clearChat() { return jcall("/api/state/chat", { method: "D
 // Answer something a running turn is waiting on: an approval (answer: true/false)
 // or a browser-only tool call (result or error).
 export async function answerAgent(waitId, response) { return jpost("/api/agent/answer", { waitId, ...response }); }
+// Look in Gmail for the confirmations of applications already sent.
+export async function checkConfirmations() { return jpost("/api/agent/confirmations", {}); }
 export async function cancelAgent(messageId) { return jpost("/api/agent/cancel", { messageId }); }
 // [{ name, feature, connector? }] — every tool the server agent has.
 export async function agentTools() { const data = await jcall("/api/agent/tools"); return (data && data.tools) || []; }

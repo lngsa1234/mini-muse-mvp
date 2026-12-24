@@ -16,6 +16,8 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender) => {
+  // target.js waiting in a background tab, where Chrome slows a page's own timers.
+  if (message?.type === "mini-muse:sleep" && sender.id === chrome.runtime.id) return new Promise(r => setTimeout(() => r(true), Math.min(1000, Number(message.ms) || 0)));
   let origin = sender.origin;
   if (!origin && sender.url) { try { origin = new URL(sender.url).origin; } catch {} }
   if (message?.type !== "mini-muse:browser-request" || !MUSE_ORIGINS.has(origin)) return;

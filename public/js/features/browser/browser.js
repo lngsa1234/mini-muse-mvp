@@ -34,7 +34,8 @@ const RUN = {
   browser_fields: () => request({ type: "fields" }, 40_000),
   // Dropdowns and type-and-pick fields take a few seconds each: Motive's form
   // took 12.6s and the page gave up at 12 (Dec 21). Stays under the server's 45s.
-  browser_fill: ({ fields }) => { const list = Array.isArray(fields) ? fields : []; return request({ type: "fill", fields: list }, fillWait(list.length)); },
+  // slow: a location or school box, where a background tab can need longer.
+  browser_fill: ({ fields, slow }) => { const list = Array.isArray(fields) ? fields : []; return request({ type: "fill", fields: list }, slow ? 40_000 : fillWait(list.length)); },
   // The server only sends this after the user approved the click.
   browser_click: ({ selector, watch }) => request({ type: "click", selector: String(selector), watch: !!watch }),
   // What a click would do (opens the application vs sends it), asked before the click.

@@ -35,6 +35,7 @@ export function waitingAnswer(message, prev) {
   const fits = /\bsalary|compensation\b/i.test(q) ? /\d/.test(a) && !/\b(?:job|apply|find)\b/i.test(a)
     : /notice period|start date|when (?:can|could) you start/i.test(q) ? /\d|\bimmediate|\bweeks?\b|\bmonths?\b/i.test(a)
     : /\bhear (?:about|of)\b|\bfind (?:out about|this)|\blearn about\b/i.test(q) ? a.split(/\s+/).length <= 5 && !/^(?:skip|later|no|yes|ok|thanks|idk)\b/i.test(a) && !/\b(?:job|apply|submit|find|search|sure|know)\b/i.test(a)
+    : /\b(?:zip|postal)/i.test(q) ? /^\D{0,15}\d{5}(?:-\d{4})?[\s.!]*$/.test(a)
     : /^\s*(?:are|do|does|will|would|can|have|is)\b/i.test(q) ? /^(?:yes|no|yep|yeah|nope)\b[\s.!]*$/i.test(a) : false;
   return fits ? `${q.replace(/[\s*:?]+$/, "")}? ${a.replace(/[.!]+$/, "")}` : "";
 }

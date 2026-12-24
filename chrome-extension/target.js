@@ -108,14 +108,16 @@
     el.focus();
     const key = { key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, cancelable: true };
     el.dispatchEvent(new KeyboardEvent("keydown", key));
-    for (let waited = 0; waited <= 600; waited += 50) {
+    const start = Date.now(); let clicked = false;
+    for (;;) {
       const list = (el.getAttribute("aria-controls") && document.getElementById(el.getAttribute("aria-controls"))) || dropdownBox(el)?.parentElement;
       const opts = list ? [...list.querySelectorAll(OPTION)].filter(o => o.innerText?.trim()) : [];
       if (opts.length) return opts;
-      if (waited === 100) press(dropdownBox(el) || el);  // some only open on a click
+      if (!clicked && Date.now() - start >= 100) { clicked = true; press(dropdownBox(el) || el); }  // some only open on a click
+      // Looked at after every wait, the last one too: a slowed tick outlasts the limit.
+      if (Date.now() - start > (document.hidden ? 2500 : 700)) return [];
       await sleep(50);
     }
-    return [];
   }
   function closeMenu(el) {
     el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true }));
@@ -220,7 +222,14 @@
     || /\bpac-target-input\b/.test(el.className || "") || /select__input|autocomplete|typeahead/i.test(`${el.className} ${el.id}`);
   const tokens = s => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1);
   const OPTIONS = '[role="option"], .pac-item, [id*="-option-"], [data-automation-id="promptOption"], .select__option, li[data-value]';
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // Chrome runs a background tab's timers about once a second, or once a minute
+  // after a while: a 2 second wait counted in 100ms steps took 20 and more, and
+  // one location box held up a whole form (Samsara, Dec 23). The extension's
+  // worker isn't slowed, so it keeps time while the tab is hidden.
+  const sleep = ms => new Promise(r => {
+    setTimeout(r, ms);
+    if (document.hidden) try { globalThis.chrome?.runtime?.sendMessage?.({ type: "mini-muse:sleep", ms })?.then?.(r, () => {}); } catch {}
+  });
   const press = el => { for (const type of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window })); };
   function typeInto(el, value) {
     el.focus();
@@ -240,7 +249,9 @@
       const before = new Set(scope().querySelectorAll(OPTIONS));
       typeInto(el, text);
       const want = tokens(value);
-      for (let waited = 0; waited < 2000; waited += 100) {
+      // By the clock, not by steps. The site's own lookup is slowed too when hidden.
+      const until = Date.now() + (document.hidden ? 4000 : 2000);
+      while (Date.now() < until) {
         await sleep(100);
         const options = [...scope().querySelectorAll(OPTIONS)].filter(o => !before.has(o) && visible(o) && o.innerText?.trim());
         if (!options.length) continue;
@@ -289,7 +300,9 @@
   async function fill(list) {
     if (!Array.isArray(list) || !list.length) throw new Error("No form fields were provided.");
     const filled = [], skipped = [], failed = [], picked = {};
-    for (const field of list) {
+    // Type-and-pick boxes last: one that hangs holds up nothing else.
+    const slow = f => { try { const el = document.querySelector(String(f.selector || "")); return !!el && el.tagName !== "SELECT" && isAutocomplete(el) && !known.get(optionsKey(el))?.length; } catch { return false; } };
+    for (const field of [...list.filter(f => !slow(f)), ...list.filter(slow)]) {
       const selector = String(field.selector || "");
       try {
         const el = document.querySelector(selector);

@@ -68,3 +68,26 @@ test("a react-select value with no matching option fails with the real choices l
   expect(out.failed[0].error).toMatch(/\$150k-\$200k/);
   expect(await page.locator(".select__single-value").count()).toBe(0);
 });
+
+// Chrome slows a background tab's timers to about one a second. Counted in
+// steps, one location box took most of a minute and nothing after it was filled
+// (Samsara, Dec 23).
+for (const worker of [true, false]) test(`in a background tab a form still fills in seconds (${worker ? "with" : "without"} the extension's own clock)`, async ({ page }) => {
+  await page.setContent(html);
+  await page.waitForSelector("#question_6");
+  await page.evaluate(worker => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = (f, ms = 0, ...a) => real(f, Math.max(1000, ms), ...a);
+    Object.defineProperty(document, "hidden", { get: () => true });
+    window.chrome = { runtime: { sendMessage: worker ? m => new Promise(r => real(() => r(true), m.ms)) : () => Promise.reject(new Error("no worker")) } };
+  }, worker);
+  await page.addScriptTag({ content: target });
+  const t0 = Date.now();
+  const out = await call(page, "fill", [
+    { selector: "#candidate-location", value: "Nowhere That Exists" },
+    { selector: "#question_2", value: "Yes" }, { selector: "#first_name", value: "Ling" }
+  ]);
+  expect(Date.now() - t0).toBeLessThan(worker ? 11_000 : 20_000);
+  expect(out.filled.sort()).toEqual(["#first_name", "#question_2"]);
+  expect(out.failed.map(f => f.selector)).toEqual(["#candidate-location"]);
+});

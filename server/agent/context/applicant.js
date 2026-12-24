@@ -362,3 +362,6 @@ export function tidyFields(form) {
 // explain": required on the form, but only when the answer before it says so.
 export const ONLY_IF = /^\s*if\s+(?:(?:you(?:'ve| have)?\s+)?(?:selected|chose|chosen|picked|answered|marked|checked|said)\s+|(?:so|applicable|not applicable)\b|(?=["'“‘]?(?:yes|no|other)\b))["'“‘]?(other|yes|no)?/i;
 export const isFollowUp = q => ONLY_IF.test(q?.label || "");
+
+// A box whose suggestions the site looks up as you type: location, school.
+export const typeAndPick = f => !!f && /^type, then pick/.test(f.autocomplete || "") && !f.options?.length;

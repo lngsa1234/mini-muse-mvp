@@ -8,7 +8,7 @@ import { masterResume } from "../../../public/js/features/library/rank.js";
 import { resumePdf, resumeFileName } from "../../platform/documents/resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
-import { isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../context/applicant.js";
+import { typeAndPick, isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../context/applicant.js";
 import { isCodeStep, codeField } from "../workflows/apply/confirm.js";
 import { submitHeading, filledCount, realInvalid, CONFIRMED, refusal, submitSummary } from "../guardrails/submit.js";
 
@@ -81,18 +81,25 @@ export default {
         // Never type a placeholder ("[Your Email]") into a real application.
         const fake = resolved.filter(f => isPlaceholder(f.value) || f.delegated);
         const list = resolved.filter(f => !isPlaceholder(f.value) && !f.delegated);
-        let out;
-        try { out = list.length ? await relay(ctx, "browser_fill", { fields: list.map(({ selector, value }) => ({ selector, value })) }) : { filled: [], skipped: [], failed: [] }; }
-        catch (e) {
-          // The page stopped waiting, but the extension usually kept going
-          // (Motive, Dec 21: name, email and phone were in, the reply said
-          // they weren't). Read the form and report what's really there.
-          if (!/did not respond/i.test(e?.message || "")) throw e;
-          const now = await relay(ctx, "browser_fields", {}).catch(() => null);
-          if (!now) throw e;
-          const there = sel => { const f = now.fields.find(x => x.selector === sel); return f && !unanswered(f); };
-          out = { filled: list.filter(f => there(f.selector)).map(f => f.selector), skipped: [], failed: list.filter(f => !there(f.selector)).map(f => ({ selector: f.selector, error: "the page stopped waiting before this one was filled: call browser_fill again with just these" })), timedOut: true };
-        }
+        const send = async (part, slow) => {
+          if (!part.length) return { filled: [], skipped: [], failed: [] };
+          try { return await relay(ctx, "browser_fill", { fields: part.map(({ selector, value }) => ({ selector, value })), ...(slow ? { slow: true } : {}) }); }
+          catch (e) {
+            // The page stopped waiting, but the extension usually kept going
+            // (Motive, Dec 21: name, email and phone were in, the reply said
+            // they weren't). Read the form and report what's really there.
+            if (!/did not respond/i.test(e?.message || "")) throw e;
+            const now = await relay(ctx, "browser_fields", {}).catch(() => null);
+            if (!now) throw e;
+            const there = sel => { const f = now.fields.find(x => x.selector === sel); return f && !unanswered(f); };
+            return { filled: part.filter(f => there(f.selector)).map(f => f.selector), skipped: [], failed: part.filter(f => !there(f.selector)).map(f => ({ selector: f.selector, error: "the page stopped waiting before this one was filled: call browser_fill again with just these" })), timedOut: true };
+          }
+        };
+        // A type-and-pick box can hang on the site's lookup: after the others, so
+        // it holds up nothing else.
+        const slow = f => typeAndPick((form?.fields || []).find(x => x.selector === f.selector));
+        const first = await send(list.filter(f => !slow(f))), last = await send(list.filter(slow), true);
+        const out = { ...first, ...(last.url ? { url: last.url } : {}), filled: [...(first.filled || []), ...(last.filled || [])], skipped: [...(first.skipped || []), ...(last.skipped || [])], failed: [...(first.failed || []), ...(last.failed || [])], picked: { ...(first.picked || {}), ...(last.picked || {}) }, ...(first.timedOut || last.timedOut ? { timedOut: true } : {}) };
         // Check the site kept each value: read the form again.
         const after = (out?.filled || []).length ? await relay(ctx, "browser_fields", {}).catch(() => null) : null;
         const dropped = after ? (out.filled || []).filter(sel => { const f = after.fields.find(x => x.selector === sel); return f && unanswered(f); }) : [];

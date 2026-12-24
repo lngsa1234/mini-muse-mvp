@@ -99,6 +99,10 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     text = fixNames(text, known);
     chatBefore = chatBefore.map(m => (m.role === "user" && m.text ? { ...m, text: fixNames(m.text, known) } : m));
   } catch (_) { delete caches.plans; delete caches.docs; }
+  // Notes Muse left on its own ("Samsara confirmed…") aren't what the user is
+  // answering: the rules read the conversation without them, the model sees all.
+  const wholeChat = chatBefore;
+  chatBefore = chatBefore.filter(m => !m.note);
   // The turn's input on its trace, so a trace can be graded on its own (evals/real-conversations/).
   activeSpan()?.set({ "agent.input.kind": resume ? "resume" : checkin ? "checkin" : "user", "agent.input.text": capContent(text), "agent.message_id": msg.id });
 
@@ -251,7 +255,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     let truncated = false;
     if (reply == null) {
       const [ideas, freshGoals] = await Promise.all([ctx.ideas(), ctx.goals()]);
-      const messages = buildMessages(instructions(ctx, ideas, freshGoals), resume ? chatBefore : [...chatBefore, { ...userMsg, ...(checkin ? {} : { text }) }], { gmailOn: !!tool("mail_search") });
+      const messages = buildMessages(instructions(ctx, ideas, freshGoals), resume ? wholeChat : [...wholeChat, { ...userMsg, ...(checkin ? {} : { text }) }], { gmailOn: !!tool("mail_search") });
       if (resumeNote) messages.push({ role: "user", content: resumeNote });
       if (planning) messages.push({ role: "user", content: planBrief(planning) });
       if (research) messages.push({ role: "user", content: researchBrief(research) });
@@ -292,7 +296,10 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
     const liveForm = apply.s.application && reply && !clicked && tool("browser_fields") ? await tool("browser_fields").execute({}).catch(() => null) : undefined;
     if (liveForm) {
       await apply.noteForm(liveForm);
-      const extra = missingQuestions(reply, requiredEmpty(liveForm));
+      // Not the ones the reply already asks to set in Chrome (Samsara, Dec 23: all
+      // seven were listed twice).
+      const listed = new Set((apply.s.application.stuck || []).map(x => x.label));
+      const extra = missingQuestions(reply, requiredEmpty(liveForm).filter(q => !listed.has(q)));
       if (extra) reply = reply.trim() + "\n\n" + extra;
     }
     msg.text = reply;

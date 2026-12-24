@@ -7,6 +7,7 @@
  *   POST /api/agent/answer  { waitId, answer } | { waitId, result } | { waitId, error }
  *                           -> { ok, resume? } (resume: the card's turn paused; post /turn with it)
  *   POST /api/agent/cancel  { messageId }
+ *   POST /api/agent/confirmations  -> { notes, changed, jobs? }: Gmail checked for sent applications
  *   GET  /api/agent/tools   -> { tools: [{ name, feature, connector? }] }
  *
  * The turn keeps running if the browser disconnects: its messages are saved as
@@ -22,6 +23,7 @@ import { makeLlm } from "../agent/model/llm.js";
 import { makeDbRepo } from "../platform/data/repo.js";
 import { webServices } from "../agent/tools/web.js";
 import { allTools } from "../agent/tools/index.js";
+import { checkConfirmations } from "../agent/workflows/apply/watch-mail.js";
 import { runTurn } from "../agent/orchestrator/turn.js";
 import { answerWait, cancelTurn, parkId } from "../agent/orchestrator/waits.js";
 
@@ -73,7 +75,8 @@ export async function serveTurn(req, res, body, { env = process.env, deps } = {}
   }
 }
 
-export async function dispatchAgent(store, { method, action, userId, body }) {
+// deps(): { repo, google } for the actions that need them.
+export async function dispatchAgent(store, { method, action, userId, body }, deps) {
   if (action === "answer" && method === "POST") {
     if (!body?.waitId) return { status: 400, json: { error: "waitId is required" } };
     const response = "answer" in body ? { answer: body.answer === true } : { result: body.result ?? null, ...(body.error ? { error: String(body.error) } : {}) };
@@ -97,6 +100,10 @@ export async function dispatchAgent(store, { method, action, userId, body }) {
     await cancelTurn(store, userId, body.messageId);
     return { status: 200, json: { ok: true } };
   }
+  if (action === "confirmations" && method === "POST") {
+    const { repo, google, connected } = deps();
+    return { status: 200, json: connected ? await checkConfirmations(userId, { store, repo, google }) : { notes: [], changed: false } };
+  }
   if (action === "tools" && method === "GET") return { status: 200, json: { tools: allTools() } };
   return { status: 404, json: { error: "not found" } };
 }
@@ -108,6 +115,8 @@ export async function handleAgent(action, req, res, body) {
     return serveTurn(req, res, body);
   }
   const userId = currentUserId(req);
-  const out = await dispatchAgent(dbStore(), { method: req.method, action, userId, body });
+  const deps = () => { const d = turnDeps(req, userId); return { repo: d.repo, google: d.services.google, connected: d.googleConnected }; };
+  const call = () => dispatchAgent(dbStore(), { method: req.method, action, userId, body }, deps);
+  const out = action === "confirmations" ? await withTrace("agent.confirmations", call, { userId })(req) : await call();
   res.writeHead(out.status, { "content-type": "application/json" }).end(JSON.stringify(out.json));
 }

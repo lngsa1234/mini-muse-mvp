@@ -40,7 +40,7 @@ const copy = v => JSON.parse(JSON.stringify(v));
 // afterSubmit: "unclear" — like Motive's on Dec 22: the page moves on with no
 // thank-you, and the browser's own check, read before the click, still wants
 // every box of a "pick any" question ticked.
-export function fakeChrome({ form, page, slowFill, afterSubmit }) {
+export function fakeChrome({ form, page, slowFill, afterSubmit, hangs = [] }) {
   const state = { form: copy(form), submitted: false, fills: 0 };
   const field = sel => state.form.fields.find(f => f.selector === sel);
   const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
@@ -56,6 +56,8 @@ export function fakeChrome({ form, page, slowFill, afterSubmit }) {
       const cut = slowFill && state.fills++ === 0 ? slowFill : Infinity;
       for (const [n, { selector, value }] of (fields || []).entries()) {
         if (n >= cut) throw new Error("Mini Muse Browser Bridge is installed but did not respond — reload this Mini Muse tab, or reload the extension at chrome://extensions. Don't retry browser tools this turn.");
+        // hangs: a box whose lookup never answers, so the page stops waiting there.
+        if (hangs.includes(selector)) throw new Error("Mini Muse Browser Bridge is installed but did not respond — reload this Mini Muse tab, or reload the extension at chrome://extensions. Don't retry browser tools this turn.");
         const f = field(selector);
         if (!f || f.type === "file") { out.failed.push({ selector, error: "No element matches the selector" }); continue; }
         if (f.type === "checkbox") { f.checked = value === true || /^(?:true|yes|on|checked)$/i.test(String(value)); out.filled.push(selector); continue; }

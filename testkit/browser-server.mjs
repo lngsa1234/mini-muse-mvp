@@ -81,6 +81,7 @@ const googleReply = action => ({ messages: action === "mail/search" ? world.seed
 app.post("/api/google/:kind/:action", (q, res) => { const action = q.params.kind + "/" + q.params.action; world.googleCalls.push(action); ok(res, googleReply(action)); });
 
 // The agent: the real runtime with the scripted model.
+const googleFake = async action => { world.googleCalls.push(action); return googleReply(action); };
 const services = () => ({
   google: async action => { world.googleCalls.push(action); return googleReply(action); },
   webSearch: async () => ({ status: 200, json: { results: [] } }),
@@ -90,7 +91,7 @@ const services = () => ({
 app.post("/api/agent/turn", (req, res) => serveTurn(req, res, req.body || {}, {
   deps: { store: world.store, repo: world.repo, llm: world.llm, env: {}, googleConnected: world.google, services: services(), timeouts: world.seed.timeouts }
 }));
-app.all("/api/agent/:action", async (req, res) => send(res)(await dispatchAgent(world.store, { method: req.method, action: req.params.action, userId: U, body: req.body })));
+app.all("/api/agent/:action", async (req, res) => send(res)(await dispatchAgent(world.store, { method: req.method, action: req.params.action, userId: U, body: req.body }, () => ({ repo: world.repo, google: googleFake, connected: world.google }))));
 
 // One-shot JSON completions (Ideas "Update with Muse"): scripted replies in order.
 app.post("/api/llm", (req, res) => {

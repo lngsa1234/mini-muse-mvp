@@ -19,6 +19,7 @@ import { ERR } from "./agent/errors.js";
 import { disableChat, followLive } from "./agent/run.js";
 import "./workflow/approvals.js";
 import { initCheckin } from "./workflow/checkin.js";
+import { initConfirmations } from "./workflow/confirmations.js";
 
 import { initChat, noteText } from "./features/chat/chat.js";
 import { initIdeas, renderIdeas, maybeUpdateIdeas } from "./features/ideas/ideas.js";
@@ -37,7 +38,7 @@ import { initTracer } from "./core/trace.js";
 /* ---------- wire up the page ---------- */
 replaceState(blank());
 installDelegates();
-initChat(); initCheckin(); initIdeas(); initGoals(); initSettings();
+initChat(); initCheckin(); initConfirmations(); initIdeas(); initGoals(); initSettings();
 
 /* ---------- boot ---------- */
 renderAll();

@@ -77,7 +77,8 @@ export function addGmail(turn) {
     }
     // The application this chat just sent, when it isn't on the tracker.
     const sent = ctx.applyingTo;
-    if (sent?.confirmation === "pending" && sent.company && !waiting.some(w => String(w.app.company).toLowerCase() === sent.company.toLowerCase())) {
+    const onTracker = sent?.confirmation === "pending" ? await appFor(sent) : null;
+    if (sent?.confirmation === "pending" && sent.company && !/^email:/.test(onTracker?.app.confirmation || "") && !waiting.some(w => String(w.app.company).toLowerCase() === sent.company.toLowerCase())) {
       const mail = await searchMail(sent);
       if (mail.found) {
         msg.applyingTo = { ...sent, confirmation: "email" };

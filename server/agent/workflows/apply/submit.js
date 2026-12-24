@@ -18,7 +18,9 @@ export function addSubmit(turn) {
   async function finish(app) {
     const form = app.form, clean = l => String(l || "").replace(/[\s*:]+$/, "");
     if (!(isApplicationForm(form) || filledEnough(form)) || form.page?.password_fields > 0) return null;
-    const stuck = (app.stuck || []).filter(x => (form.fields.find(f => f.selector === x.selector) || {}).required && unanswered(form.fields.find(f => f.selector === x.selector)));
+    // Answers Muse has but couldn't put in. Only required ones hold up the submit.
+    const by = x => form.fields.find(f => f.selector === x.selector), left = (app.stuck || []).filter(x => by(x) && unanswered(by(x)));
+    const stuck = left.filter(x => by(x).required);
     const need = requiredQuestions(form).filter(q => !stuck.some(x => x.selector === q.selector));
     const button = submitButton(app.page);
     if (!need.length && !stuck.length && !button) return null;
@@ -28,7 +30,7 @@ export function addSubmit(turn) {
     if (guesses.length) parts.push(`**My estimates, please check:**\n${guesses.map(e => `- ${clean(e.label)}: **${e.value}**${e.why ? ` (${e.why})` : ""}`).join("\n")}`);
     if (app.fromResume?.length) parts.push(`**From your résumé:**\n${app.fromResume.map(e => `- ${clean(e.label)}: ${e.value}`).join("\n")}`);
     if (drafts.length) parts.push(`**Drafted for you:**\n${drafts.map(d => `- “${clean(d.q)}” → “${d.a}”`).join("\n")}`);
-    if (stuck.length) parts.push(`**The site didn't keep these, so please set them in Chrome:**\n${stuck.map(x => `- ${clean(x.label)}: ${x.value}`).join("\n")}`);
+    if (left.length) parts.push(`**I couldn't fill these in, so please set them in Chrome:**\n${left.map(x => `- ${clean(x.label)}: ${x.value}${by(x).required ? "" : " (optional)"}`).join("\n")}`);
     const change = guesses.length || drafts.length ? "To change anything, tell me (like “make my salary $210k”) or edit it in Chrome. " : "";
     if (need.length) return [...parts, missingQuestions("", need.map(q => q.label)), change.trim()].filter(Boolean).join("\n\n");
     if (stuck.length) return [...parts, `${change}Then say “continue” and I'll get it ready to submit.`].join("\n\n");
@@ -115,7 +117,7 @@ export function addSubmit(turn) {
       return;
     }
     if (found) await saveApp(found, { submitted_at: now, confirmation: "pending" });
-    msg.text = `I clicked Submit on your ${name}, but the page shows no confirmation${mail.checked ? " and nothing from them is in your Gmail yet. I'll check Gmail again when you next message me and in the morning check-in" + (found ? ", and mark it applied when the confirmation arrives." : ".") : `, and I couldn't check Gmail: ${gmailProblem(mail)}.`}\n\n${withoutClaims(msg.text)}`.trim();
+    msg.text = `I clicked Submit on your ${name}, but the page shows no confirmation${mail.checked ? " and nothing from them is in your Gmail yet. I'll keep checking Gmail over the next hour while Mini Muse is open, and whenever you come back" + (found ? ", and mark it applied when the confirmation arrives." : ".") : `, and I couldn't check Gmail: ${gmailProblem(mail)}.`}\n\n${withoutClaims(msg.text)}`.trim();
   }
 
   Object.assign(turn, { finish, enterCode, sentNow, settleSubmit });
