@@ -23,8 +23,8 @@
  * client_tool, audit, data (fresh memory/contacts/docs/ideas/plans), error, done.
  */
 import { runLoop } from "./loop.js";
-import { rememberFromTurn } from "../context/automemory.js";
-import { instructions, buildMessages } from "./prompt.js";
+import { rememberFromTurn } from "../memory/automemory.js";
+import { instructions, buildMessages } from "../context/prompt.js";
 import { activeTools } from "../tools/index.js";
 import { needsAsk } from "../guardrails/permissions.js";
 import { startChildSpan, activeSpan, runInSpan } from "../../observe/trace-node.js";
@@ -350,7 +350,7 @@ export async function runTurn({ userId, input = {}, deps, emit = () => {} }) {
   if (!msg.text && !msg.error && msg.acts.length) msg.text = "Done.";
   if (!msg.text && !msg.error && !msg.acts.length) msg.hidden = true; // stopped before anything happened
 
-  // Remember what the user said about themselves (server/agent/context/automemory.js).
+  // Remember what the user said about themselves (server/agent/memory/automemory.js).
   if (text && !checkin && !resume && !msg.error && !signal.aborted) {
     const lastAssistantText = [...chatBefore].reverse().find(m => m.role === "assistant" && m.text)?.text || "";
     await rememberFromTurn({ userText: text, lastAssistantText, enabled: data.prefs?.autoMemory !== false }, {

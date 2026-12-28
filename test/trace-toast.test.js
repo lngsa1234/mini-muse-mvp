@@ -98,7 +98,7 @@ test("'try again' after Muse wrote about the résumé or submitting continues th
 });
 
 test("12:22: a filled dropdown counts as answered, so it isn't reported as 'didn't keep' and Submit isn't refused", async () => {
-  const { unanswered } = await import("../server/agent/context/applicant.js");
+  const { unanswered } = await import("../server/agent/forms/fields.js");
   const yn = [{ label: "", value: "" }, { label: "Yes", value: "94465789f8331ad12f75a072a9c7a183" }, { label: "No", value: "7fc0f70a0fcb3034ec9504b612d4ee72" }];
   assert.equal(unanswered({ type: "select", options: yn, value: "94465789f8331ad12f75a072a9c7a183", selected: "Yes" }), false);
   assert.equal(unanswered({ type: "select", options: yn, value: "", selected: "" }), true);
@@ -113,7 +113,7 @@ test("12:23: a browser tool goes back to the application's tab first (it filled 
 });
 
 test("12:22: the code-side fill leaves the site's job search box alone", async () => {
-  const { answerFor, applicantFacts } = await import("../server/agent/context/applicant.js");
+  const { answerFor, applicantFacts } = await import("../server/agent/applicant/facts.js");
   const facts = applicantFacts({ resumes: [RESUME] });
   assert.equal(answerFor({ selector: "#search_control_query_4_0", label: "Search by location", type: "text" }, facts), null);
   assert.equal(answerFor({ selector: "#question_2_0_4_1_0", label: "Location (required)", type: "text" }, facts), "Round Rock, TX");

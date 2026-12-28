@@ -8,7 +8,7 @@ import { jobFromPage } from "../../../public/js/agent/jobpage.js";
 import { pickedFromList, nthPosting } from "./replies.js";
 import { offersToApply } from "../../../public/js/agent/intent.js";
 import { knownCompanies, withoutRejected, unknownCompany } from "./company-names.js";
-import { tailoredFor } from "../context/resume.js";
+import { tailoredFor } from "../applicant/resume.js";
 import { saysApplied, APPLY_TO } from "./request.js";
 
 // Same posting: the link without its query (?jr_id=…, ?gh_jid=…) and trailing slash.

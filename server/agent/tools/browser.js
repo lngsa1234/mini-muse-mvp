@@ -8,7 +8,7 @@ import { masterResume } from "../../../public/js/features/library/rank.js";
 import { resumePdf, resumeFileName } from "../../platform/documents/resume-pdf.js";
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
-import { typeAndPick, isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../context/applicant.js";
+import { typeAndPick, isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../forms/fields.js";
 import { takesResume } from "../workflows/apply/form.js";
 import { isCodeStep, codeField } from "../workflows/apply/confirm.js";
 import { submitHeading, filledCount, realInvalid, CONFIRMED, refusal, submitSummary } from "../guardrails/submit.js";

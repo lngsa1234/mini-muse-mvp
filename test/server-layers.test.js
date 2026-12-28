@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "../server");
-const ORDER = ["api", "agent/orchestrator", "agent/tools", "agent/workflows", "agent/guardrails", "agent/intent", "agent/context", "agent/model", "platform"];
+const ORDER = ["api", "agent/orchestrator", "agent/context", "agent/tools", "agent/workflows", "agent/guardrails", "agent/intent", "agent/applicant", "agent/memory", "agent/forms", "agent/model", "platform"];
 const files = dir => readdirSync(dir, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? files(path.join(dir, e.name)) : e.name.endsWith(".js") ? [path.join(dir, e.name)] : []));
 const layer = f => ORDER.findIndex(l => path.relative(ROOT, f).startsWith(l + path.sep));
 

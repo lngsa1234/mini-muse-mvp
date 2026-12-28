@@ -10,7 +10,7 @@
  *  - "not X", "instead of X", "mentioning X" name the company they DON'T mean;
  *  - a company Muse doesn't know is never replaced by another application.
  */
-import { tailoredFor } from "../context/resume.js";
+import { tailoredFor } from "../applicant/resume.js";
 
 const n = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -3,7 +3,8 @@
 // the agreement on a real application.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applicantFacts, answerFor, isPlaceholder } from "../server/agent/context/applicant.js";
+import { applicantFacts, answerFor } from "../server/agent/applicant/facts.js";
+import { isPlaceholder } from "../server/agent/forms/fields.js";
 import { setup, waitForEvent, U } from "../testkit/agent.js";
 import { answerWait } from "../server/agent/orchestrator/waits.js";
 import browser from "../server/agent/tools/browser.js";

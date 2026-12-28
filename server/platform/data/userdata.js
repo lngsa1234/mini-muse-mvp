@@ -14,7 +14,7 @@
  *   agent_waits    approvals and browser-only tool calls a running turn is
  *                  waiting on (see server/agent/orchestrator/turn.js).
  *
- * makeDbStore() is the production store. server/platform/data/memory-store.js has the
+ * makeDbStore() is the production store. server/platform/data/test-store.js has the
  * same interface for tests.
  */
 import { sql, newId } from "./db.js";

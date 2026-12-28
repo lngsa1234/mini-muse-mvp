@@ -4,13 +4,15 @@
  */
 
 import { NEVER_GUESS } from "../../guardrails/never-guess.js";
-import { typeAndPick, isFollowUp, requiredQuestions, checkboxGroup, unanswered, draftPrompt, isPlaceholder as placeholder, applicantFacts, answerFor, ANSWER_PREFIX, groupAnswers } from "../../context/applicant.js";
+import { typeAndPick, isFollowUp, requiredQuestions, checkboxGroup, unanswered, isPlaceholder as placeholder, groupAnswers } from "../../forms/fields.js";
+import { applicantFacts, answerFor } from "../../applicant/facts.js";
+import { ANSWER_PREFIX } from "../../memory/saved-answers.js";
 import { isJobGoal } from "../plan-goal/plan.js";
 import { LOG_ID } from "../../../platform/data/job-log.js";
 import { jobFromPage } from "../../../../public/js/agent/jobpage.js";
 import { isApplicationForm, openQuestions, resumeUpload, unreadableForm } from "./form.js";
-import { SALARY, postedRange, askWithin, salaryValue, salaryReason, suggestPrompt, notApplicable, acceptAnswers } from "./estimates.js";
-import { resumeTexts } from "../../context/resume.js";
+import { SALARY, postedRange, askWithin, salaryValue, salaryReason, suggestPrompt, notApplicable, acceptAnswers, draftPrompt } from "./estimates.js";
+import { resumeTexts } from "../../applicant/resume.js";
 import { saidWithAnswers } from "../../intent/replies.js";
 
 export function addFill(turn) {

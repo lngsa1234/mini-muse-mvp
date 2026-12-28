@@ -6,7 +6,7 @@
 
 import { RESUME_OR_LETTER } from "../../../public/js/core/words.js";
 import { isEmailRequest, isAffirmation, offersToApply, applicationLink, asksApplicationStatus, asksToFillApplication } from "../../../public/js/agent/intent.js";
-import { answersNumbered } from "../context/applicant.js";
+import { answersNumbered } from "../forms/fields.js";
 import { picksFromList, waitingAnswer } from "./replies.js";
 
 // "can you submit now", "please submit", "submit": send the form being worked on.

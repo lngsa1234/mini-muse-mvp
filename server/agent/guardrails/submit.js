@@ -3,7 +3,7 @@
  * and whether the site really took it.
  */
 
-import { requiredQuestions, isPlaceholder, checkboxGroup } from "../context/applicant.js";
+import { requiredQuestions, isPlaceholder, checkboxGroup } from "../forms/fields.js";
 import { jobFromPage } from "../../../public/js/agent/jobpage.js";
 import { mentions } from "../intent/target.js";
 

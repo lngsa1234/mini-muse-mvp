@@ -7,7 +7,7 @@ import { setup, U, tailorsResume, waitForCard } from "../testkit/agent.js";
 import { answerWait } from "../server/agent/orchestrator/waits.js";
 import { makeIntents } from "../server/agent/intent/route.js";
 import { waitingAnswer } from "../server/agent/intent/replies.js";
-import { tailoredDoc, pickResume } from "../server/agent/context/resume.js";
+import { tailoredDoc, pickResume } from "../server/agent/applicant/resume.js";
 import { proposeNext, nextJobs, alreadyDecided } from "../server/agent/workflows/find-jobs/shortlist.js";
 import { findJobs } from "../server/agent/workflows/find-jobs/find-jobs.js";
 import { LlmError, errorCode } from "../server/agent/model/llm.js";

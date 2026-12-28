@@ -166,12 +166,15 @@ server/               see server/README.md
   index.js            Express: static hosting + the API (local dev)
   api/                requests: agent turns (SSE), state, access key, Google sign-in
   agent/
-    orchestrator/     runs one message start to finish: turn.js, loop.js (the model loop), waits.js, prompt.js
+    orchestrator/     runs one message start to finish: turn.js, loop.js (the model loop), waits.js
+    context/          the context builder: what the model reads for one message (prompt.js)
     intent/           what the user means, and which company
     workflows/        fixed steps run by code: apply, find-jobs, plan-goal
     tools/            actions the model can choose, one file per feature
     guardrails/       approvals, never-guess, proof before "applied"
-    context/          what Muse knows about the user: memory, applicant facts, résumés
+    applicant/        who is applying: which résumé, and facts from it
+    memory/           what Muse keeps between chats
+    forms/            reading a form's fields and questions
     model/            the OpenAI client and tier → model routing
   platform/           what the agent runs on: Postgres (data/), Google, job boards, web, PDFs
   observe/            traces and eval results

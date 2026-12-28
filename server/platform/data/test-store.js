@@ -6,7 +6,7 @@ import { AUDIT_CAP, CHAT_CAP, cleanPatch } from "./userdata.js";
 
 const clone = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
-export function makeMemoryStore() {
+export function makeTestStore() {
   const states = new Map(), chats = new Map(), waits = new Map();
   let n = 0;
   const chatOf = u => (chats.has(u) ? chats.get(u) : chats.set(u, new Map()).get(u));

@@ -2,7 +2,7 @@
 // store and repo, so a whole agent turn runs with no network and no database.
 // Lives outside test/ so the test runner doesn't run it as a test file.
 import { runTurn } from "../server/agent/orchestrator/turn.js";
-import { makeMemoryStore } from "../server/platform/data/memory-store.js";
+import { makeTestStore } from "../server/platform/data/test-store.js";
 import { makeMemoryRepo } from "../server/platform/data/repo.js";
 
 export const U = "u1";
@@ -32,7 +32,7 @@ export const tailorsResume = async prompt => {
 };
 
 export function setup({ script = [], repoSeed = {}, google, ...extra } = {}) {
-  const store = makeMemoryStore(), repo = makeMemoryRepo(repoSeed), llm = fakeLlm(script);
+  const store = makeTestStore(), repo = makeMemoryRepo(repoSeed), llm = fakeLlm(script);
   const events = [];
   const deps = { store, repo, llm, env: {}, googleConnected: !!google, services: { google: google || (async () => { throw new Error("no google"); }) }, timeouts: { approval: 2000, clientTool: 2000, poll: 20, pageLoad: 0 }, ...extra };
   const emit = (name, data) => events.push([name, data]);

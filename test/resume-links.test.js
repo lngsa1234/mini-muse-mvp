@@ -8,7 +8,7 @@ import { PDFDocument, PDFName, PDFString, StandardFonts } from "pdf-lib";
 import { extractText, withLinks } from "../server/platform/documents/extract.js";
 import { resumePdf, linkedLine } from "../server/platform/documents/resume-pdf.js";
 import { contactFromResume, missingContact } from "../public/js/features/jobs/profile.js";
-import { applicantFacts } from "../server/agent/context/applicant.js";
+import { applicantFacts } from "../server/agent/applicant/facts.js";
 import browser from "../server/agent/tools/browser.js";
 
 const LI = "https://www.linkedin.com/in/avery-quinn-48301555", GH = "https://github.com/averyq";

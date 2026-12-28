@@ -3,7 +3,9 @@
 // a green card" used to fill in "authorized: Yes, sponsorship: No".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applicantFacts, answerFor, answersToSave, learnProfile, sameQuestion, workStatus } from "../server/agent/context/applicant.js";
+import { applicantFacts, answerFor, workStatus } from "../server/agent/applicant/facts.js";
+import { answersToSave, learnProfile } from "../server/agent/memory/saved-answers.js";
+import { sameQuestion } from "../server/agent/forms/fields.js";
 import { cleanProfile, contactFromResume } from "../public/js/features/jobs/profile.js";
 
 const yn = [{ label: "Yes" }, { label: "No" }];

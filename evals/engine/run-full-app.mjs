@@ -24,7 +24,7 @@
  */
 import { runTurn } from "../../server/agent/orchestrator/turn.js";
 import { answerWait } from "../../server/agent/orchestrator/waits.js";
-import { makeMemoryStore } from "../../server/platform/data/memory-store.js";
+import { makeTestStore } from "../../server/platform/data/test-store.js";
 import { makeMemoryRepo } from "../../server/platform/data/repo.js";
 import { EVAL_NOW } from "./muse.mjs";
 import { skillOf } from "./run-model-only.mjs";
@@ -101,7 +101,7 @@ export function planApp(testCase) {
 export async function runApp(llm, testCase, { tier = "quick", app = testCase.app } = {}) {
   // The market answers scoring prompts itself, so which job fits best is known.
   if (app.json) llm = { ...llm, json: app.json(llm.json) };
-  const store = makeMemoryStore(), repo = makeMemoryRepo({ docs: copy(app.docs || []) }), chrome = app.form ? fakeChrome(app) : { state: { form: {}, submitted: false }, answer: () => { throw new Error("The Mini Muse Browser Bridge isn't installed."); } };
+  const store = makeTestStore(), repo = makeMemoryRepo({ docs: copy(app.docs || []) }), chrome = app.form ? fakeChrome(app) : { state: { form: {}, submitted: false }, answer: () => { throw new Error("The Mini Muse Browser Bridge isn't installed."); } };
   // Earlier messages in the chat, oldest first: { role, text, applyingTo? }.
   for (const [i, m] of (testCase.chat || []).entries()) await store.saveMessage(USER, { id: "c" + i, role: m.role, text: m.text, acts: [], ...(m.applyingTo ? { applyingTo: m.applyingTo } : {}), t: EVAL_NOW.getTime() - 60_000 * ((testCase.chat.length - i) + 1) });
   await store.patchState(USER, { memory: (testCase.memory || []).map((f, i) => (typeof f === "string" ? { id: "m" + i, fact: f, t: 1 } : f)) });

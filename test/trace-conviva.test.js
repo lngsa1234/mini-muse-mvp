@@ -11,8 +11,9 @@ import { setup, U } from "../testkit/agent.js";
 import { answerWait } from "../server/agent/orchestrator/waits.js";
 import { makeIntents } from "../server/agent/intent/route.js";
 import { saidWithAnswers } from "../server/agent/intent/replies.js";
-import { tidyFields, expandAnswers, applicantFacts, answerFor, sameQuestion, unanswered } from "../server/agent/context/applicant.js";
-import { pickResume } from "../server/agent/context/resume.js";
+import { tidyFields, expandAnswers, sameQuestion, unanswered } from "../server/agent/forms/fields.js";
+import { applicantFacts, answerFor } from "../server/agent/applicant/facts.js";
+import { pickResume } from "../server/agent/applicant/resume.js";
 import { withoutNotConnected } from "../server/agent/guardrails/claims.js";
 
 const URL = "https://job-boards.greenhouse.io/conviva/jobs/8214282003";

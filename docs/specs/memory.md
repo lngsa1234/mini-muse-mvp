@@ -79,7 +79,7 @@ The remember and forget tools are in server/agent/tools/memory.js and run in the
 | AC4 | `server/agent/tools/memory.js:27` | `if (!gone.length) return "No memory matched '" + keyword + "'.";` |
 | AC5 | `public/js/features/memory/memory.js:17` | `audit("forget", { fact: f?.fact }, "Deleted by you", "you");` |
 | AC6 | `public/js/features/memory/memory.js:14` | `Muse doesn't know anything about you yet. Tell it about yourself in Chat` |
-| AC7 | `server/agent/context/automemory.js:80` | `export async function rememberFromTurn(` |
+| AC7 | `server/agent/memory/automemory.js:80` | `export async function rememberFromTurn(` |
 
 ## Tests
 

@@ -3,7 +3,7 @@
  * whether the site took it.
  */
 
-import { requiredQuestions, unanswered } from "../../context/applicant.js";
+import { requiredQuestions, unanswered } from "../../forms/fields.js";
 import { codeField } from "./confirm.js";
 import { filledEnough, isApplicationForm, missingQuestions, submitButton } from "./form.js";
 import { withoutClaims, withoutCheckYourself } from "../../guardrails/claims.js";

@@ -11,7 +11,7 @@ import { addToLog, keepApplications, withLog, repoWithLog, logGoal } from "../se
 import { sentBefore } from "../server/agent/workflows/apply/confirm.js";
 import { alreadyDecided, saveShortlist } from "../server/agent/workflows/find-jobs/shortlist.js";
 import { nthPosting, waitingAnswer } from "../server/agent/intent/replies.js";
-import { sameQuestion, requiredQuestions, isFollowUp } from "../server/agent/context/applicant.js";
+import { sameQuestion, requiredQuestions, isFollowUp } from "../server/agent/forms/fields.js";
 import { acceptAnswers, notApplicable } from "../server/agent/workflows/apply/estimates.js";
 import { checkTailored, lostFacts } from "../public/js/features/jobs/tailor.js";
 import { goalContext } from "../public/js/features/goals/model.js";

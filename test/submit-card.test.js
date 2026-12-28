@@ -104,7 +104,7 @@ test("which messages mean 'send the filled form'", async () => {
 });
 
 test("the full résumé for the job is used, and Submit waits for required fields", async () => {
-  const { pickResume } = await import("../server/agent/context/resume.js");
+  const { pickResume } = await import("../server/agent/applicant/resume.js");
   const { requiredEmpty } = await import("../server/agent/workflows/apply/form.js");
   const docs = [
     { id: "a", title: "Résumé", text: "…", t: 1 },

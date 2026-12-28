@@ -134,7 +134,7 @@ test("14:36 'Please check again' on the application in progress is answered from
 
 test("14:36's reply loses every false 'not connected' / 'check it yourself' line; history is cleaned before the model sees it", async () => {
   const { withoutNotConnected } = await import("../server/agent/guardrails/claims.js");
-  const { buildMessages } = await import("../server/agent/orchestrator/prompt.js");
+  const { buildMessages } = await import("../server/agent/context/prompt.js");
   const reply = "It appears that I didn't find any confirmation from Toast regarding your application, and Gmail is still not connected, so I can't check further details.\n\n### Suggested Actions:\n1. **Manual Check**:\n   - Log into your email account to see if there is a confirmation from Toast.\n\n2. **Reconnect Gmail**: Consider connecting Gmail in the Connectors page.\n\nAnything else?";
   const left = withoutNotConnected(reply);
   assert.doesNotMatch(left, /not connected|log into|reconnect|connectors|manual check/i);

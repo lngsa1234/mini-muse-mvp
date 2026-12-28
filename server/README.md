@@ -7,12 +7,15 @@ One agent, with an orchestrator written in code. A message goes:
 | Folder | What it does |
 |---|---|
 | `api/` | Requests in and out: agent turns (SSE), state, access key, Google sign-in |
-| `agent/orchestrator/` | Runs one message start to finish. `turn.js` coordinates, `loop.js` is the model loop, `waits.js` is approval cards, browser replies and Stop, `prompt.js` assembles what the model reads |
+| `agent/orchestrator/` | Runs one message start to finish. `turn.js` coordinates, `loop.js` is the model loop, `waits.js` is approval cards, browser replies and Stop |
+| `agent/context/` | The context builder. `prompt.js` puts together what the model reads for one message: rules, chat history, goals, ideas, and what's in memory |
 | `agent/tools/` | Actions the model can choose, one file per feature |
 | `agent/workflows/` | Fixed steps, in order, run by code: `apply/`, `find-jobs/`, `plan-goal/` |
 | `agent/guardrails/` | What may not happen: `submit.js` (the Submit card), `permissions.js`, `evidence.js` (proof before a status changes), `claims.js`, `never-guess.js` |
 | `agent/intent/` | What the user means, decided once per message |
-| `agent/context/` | What Muse knows about the user: memory, applicant facts, résumés |
+| `agent/applicant/` | Who is applying: `resume.js` picks the résumé, `facts.js` works out name, email, work authorization… from résumé, memory and profile |
+| `agent/memory/` | What Muse keeps between chats: `automemory.js` saves lasting facts after a message, `saved-answers.js` keeps answers to application questions. Stored by `platform/data/userdata.js` |
+| `agent/forms/` | Reading a form's fields: what's required, empty, or the same question in other words |
 | `agent/model/` | The OpenAI client, and which model serves which request |
 | `platform/` | What the agent runs on: Postgres (`data/`), Google, job boards, web, PDFs (`documents/`) |
 | `observe/` | Traces and eval results |

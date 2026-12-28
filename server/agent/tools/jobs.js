@@ -12,7 +12,7 @@ import { saveShortlist, alreadyDecided } from "../workflows/find-jobs/shortlist.
 import { tailorPrompt, checkTailored, lostFacts } from "../../../public/js/features/jobs/tailor.js";
 import { sharpen, planThemes, tooFew, missesHeading, wantsStartup } from "../workflows/find-jobs/themes.js";
 import { scoredThisTurn } from "../guardrails/evidence.js";
-import { findResume } from "../context/resume.js";
+import { findResume } from "../applicant/resume.js";
 
 // Score one posting against the Library résumé (score_fit and find_jobs).
 async function scoreJob(ctx, { company, role, url, posting_text, preferences }) {

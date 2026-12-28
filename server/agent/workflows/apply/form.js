@@ -3,7 +3,7 @@
  * Used by the apply flow (apply.js) and the turn (orchestrator/turn.js).
  */
 import { NEVER_GUESS } from "../../guardrails/never-guess.js";
-import { isFollowUp, requiredQuestions, sameQuestion } from "../../context/applicant.js";
+import { isFollowUp, requiredQuestions, sameQuestion } from "../../forms/fields.js";
 
 // Tool errors carry notes for the model ("Don't retry browser tools this turn…").
 // A reply Muse writes itself keeps only the part meant for the user.

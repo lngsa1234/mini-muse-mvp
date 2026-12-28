@@ -6,9 +6,9 @@
 import { isTailored } from "../../../../public/js/features/library/rank.js";
 import { lostFacts } from "../../../../public/js/features/jobs/tailor.js";
 import { ERR } from "../../../../public/js/agent/errors.js";
-import { answersNumbered } from "../../context/applicant.js";
+import { answersNumbered } from "../../forms/fields.js";
 import { picksFromList } from "../../intent/replies.js";
-import { findResume, pickResume, tailoredDoc } from "../../context/resume.js";
+import { findResume, pickResume, tailoredDoc } from "../../applicant/resume.js";
 
 export function addPrepare(turn) {
   const { ctx, msg, tool, intents, text, show, s, prev, stop, lower, setStep } = turn;

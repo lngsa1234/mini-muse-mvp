@@ -4,12 +4,14 @@
 // 3. Gmail: wider searches, a longer confirmation window, one token refresh.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applicantFacts, answerFor, answerFact, savedAnswers, answersToSave, expandAnswers } from "../server/agent/context/applicant.js";
+import { applicantFacts, answerFor } from "../server/agent/applicant/facts.js";
+import { answerFact, savedAnswers, answersToSave } from "../server/agent/memory/saved-answers.js";
+import { expandAnswers } from "../server/agent/forms/fields.js";
 import { broaden } from "../server/agent/tools/connectors.js";
 import { confirmationQuery, mailWindow } from "../server/agent/workflows/apply/confirm.js";
 import { setup, U } from "../testkit/agent.js";
 import { answerWait } from "../server/agent/orchestrator/waits.js";
-import { instructions } from "../server/agent/orchestrator/prompt.js";
+import { instructions } from "../server/agent/context/prompt.js";
 import connectors from "../server/agent/tools/connectors.js";
 import * as google from "../server/platform/google.js";
 

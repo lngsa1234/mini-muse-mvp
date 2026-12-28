@@ -1,7 +1,8 @@
 /*
  * What the user's answers teach: saved to memory and the Application profile.
  */
-import { answersToSave, learnProfile, expandAnswers } from "../../context/applicant.js";
+import { answersToSave, learnProfile } from "../../memory/saved-answers.js";
+import { expandAnswers } from "../../forms/fields.js";
 import { waitingAnswer } from "../../intent/replies.js";
 
 // Answers to Muse's application questions ("7. yes 8. yes" under its

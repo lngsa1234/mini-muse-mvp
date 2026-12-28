@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import MOTIVE from "../evals/engine/simulated/motive-form.json" with { type: "json" };
-import { requiredQuestions, checkboxGroup, groupAnswers, applicantFacts, answersToSave } from "../server/agent/context/applicant.js";
+import { requiredQuestions, checkboxGroup, groupAnswers } from "../server/agent/forms/fields.js";
+import { applicantFacts } from "../server/agent/applicant/facts.js";
+import { answersToSave } from "../server/agent/memory/saved-answers.js";
 import { openQuestions, requiredEmpty } from "../server/agent/workflows/apply/form.js";
 import { fillWait } from "../public/js/features/browser/browser.js";
 import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
@@ -58,7 +60,7 @@ test("7:26pm replay: an unnumbered pick under Muse's list ticks exactly those bo
 });
 
 test("browser_fill turns a group answer into ticks, and never types 'fill it out for me'", async () => {
-  const { boxesNamed, DELEGATE } = await import("../server/agent/context/applicant.js");
+  const { boxesNamed, DELEGATE } = await import("../server/agent/forms/fields.js");
   assert.deepEqual(boxesNamed(MOTIVE, "Career Growth,Remote Work,Culture").map(b => b.label), ["Career Growth", "Remote Work", "Culture"]);
   for (const s of ["Please fill out for me", "you write it", "up to you", "draft one for me"]) assert.ok(DELEGATE.test(s), s);
   for (const s of ["LinkedIn", "No", "Bloomfield Hills, MI"]) assert.ok(!DELEGATE.test(s), s);

@@ -2,7 +2,7 @@
  * Short replies, read against what Muse just said: "2", "proceed with 3",
  * "7. yes 8. no", "linkedin".
  */
-import { expandAnswers } from "../context/applicant.js";
+import { expandAnswers } from "../forms/fields.js";
 
 const ORDINAL = { first: 1, top: 1, second: 2, third: 3, fourth: 4, fifth: 5, "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, "5th": 5 };
 export function nthPosting(message, assistantText) {

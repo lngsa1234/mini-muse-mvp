@@ -13,7 +13,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { makeMemoryStore } from "../server/platform/data/memory-store.js";
+import { makeTestStore } from "../server/platform/data/test-store.js";
 import { makeMemoryRepo } from "../server/platform/data/repo.js";
 import { serveTurn, dispatchAgent } from "../server/api/agent.js";
 import { dispatchState } from "../server/api/state.js";
@@ -29,7 +29,7 @@ const U = currentUserId(); // the same signed-in user the agent turn sees
 
 let world;
 function reset(seed = {}) {
-  const store = makeMemoryStore();
+  const store = makeTestStore();
   const repo = makeMemoryRepo({ ideas: seed.ideas, goals: seed.goals, docs: seed.docs });
   const turns = [];
   world = { store, repo, seed, turns, json: [], google: !!seed.google, googleCalls: [], llm: fakeLlm(seed.script || [], turns) };

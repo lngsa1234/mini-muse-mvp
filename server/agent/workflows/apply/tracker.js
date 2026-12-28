@@ -5,7 +5,7 @@
  */
 
 import { requiredEmpty, isApplicationForm } from "./form.js";
-import { unanswered } from "../../context/applicant.js";
+import { unanswered } from "../../forms/fields.js";
 import { sameUrl, trackedAt } from "../../intent/target.js";
 import { USE_ORIGINAL } from "../../intent/request.js";
 

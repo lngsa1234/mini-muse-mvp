@@ -10,7 +10,7 @@
  * Pure except planThemes' call, so it's tested without a model.
  */
 import { normThemes } from "./find-jobs.js";
-import { ANSWER_PREFIX } from "../../context/applicant.js";
+import { ANSWER_PREFIX } from "../../memory/saved-answers.js";
 
 const BROAD = new Set(["ai", "artificial", "intelligence", "ml", "machine", "learning", "data", "science", "startup", "startups", "start", "up", "ups",
   "tech", "technology", "technologies", "software", "saas", "b2b", "digital", "innovation", "product", "products", "management", "manager",

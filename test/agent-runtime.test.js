@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTurn } from "../server/agent/orchestrator/turn.js";
 import { answerWait, cancelTurn } from "../server/agent/orchestrator/waits.js";
-import { makeMemoryStore } from "../server/platform/data/memory-store.js";
+import { makeTestStore } from "../server/platform/data/test-store.js";
 import { makeMemoryRepo } from "../server/platform/data/repo.js";
 import { readStream } from "../server/agent/model/llm.js";
 import { handleImport, handlePatchState, handleGetState } from "../server/api/state.js";
@@ -30,7 +30,7 @@ function fakeLlm(script, seen = []) {
 }
 
 function setup({ script = [], repoSeed = {}, google, ...extra } = {}) {
-  const store = makeMemoryStore(), repo = makeMemoryRepo(repoSeed), llm = fakeLlm(script);
+  const store = makeTestStore(), repo = makeMemoryRepo(repoSeed), llm = fakeLlm(script);
   const events = [];
   const deps = { store, repo, llm, env: {}, googleConnected: !!google, services: { google: google || (async () => { throw new Error("no google"); }) }, timeouts: { approval: 2000, clientTool: 2000, poll: 20, pageLoad: 0 }, ...extra };
   const emit = (name, data) => events.push([name, data]);
@@ -173,7 +173,7 @@ test("SSE parser assembles text and streamed tool calls", async () => {
 });
 
 test("state: PATCH merges keys; chat and docs can't be written through it", async () => {
-  const store = makeMemoryStore();
+  const store = makeTestStore();
   await handlePatchState(store, U, { prefs: { mode: "default" }, chat: [{ id: "x" }], docs: [] });
   await handlePatchState(store, U, { memory: [{ id: "1", fact: "a" }] });
   const { json } = await handleGetState(store, U);
@@ -182,7 +182,7 @@ test("state: PATCH merges keys; chat and docs can't be written through it", asyn
 });
 
 test("state: an old browser's localStorage is imported only into an empty account", async () => {
-  const store = makeMemoryStore();
+  const store = makeTestStore();
   const first = await handleImport(store, U, { state: { memory: [{ id: "1", fact: "laptop fact" }], audit: [{ t: 1, tool: "x" }] }, chat: [{ id: "m1", role: "user", text: "from laptop", t: 5 }] });
   assert.equal(first.json.imported, true);
   const second = await handleImport(store, U, { state: { memory: [{ id: "2", fact: "desktop fact" }] }, chat: [] });
@@ -193,7 +193,7 @@ test("state: an old browser's localStorage is imported only into an empty accoun
 });
 
 test("agent API: answer validates, tools lists every tool", async () => {
-  const store = makeMemoryStore();
+  const store = makeTestStore();
   assert.equal((await dispatchAgent(store, { method: "POST", action: "answer", userId: U, body: {} })).status, 400);
   assert.equal((await dispatchAgent(store, { method: "POST", action: "answer", userId: U, body: { waitId: "nope", answer: true } })).status, 409);
   const { json } = await dispatchAgent(store, { method: "GET", action: "tools", userId: U });

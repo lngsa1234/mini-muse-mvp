@@ -6,7 +6,7 @@ import { tailorsResume } from "../testkit/agent.js";
 import { runApp } from "../evals/engine/run-full-app.mjs";
 import { GOLDEN_CASES } from "../evals/engine/collect-cases.js";
 import { openQuestions } from "../server/agent/workflows/apply/form.js";
-import { typeAndPick } from "../server/agent/context/applicant.js";
+import { typeAndPick } from "../server/agent/forms/fields.js";
 import { acceptAnswers } from "../server/agent/workflows/apply/estimates.js";
 import { waitingAnswer } from "../server/agent/intent/replies.js";
 import { NEVER_GUESS } from "../server/agent/guardrails/never-guess.js";
