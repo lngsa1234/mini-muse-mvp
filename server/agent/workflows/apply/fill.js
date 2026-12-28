@@ -8,7 +8,7 @@ import { typeAndPick, isFollowUp, requiredQuestions, checkboxGroup, unanswered, 
 import { isJobGoal } from "../plan-goal/plan.js";
 import { LOG_ID } from "../../../platform/data/job-log.js";
 import { jobFromPage } from "../../../../public/js/agent/jobpage.js";
-import { isApplicationForm, openQuestions, resumeUpload } from "./form.js";
+import { isApplicationForm, openQuestions, resumeUpload, unreadableForm } from "./form.js";
 import { SALARY, postedRange, askWithin, salaryValue, salaryReason, suggestPrompt, notApplicable, acceptAnswers } from "./estimates.js";
 import { resumeTexts } from "../../context/resume.js";
 import { saidWithAnswers } from "../../intent/replies.js";
@@ -50,6 +50,14 @@ export function addFill(turn) {
           msg.applyingTo.goal_id = goal.id;
         }
       }
+    }
+    // The page shows a form, but Muse can't read it: say so and stop. The model,
+    // left with one photo field, guessed ("attach your résumé as your profile image").
+    if (unreadableForm(app.page, app.form)) {
+      const name = msg.applyingTo.company ? `${msg.applyingTo.company} application` : "application", seen = (app.form?.fields || []).map(f => f.label).filter(Boolean);
+      await setStep(job, "blocked", { reason: "Muse can't read this form" });
+      app.blocked = `The ${name} is open in Chrome, but I can't read its form${seen.length ? `: the only field I can see is “${seen.join("”, “")}”` : ""}. I haven't filled in or attached anything.\n\nReload the Mini Muse Browser Bridge at chrome://extensions (version 0.9.4 or newer reads more kinds of forms), refresh the application's tab, then say “try again”. Or fill this one in yourself in that tab.`;
+      return app;
     }
     // The résumé upload is Muse's job, not the user's: attach the tailored
     // résumé now (it sends nothing) instead of leaving it to the model,

@@ -5,9 +5,63 @@
 (() => {
   // Password/credential-type fields are never auto-filled; the user handles them.
   const SENSITIVE = /password|passwd|ssn|social.?security|card.?number|cvv|cvc|routing|account.?number/i;
-  const isSensitive = el => (el.type || "").toLowerCase() === "password" || SENSITIVE.test(`${el.name} ${el.id} ${el.getAttribute("autocomplete") || ""}`);
+  const isSensitive = el => (el.type || "").toLowerCase() === "password" || SENSITIVE.test(`${el.name} ${el.id} ${el.getAttribute("autocomplete") || ""} ${hostNames(el)}`);
+  // A web component's own name says what its plain inner input is for.
+  const hostNames = el => { const h = el.getRootNode().host; return h ? [h.id, ...["name", "label", "autocomplete"].map(a => h.getAttribute(a) || "")].join(" ") : ""; };
   const quote = v => String(v).replace(/"/g, '\\"');
   const cssEscape = v => (window.CSS && CSS.escape) ? CSS.escape(v) : String(v).replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+
+  // Web components (SmartRecruiters, Dec 28) keep their insides in shadow roots,
+  // where document.querySelector doesn't look: Muse saw 1 field of 14. A selector
+  // crosses into one with " >>> ": "#email-input >>> #email-input".
+  const INTO = " >>> ";
+  // Panels other extensions add to the page (Jobright's "Resume" and "Autofill"
+  // buttons, Grammarly) aren't the site's form.
+  const FOREIGN = /^(?:plasmo-|grammarly-|loom-|simplify-|jobright-)/i;
+  const inside = el => (el.shadowRoot && !FOREIGN.test(el.tagName) ? el.shadowRoot : null);
+  function find(selector) {
+    let root = document, el = null;
+    for (const part of String(selector || "").split(INTO)) {
+      if (!root) return null;
+      el = root.querySelector(part);
+      root = el && inside(el);
+    }
+    return el;
+  }
+  // Every match in page order, shadow roots included.
+  function findAll(selector, root = document, out = []) {
+    for (const el of root.querySelectorAll("*")) {
+      if (el.matches(selector)) out.push(el);
+      const shadow = inside(el);
+      if (shadow) findAll(selector, shadow, out);
+    }
+    return out;
+  }
+  // An id is looked up beside the element, then in the roots around it: City's
+  // suggestions are one level out from its input.
+  function byId(el, id) {
+    for (let root = el.getRootNode(); id && root; root = root.host?.getRootNode()) { const hit = root.getElementById?.(id); if (hit) return hit; }
+    return null;
+  }
+  // The words a person sees in `node`, following slots (the Submit button's words
+  // are outside its <button>). Tooltips repeat them, so they're skipped.
+  function slotted(node) {
+    if (node.nodeType === 3) return node.data;
+    if (node.nodeType !== 1 && node.nodeType !== 11) return "";
+    if (node.nodeType === 1 && (/^(?:style|script|template|svg)$/i.test(node.tagName) || node.getAttribute("role") === "tooltip")) return "";
+    const given = node.tagName === "SLOT" ? node.assignedNodes() : [];
+    return [...(given.length ? given : (node.nodeType === 1 && inside(node) || node).childNodes)].map(slotted).join(" ");
+  }
+  const wordsOf = el => { const all = [...el.querySelectorAll("*")]; return (el.shadowRoot || all.some(x => x.tagName === "SLOT" || x.shadowRoot) ? slotted(el) : el.innerText || "").replace(/\s+/g, " ").trim(); };
+  // Text that is only in shadow roots, which innerText leaves out.
+  function shadowText() {
+    const out = [];
+    for (const el of findAll("*")) {
+      if (!(el.getRootNode() instanceof ShadowRoot) || /^(?:style|script|template)$/i.test(el.tagName) || !visible(el)) continue;
+      for (const n of el.childNodes) if (n.nodeType === 3 && n.data.trim()) out.push(n.data.trim().replace(/\s+/g, " "));
+    }
+    return out.join("\n").slice(0, 4000);
+  }
 
   function snapshot() {
     const links = [], seen = new Set();
@@ -17,13 +71,13 @@
       seen.add(href); links.push({ text, href });
       if (links.length >= 30) break;
     }
-    return { title: document.title, url: location.href, text: document.body?.innerText?.slice(0, 12000) || "", links, buttons: buttons() };
+    return { title: document.title, url: location.href, text: [document.body?.innerText?.slice(0, 12000) || "", shadowText()].filter(Boolean).join("\n"), links, buttons: buttons() };
   }
 
   // Buttons a person could press: "Apply", "Next", "Submit application"…
   function buttons() {
     const out = [];
-    for (const el of document.querySelectorAll("button, [role=button], input[type=submit], input[type=button], a")) {
+    for (const el of findAll("button:not([role=combobox]), [role=button], input[type=submit], input[type=button], a")) {
       const text = buttonText(el);
       if (!text || !visible(el)) continue;
       if (el.tagName === "A" && !APPLY_OPEN.test(text)) continue;  // links are already listed; keep "Apply" ones
@@ -33,7 +87,7 @@
     // the ones that send come first so Submit is never cut off.
     return [...out.filter(b => b.submits), ...out.filter(b => !b.submits)].slice(0, 40);
   }
-  const buttonText = el => (el.innerText || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
+  const buttonText = el => (wordsOf(el) || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
 
   // Opens the application (doesn't send it): "Apply", "Apply now", "Apply for
   // this job", "Start application", "I'm interested".
@@ -52,21 +106,26 @@
   // What a click on `selector` would do, checked before the server decides
   // whether it needs the user's approval.
   function describe(selector) {
-    const el = document.querySelector(String(selector || ""));
+    const el = find(selector);
     if (!el) throw new Error(`No element matches ${selector}`);
     const text = buttonText(el).slice(0, 80), sends = submits(el);
     return { text, tag: el.tagName.toLowerCase(), submits: sends, opensApplication: !sends && APPLY_OPEN.test(text) };
   }
 
   // A selector that uniquely matches `el`: prefer #id, then [name=...], else an nth-of-type path.
+  // Inside a shadow root: the host's selector, " >>> ", then the element's in there.
   function uniqueSelector(el) {
-    if (el.id && document.querySelectorAll(`#${cssEscape(el.id)}`).length === 1) return `#${cssEscape(el.id)}`;
+    const root = el.getRootNode();
+    return root instanceof ShadowRoot ? uniqueSelector(root.host) + INTO + selectorIn(root, el) : selectorIn(document, el);
+  }
+  function selectorIn(root, el) {
+    if (el.id && root.querySelectorAll(`#${cssEscape(el.id)}`).length === 1) return `#${cssEscape(el.id)}`;
     const name = el.getAttribute("name");
-    if (name) { const sel = `${el.tagName.toLowerCase()}[name="${quote(name)}"]`; if (document.querySelectorAll(sel).length === 1) return sel; }
+    if (name) { const sel = `${el.tagName.toLowerCase()}[name="${quote(name)}"]`; if (root.querySelectorAll(sel).length === 1) return sel; }
     const parts = [];
     for (let node = el; node && node.nodeType === 1 && node.tagName.toLowerCase() !== "html"; node = node.parentElement) {
-      if (node.id) { parts.unshift(`#${cssEscape(node.id)}`); break; }
-      const siblings = node.parentElement ? [...node.parentElement.children].filter(c => c.tagName === node.tagName) : [];
+      if (node.id && root.querySelectorAll(`#${cssEscape(node.id)}`).length === 1) { parts.unshift(`#${cssEscape(node.id)}`); break; }
+      const siblings = node.parentNode?.children ? [...node.parentNode.children].filter(c => c.tagName === node.tagName) : [];
       parts.unshift(siblings.length > 1 ? `${node.tagName.toLowerCase()}:nth-of-type(${siblings.indexOf(node) + 1})` : node.tagName.toLowerCase());
     }
     return parts.join(" > ");
@@ -74,11 +133,35 @@
 
   // Human-readable label for a field, used by the model to map résumé data to inputs.
   function labelFor(el) {
-    if (el.labels && el.labels.length) return el.labels[0].innerText.trim();
-    const ariaId = el.getAttribute("aria-labelledby");
-    if (ariaId) { const l = document.getElementById(ariaId); if (l) return l.innerText.trim(); }
-    return (el.getAttribute("aria-label") || el.placeholder || el.name || "").trim();
+    const own = el.labels?.length ? wordsOf(el.labels[0]) : "";
+    const named = own || (el.getAttribute("aria-labelledby") || "").split(/\s+/).map(id => byId(el, id)).filter(Boolean).map(wordsOf).join(" ").trim();
+    if (named) return named;
+    const host = el.getRootNode().host;
+    return (el.getAttribute("aria-label") || host?.getAttribute?.("label") || host?.getAttribute?.("aria-label") || el.placeholder || el.name || "").trim();
   }
+  // Which section a drop zone called only "Choose a file or drop it here" is in: the
+  // nearest heading above it ("Resume").
+  const HEADING = "h1, h2, h3, h4, h5, h6, legend, [role=heading]";
+  function sectionOf(el) {
+    for (let node = el, n = 0; node && n < 12; n++) {
+      const up = node.parentElement || node.getRootNode().host;
+      if (!up || up === document.body) return "";
+      const above = [...up.children].slice(0, [...up.children].indexOf(node)).flatMap(x => [...(x.matches(HEADING) || /-title$/i.test(x.tagName) ? [x] : []), ...x.querySelectorAll(HEADING)]);
+      if (above.length) return wordsOf(above.at(-1)).slice(0, 60);
+      node = up;
+    }
+    return "";
+  }
+  const PLAIN_UPLOAD = /^(?:choose|select|browse|upload|attach|drag|drop|add)\b(?!.*\b(?:r[ée]sum[ée]|cv|cover|photo|image|picture)\b)/i;
+  const IMAGES_ONLY = accept => !!accept && accept.split(",").map(x => x.trim()).filter(Boolean).every(x => /^image\/|^\.(?:bmp|gif|jfif|jpe?g|png|tiff?|webp|heic|svg)$/i.test(x));
+  // A drop zone empties its input once it has the file, and lists its name instead.
+  const FILE_NAME = /[^\s/\\][^/\\\n]{0,100}?[\w)]\.(?:pdf|docx?|rtf|odt|txt)\b/i;
+  const listedFile = el => {
+    const root = el.getRootNode();
+    if (!root.host) return "";
+    const named = findAll("*", root).map(wordsOf).filter(t => FILE_NAME.test(t)).sort((a, b) => a.length - b.length)[0];
+    return named?.match(FILE_NAME)[0] || "";
+  };
 
   // Structured description of every editable field on the page (for reliable auto-fill).
   // Hidden inputs (CAPTCHA tokens, tracking) aren't fields a person fills in.
@@ -89,8 +172,12 @@
   // others): a combobox input inside a "…__control" box, whose choices only
   // exist while its menu is open.
   const dropdownBox = el => (typeof el.closest === "function" && el.closest('[class*="select__control"], [class*="-control"], [class*="__control"]')) || null;
-  const isDropdown = el => el.getAttribute("role") === "combobox" && !!dropdownBox(el);
+  // A <button role=combobox> that opens a list (SmartRecruiters' own dropdown): its
+  // words are the choice.
+  const isPicker = el => el.tagName === "BUTTON" && el.getAttribute("role") === "combobox";
+  const isDropdown = el => isPicker(el) || el.getAttribute("role") === "combobox" && !!dropdownBox(el);
   const shownChoice = el => {
+    if (isPicker(el)) { const t = wordsOf(el); return /^(?:select|choose|please|--|-$)/i.test(t) ? "" : t; }
     const box = dropdownBox(el);
     return box ? [...box.querySelectorAll('[class*="single-value"], [class*="singleValue"], [class*="multi-value__label"], [class*="multiValueLabel"]')].map(x => x.textContent.trim()).filter(Boolean).join(", ") : "";
   };
@@ -106,12 +193,12 @@
   const OPTION = '[role="option"], [id*="-option-"], [class*="__option"]';
   async function openMenu(el) {
     el.focus();
-    const key = { key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, cancelable: true };
+    const key = { key: "ArrowDown", code: "ArrowDown", keyCode: 40, which: 40, bubbles: true, composed: true, cancelable: true };
     el.dispatchEvent(new KeyboardEvent("keydown", key));
     const start = Date.now(); let clicked = false;
     for (;;) {
-      const list = (el.getAttribute("aria-controls") && document.getElementById(el.getAttribute("aria-controls"))) || dropdownBox(el)?.parentElement;
-      const opts = list ? [...list.querySelectorAll(OPTION)].filter(o => o.innerText?.trim()) : [];
+      const list = byId(el, el.getAttribute("aria-controls")) || dropdownBox(el)?.parentElement;
+      const opts = list ? findAll(OPTION, list).filter(o => wordsOf(o)) : [];
       if (opts.length) return opts;
       if (!clicked && Date.now() - start >= 100) { clicked = true; press(dropdownBox(el) || el); }  // some only open on a click
       // Looked at after every wait, the last one too: a slowed tick outlasts the limit.
@@ -120,10 +207,11 @@
     }
   }
   function closeMenu(el) {
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, composed: true, cancelable: true }));
+    if (isPicker(el) && el.getAttribute("aria-expanded") === "true") press(el);
     el.blur();
   }
-  const optionText = o => o.innerText.trim().replace(/\s+/g, " ").slice(0, 120);
+  const optionText = o => wordsOf(o).slice(0, 120);
   // Choices of each dropdown, read once per page (opening menus on every read
   // would flicker the form); kept across re-injections of this script.
   const known = globalThis.__miniMuseOptions || (globalThis.__miniMuseOptions = new Map());
@@ -143,8 +231,8 @@
   async function fields() {
     const skip = new Set(["hidden", "submit", "button", "image", "reset"]);
     const out = [];
-    for (const el of document.querySelectorAll("input, textarea, select")) {
-      const type = (el.getAttribute("type") || el.tagName).toLowerCase();
+    for (const el of findAll("input, textarea, select, button[role=combobox]")) {
+      const type = isPicker(el) ? "dropdown" : (el.getAttribute("type") || el.tagName).toLowerCase();
       if (skip.has(type) || (type !== "file" && !visible(el)) || isTwin(el)) continue;
       const field = { selector: uniqueSelector(el), label: labelFor(el).replace(/\s*\*\s*$/, ""), type, required: isRequired(el) || /\*\s*$/.test(labelFor(el)) };
       if (isSensitive(el)) { field.sensitive = true; out.push(field); continue; }
@@ -157,7 +245,10 @@
         field.selected = el.options[el.selectedIndex]?.text?.trim() || "";
       }
       else if (type === "checkbox" || type === "radio") field.checked = el.checked;
-      else if (type === "file") { field.note = "file upload: attach the résumé with browser_attach_resume"; field.accept = el.getAttribute("accept") || ""; field.attached = el.files?.length ? el.files[0].name : ""; }
+      else if (type === "file") { field.accept = el.getAttribute("accept") || "";
+        if (PLAIN_UPLOAD.test(field.label)) { const section = sectionOf(el); if (section) field.label = `${section}: ${field.label}`; }
+        field.note = IMAGES_ONLY(field.accept) ? "photo upload: images only, never the résumé" : "file upload: attach the résumé with browser_attach_resume";
+        field.attached = el.files?.length ? el.files[0].name : listedFile(el); }
       else {
         field.value = typeof el.value === "string" ? el.value.slice(0, 120) : "";
         // A react-select dropdown empties its input once an option is picked and
@@ -167,7 +258,7 @@
         // Its choices, so Muse picks an exact one ("I acknowledge…", "Decline
         // To Self Identify") instead of guessing. A search box (location) has
         // none until something is typed: it stays a type-and-pick field.
-        if (isDropdown(el)) {
+        if (isDropdown(el) && !(isPicker(el) && field.value)) {
           const options = await dropdownOptions(el).catch(() => []);
           if (options.length) { field.options = options; field.autocomplete = "dropdown: pass one option's label"; }
         }
@@ -181,9 +272,9 @@
   // a CAPTCHA needs the person. Muse hands both to the user.
   const CAPTCHA = /recaptcha|hcaptcha|challenges\.cloudflare\.com|turnstile|arkoselabs|funcaptcha|captcha/i;
   function pageSignals() {
-    const passwords = [...document.querySelectorAll("input[type=password]")].filter(visible).length;
-    const captcha = [...document.querySelectorAll("iframe")].some(f => CAPTCHA.test(f.src || "") && visible(f))
-      || [...document.querySelectorAll(".g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]")].some(visible);
+    const passwords = findAll("input[type=password]").filter(visible).length;
+    const captcha = findAll("iframe").some(f => CAPTCHA.test(f.src || "") && visible(f))
+      || [...findAll(".g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey]")].some(visible);
     const text = (document.body?.innerText || "").slice(0, 4000);
     return {
       password_fields: passwords,
@@ -195,14 +286,14 @@
 
   // Put a file into a file input, the way a person choosing one would.
   function upload({ selector, name, mime, base64 }) {
-    const el = document.querySelector(String(selector || ""));
+    const el = find(selector);
     if (!el || (el.getAttribute("type") || "").toLowerCase() !== "file") throw new Error(`No file upload field matches ${selector}`);
     const bin = atob(String(base64 || "")), bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const file = new File([bytes], String(name || "Resume.pdf"), { type: String(mime || "application/pdf") });
     const dt = new DataTransfer(); dt.items.add(file);
     el.files = dt.files;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     el.dispatchEvent(new Event("change", { bubbles: true }));
     return { attached: file.name, bytes: file.size, url: location.href };
   }
@@ -230,13 +321,13 @@
     setTimeout(r, ms);
     if (document.hidden) try { globalThis.chrome?.runtime?.sendMessage?.({ type: "mini-muse:sleep", ms })?.then?.(r, () => {}); } catch {}
   });
-  const press = el => { for (const type of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window })); };
+  const press = el => { for (const type of ["mousedown", "mouseup", "click"]) el.dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true, cancelable: true, view: window })); };
   function typeInto(el, value) {
     el.focus();
     setNative(el, value);
-    el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
-    el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: String(value).slice(-1) || "a" }));
-    el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: String(value).slice(-1) || "a" }));
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: value }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, composed: true, key: String(value).slice(-1) || "a" }));
+    el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, composed: true, key: String(value).slice(-1) || "a" }));
   }
   // Type, wait for the suggestions, click the one that best matches. Tries the
   // whole value, then just the part before the first comma ("Bloomfield Hills").
@@ -244,20 +335,20 @@
     const tries = [...new Set([value, String(value).split(",")[0].trim()].filter(Boolean))];
     // Only this field's suggestions: the list it controls (aria-controls/owns),
     // else ones that appeared after typing. Another box's leftover list is ignored.
-    const scope = () => { const id = el.getAttribute("aria-controls") || el.getAttribute("aria-owns"); return (id && document.getElementById(id)) || document; };
+    const scope = () => { const id = el.getAttribute("aria-controls") || el.getAttribute("aria-owns"); return byId(el, id) || document; };
     for (const text of tries) {
-      const before = new Set(scope().querySelectorAll(OPTIONS));
+      const before = new Set(findAll(OPTIONS, scope()));
       typeInto(el, text);
       const want = tokens(value);
       // By the clock, not by steps. The site's own lookup is slowed too when hidden.
       const until = Date.now() + (document.hidden ? 4000 : 2000);
       while (Date.now() < until) {
         await sleep(100);
-        const options = [...scope().querySelectorAll(OPTIONS)].filter(o => !before.has(o) && visible(o) && o.innerText?.trim());
+        const options = findAll(OPTIONS, scope()).filter(o => !before.has(o) && visible(o) && wordsOf(o));
         if (!options.length) continue;
-        const score = o => { const have = new Set(tokens(o.innerText)); return want.filter(w => have.has(w)).length; };
+        const score = o => { const have = new Set(tokens(wordsOf(o))); return want.filter(w => have.has(w)).length; };
         const best = options.map(o => [score(o), o]).sort((a, b) => b[0] - a[0])[0];
-        if (best[0] > 0) { press(best[1]); await sleep(150); return best[1].innerText.trim().replace(/\s+/g, " ").slice(0, 80); }
+        if (best[0] > 0) { const text = wordsOf(best[1]).slice(0, 80); press(best[1]); await sleep(150); return text; }
         break;  // suggestions, but none match: try the shorter text
       }
     }
@@ -301,11 +392,11 @@
     if (!Array.isArray(list) || !list.length) throw new Error("No form fields were provided.");
     const filled = [], skipped = [], failed = [], picked = {};
     // Type-and-pick boxes last: one that hangs holds up nothing else.
-    const slow = f => { try { const el = document.querySelector(String(f.selector || "")); return !!el && el.tagName !== "SELECT" && isAutocomplete(el) && !known.get(optionsKey(el))?.length; } catch { return false; } };
+    const slow = f => { try { const el = find(f.selector); return !!el && el.tagName !== "SELECT" && isAutocomplete(el) && !known.get(optionsKey(el))?.length; } catch { return false; } };
     for (const field of [...list.filter(f => !slow(f)), ...list.filter(slow)]) {
       const selector = String(field.selector || "");
       try {
-        const el = document.querySelector(selector);
+        const el = find(selector);
         if (!el) throw new Error("no field matches this selector");
         if (isSensitive(el)) { skipped.push(selector); continue; }
         const type = (el.getAttribute("type") || el.tagName).toLowerCase();
@@ -314,7 +405,7 @@
           // Click like a person, so custom checkboxes (an agreement, a consent) register.
           const want = type === "radio" ? true : truthy(field.value);
           if (el.checked !== want) el.click();
-          if (el.checked !== want) { el.checked = want; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }
+          if (el.checked !== want) { el.checked = want; el.dispatchEvent(new Event("input", { bubbles: true, composed: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }
           if (el.checked !== want) throw new Error("the checkbox didn't change");
         } else if (el.tagName === "SELECT") {
           const want = String(field.value ?? "").trim().toLowerCase();
@@ -324,10 +415,10 @@
             || opts.find(o => want && o.value && o.text.trim().toLowerCase().includes(want));
           if (!opt) throw new Error(`no option matches “${field.value}” (options: ${opts.map(o => o.text.trim()).filter(Boolean).slice(0, 12).join(", ")})`);
           setNative(el, opt.value);
-          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
           el.dispatchEvent(new Event("change", { bubbles: true }));
         } else {
-          if (!("value" in el)) throw new Error("not an editable field");
+          if (!("value" in el) || el.tagName === "BUTTON" && !isPicker(el)) throw new Error("not an editable field");
           const value = String(field.value ?? "");
           if (isDropdown(el) && value) {
             const choice = await pickOption(el, value);
@@ -353,7 +444,7 @@
   }
 
   function click(selector) {
-    const element = document.querySelector(String(selector || ""));
+    const element = find(selector);
     if (!element) throw new Error(`No element matches ${selector}`);
     element.click(); return { clicked: String(selector), url: location.href };
   }

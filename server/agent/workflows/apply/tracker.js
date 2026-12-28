@@ -4,7 +4,8 @@
  * turn knows instead of working it out from the chat.
  */
 
-import { requiredEmpty } from "./form.js";
+import { requiredEmpty, isApplicationForm } from "./form.js";
+import { unanswered } from "../../context/applicant.js";
 import { sameUrl, trackedAt } from "../../intent/target.js";
 import { USE_ORIGINAL } from "../../intent/request.js";
 
@@ -44,7 +45,10 @@ export function addTracker(turn) {
   async function noteForm(form) {
     if (!form?.fields?.length || !msg.applyingTo) return;
     const waiting = requiredEmpty(form);
-    await setStep(null, waiting.length ? "needs_answers" : "ready", { waiting });
+    // Nothing required is empty: ready only when this is the application's form, or
+    // something on it is filled in. One optional photo field isn't (Dec 28).
+    const real = isApplicationForm(form) || form.fields.some(f => !unanswered(f));
+    await setStep(null, waiting.length ? "needs_answers" : real ? "ready" : "form_open", { waiting });
   }
 
   Object.assign(turn, { jobAt, appFor, saveApp, setStep, noteForm });

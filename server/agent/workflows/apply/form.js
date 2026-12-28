@@ -33,6 +33,16 @@ export const openQuestions = form => requiredQuestions(form).filter(q => !q.grou
   && !/hear about|referr|salary|compensation|pay\b|start date|notice period|available|relocat|visa|sponsor|authori[sz]ed|years of experience|gpa|date of birth|address/i.test(q.label || "")).map(q => q.label);
 // A form that asks for the applicant's own details (not a search box or a sign-in).
 export const isApplicationForm = form => (form?.fields || []).filter(f => /\b(?:first name|last name|full name|e-?mail|phone|r[ée]sum[ée]|cv)\b/i.test(f.label || "")).length >= 2;
+// A form a person can see but Muse can't read: the page's text has a form's
+// sections and a Submit, while Muse found no Submit button and no field to type in.
+// Then nothing is known to be filled or missing (Dec 28: it was called "ready").
+const SECTION = /^(?:personal info(?:rmation)?|contact info(?:rmation)?|fields marked with\b.*|first name|last name|full name|e-?mail(?: address)?|phone(?: number)?|r[ée]sum[ée](?:\s*\/\s*cv)?|cv|cover letter|(?:work )?experience|education|your profiles|message to the hiring team)\s*\*?$/i;
+export function unreadableForm(page, form) {
+  if (isApplicationForm(form) || form?.page?.password_fields > 0 || submitButton(page)) return false;
+  if ((form?.fields || []).some(f => f.type !== "file" && !f.sensitive && !/\bsearch\b/i.test(f.label || ""))) return false;
+  const lines = String(page?.text || "").split("\n").map(l => l.trim());
+  return new Set(lines.filter(l => SECTION.test(l)).map(l => l.toLowerCase())).size >= 2 && lines.some(l => /^(?:submit(?: (?:my |your )?application)?|next|continue)$/i.test(l));
+}
 export function requiredEmpty(form) {
   return requiredQuestions(form).map(f => f.label || f.selector);
 }
@@ -60,9 +70,21 @@ export function missingQuestions(reply, needed) {
 // Where a company's job board probably is: Greenhouse, Lever and Ashby use the
 // company's name, lower case, without spaces ("Toast" -> greenhouse:toast).
 export const boardGuesses = company => { const slug = String(company || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return slug ? ["greenhouse", "lever", "ashby"].map(s => `${s}:${slug}`) : []; };
+// Can a résumé go in this upload? Not one for images or a photo (Dec 28: it went
+// into "Upload profile image", the only field Muse could read).
+export function takesResume(f) {
+  const kinds = String(f?.accept || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (kinds.length) return !kinds.every(x => /^image\/|^\.(?:bmp|gif|jfif|jpe?g|png|tiff?|webp|heic|svg)$/i.test(x));
+  return !/\b(?:photo|image|picture|avatar|headshot)\b/i.test(f?.label || "");
+}
 // The form's empty résumé/CV upload field, if it has one (not a cover letter).
+// One labelled résumé comes before one only its address calls that (SmartRecruiters'
+// "Easy Apply" box, which reads a résumé to fill the form in itself).
 export function resumeUpload(form) {
-  return (form?.fields || []).find(f => f.type === "file" && !f.attached && /r[ée]sum[ée]|\bcv\b/i.test(`${f.label} ${f.selector}`) && !/cover/i.test(f.label || "")) || null;
+  const cv = t => /r[ée]sum[ée]|\bcv\b/i.test(t || "");
+  const all = (form?.fields || []).filter(f => f.type === "file" && takesResume(f) && !/cover/i.test(f.label || ""));
+  const labelled = all.filter(f => cv(f.label)), these = labelled.length ? labelled : all.filter(f => cv(f.selector));
+  return these.find(f => !f.attached) || null;
 }
 // The form's Submit button from a snapshot: one that sends, preferring "Submit".
 export function submitButton(page) {

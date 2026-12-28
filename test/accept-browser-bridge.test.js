@@ -52,13 +52,14 @@ test("browser-bridge AC5: password, SSN and card number fields are marked sensit
   const byId = Object.fromEntries(els.map(e => [e.id, e]));
   const document = {
     title: "Apply", body: { innerText: "" },
-    querySelectorAll: sel => sel === "input, textarea, select" ? els : sel.startsWith("#") && byId[sel.slice(1)] ? [byId[sel.slice(1)]] : [],
+    querySelectorAll: sel => sel === "*" ? els : sel.startsWith("#") && byId[sel.slice(1)] ? [byId[sel.slice(1)]] : [],
     querySelector: sel => byId[sel.slice(1)] || null
   };
   const ctx = { document, location: { href: "https://jobs.example/apply" }, getComputedStyle: () => ({ visibility: "visible" }),
     window: {}, Event: class {}, InputEvent: class {}, KeyboardEvent: class {}, MouseEvent: class {} };
   ctx.globalThis = ctx;
-  for (const e of els) { e.focus = () => {}; e.dispatchEvent = () => {}; }
+  ctx.ShadowRoot = class {};
+  for (const e of els) { e.focus = () => {}; e.dispatchEvent = () => {}; e.matches = sel => /\binput\b/.test(sel); e.getRootNode = () => document; }
   vm.runInNewContext(await readFile(new URL("../chrome-extension/target.js", import.meta.url), "utf8"), ctx);
 
   // Results come from the vm realm; copy them into this one before comparing.

@@ -9,6 +9,7 @@ import { resumePdf, resumeFileName } from "../../platform/documents/resume-pdf.j
 import { isResumeTitle } from "../../../public/js/features/jobs/tailor.js";
 import { looksLikeJobPage, pageName } from "../../../public/js/agent/jobpage.js";
 import { typeAndPick, isPlaceholder, unanswered, tidyFields, requiredQuestions, boxesNamed, DELEGATE } from "../context/applicant.js";
+import { takesResume } from "../workflows/apply/form.js";
 import { isCodeStep, codeField } from "../workflows/apply/confirm.js";
 import { submitHeading, filledCount, realInvalid, CONFIRMED, refusal, submitSummary } from "../guardrails/submit.js";
 
@@ -136,7 +137,8 @@ export default {
         // The real upload field: the given one if it's a file field on the page
         // (frame prefix restored), else the form's résumé/CV upload.
         const form = await relay(ctx, "browser_fields", {}).catch(() => null);
-        const files = (form?.fields || []).filter(f => f.type === "file");
+        const uploads = (form?.fields || []).filter(f => f.type === "file"), files = uploads.filter(takesResume);
+        if (uploads.length && !files.length) throw new Error(`Not attaching the résumé: ${uploads.map(f => `“${f.label || "the upload field"}”`).join(", ")} takes images only, like a profile photo. This page has no résumé upload Muse can see. Tell the user that; don't ask them to use the photo field.`);
         if (form && files.length) {
           const bare = x => String(x).replace(/^frame:\d+ /, "");
           const given = files.find(f => f.selector === String(selector)) || files.find(f => bare(f.selector) === bare(selector));

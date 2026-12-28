@@ -13,6 +13,15 @@ import { saysApplied, APPLY_TO } from "./request.js";
 
 // Same posting: the link without its query (?jr_id=…, ?gh_jid=…) and trailing slash.
 export const sameUrl = (a, b) => { const k = u => String(u || "").toLowerCase().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^https?:\/\/(?:www\.)?/, ""); return !!k(a) && k(a) === k(b); };
+// The form this chat already opened for the job, or "". Its address isn't the
+// posting's, so looking for the posting opened a new tab each time and left the
+// form behind (SmartRecruiters, Dec 28). Not when the user gives a link.
+export function savedForm(job, prev, text = "") {
+  const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+  if (!job?.company || !prev?.url || prev.submitted_at || /https?:\/\//i.test(text) || !same(job.company, prev.company)) return "";
+  if (!["form_open", "needs_answers", "ready", "blocked"].includes(prev.progress?.step) || sameUrl(prev.url, job.url)) return "";
+  return !job.role || !prev.role || same(job.role, prev.role) ? prev.url : "";
+}
 // Does this page name the company (title, address or the start of its text)?
 export const mentions = (page, company) => {
   const name = String(company || "").toLowerCase().replace(/[^a-z0-9]/g, "");

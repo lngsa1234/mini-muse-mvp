@@ -13,7 +13,7 @@
  */
 
 import { looksLikeJobPage, pageName } from "../../../../public/js/agent/jobpage.js";
-import { mentions } from "../../intent/target.js";
+import { mentions, savedForm } from "../../intent/target.js";
 import { LOG_ID } from "../../../platform/data/job-log.js";
 import { USE_ORIGINAL } from "../../intent/request.js";
 import { nextJobs, proposeNext } from "../find-jobs/shortlist.js";
@@ -88,7 +88,7 @@ async function start(turn, intent) {
 // Work in that job's tab (or open it), never whatever tab the user happened to
 // use last.
 async function applyTo(turn, { target: job, url, wants }) {
-  const { msg, tool, s, T, stop, sleep, appFor, saveApp, setStep, prepare, openPosting, fillOpenForm, finish } = turn;
+  const { msg, tool, s, T, prev, text, stop, sleep, appFor, saveApp, setStep, prepare, openPosting, fillOpenForm, finish } = turn;
   // "Not interested", and now the user asks to apply: it's back on.
   if (job?.status === "skipped") {
     job.status = "saved";
@@ -104,10 +104,12 @@ async function applyTo(turn, { target: job, url, wants }) {
   }
   // Remember which application this conversation is on, for "try again".
   if (job) msg.applyingTo = { company: job.company, role: job.role || "", url: job.url || "", goal_id: job.goal_id };
+  // Back to the form this chat already opened, not to its posting.
+  const form = savedForm(job, prev, text), openUrl = url && form ? form : url;
   // First the posting and the résumé, then Chrome.
   if (s.reply == null && (job || url) && wants) s.reply = await prepare(job, url || job?.url) || null;
-  if (url && s.reply == null) {
-    try { s.opened = await tool("browser_open").execute({ url }); }
+  if (openUrl && s.reply == null) {
+    try { s.opened = await tool("browser_open").execute({ url: openUrl }); }
     catch (e) {
       if (stop(e)) throw e;
       s.reply = `I couldn’t open the application page: ${e?.message || e}`;
@@ -118,7 +120,7 @@ async function applyTo(turn, { target: job, url, wants }) {
   }
   if (job && s.reply == null) {
     let focus = null;
-    try { focus = await tool("browser_focus").execute({ url: job.url || undefined, company: job.company }); }
+    try { focus = await tool("browser_focus").execute({ url: form || job.url || undefined, company: job.company }); }
     catch (e) {
       if (e?.code === "cancelled" || e?.code === "parked") throw e;
       // An extension before 0.4.0 can't focus: open the posting instead.

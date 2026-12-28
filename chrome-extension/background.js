@@ -120,11 +120,16 @@ async function submitAndWatch(tabId, frameId, selector) {
   const run = await chrome.scripting.executeScript({
     target: { tabId, frameIds: [frameId] }, world: "MAIN", args: [selector],
     func: async sel => {
-      const el = document.querySelector(sel);
+      // Into web components too, as target.js does (" >>> ").
+      const foreign = /^(?:plasmo-|grammarly-|loom-|simplify-|jobright-)/i;
+      const inside = n => (n.shadowRoot && !foreign.test(n.tagName) ? n.shadowRoot : null);
+      const findAll = (css, root = document, all = []) => { for (const n of root.querySelectorAll("*")) { if (n.matches(css)) all.push(n); const r = inside(n); if (r) findAll(css, r, all); } return all; };
+      let el = null, root = document;
+      for (const part of sel.split(" >>> ")) { el = root ? root.querySelector(part) : null; root = el && inside(el); }
       if (!el) return { err: `No element matches ${sel}` };
       const form = el.form || el.closest("form");
-      const out = { clicked: sel, urlBefore: location.href, submitEvent: false };
-      const labelOf = f => (f.labels?.[0]?.innerText || f.getAttribute("aria-label") || f.name || f.id || "").replace(/\s+/g, " ").trim().slice(0, 100);
+      const out = { clicked: sel, urlBefore: location.href, submitEvent: form ? false : null };  // null: there is no <form> to send an event
+      const labelOf = f => (f.labels?.[0]?.innerText || f.getAttribute("aria-label") || f.getRootNode().host?.getAttribute?.("label") || f.name || f.id || "").replace(/\s+/g, " ").trim().slice(0, 100);
       if (form && !form.noValidate && !form.checkValidity()) {
         out.invalid = [...form.elements].filter(f => f.willValidate && !f.checkValidity()).slice(0, 10).map(f => ({ field: labelOf(f), message: f.validationMessage }));
       }
@@ -137,12 +142,17 @@ async function submitAndWatch(tabId, frameId, selector) {
           clearTimeout(t); setTimeout(() => resolve("turbo"), 800);
         }, { once: true });
         window.addEventListener("pagehide", () => resolve("navigated"), { once: true });
+        // A single-page site moves on without leaving the page.
+        const moved = setInterval(() => { if (location.href !== out.urlBefore) { clearInterval(moved); setTimeout(() => resolve("navigated"), 500); } }, 200);
+        setTimeout(() => clearInterval(moved), 8000);
       });
       el.click();
       out.ended = await done;
       const visible = n => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== "hidden";
-      out.errors = [...document.querySelectorAll('.invalid-feedback, .field_with_errors, .error, .errors, .form-error, .alert-danger, .alert-error, [role="alert"], .flash-error, .help-block.error')]
+      out.errors = [...findAll('.invalid-feedback, .field_with_errors, .error, .errors, .form-error, .alert-danger, .alert-error, [role="alert"], .flash-error, .help-block.error')]
         .filter(visible).map(n => n.innerText.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8).map(t => t.slice(0, 160));
+      // The site marked fields wrong but says nothing we can read: name them.
+      if (!out.errors.length) out.errors = findAll('[aria-invalid="true"]').filter(visible).slice(0, 8).map(f => `${labelOf(f) || "a field"} isn't accepted`);
       out.urlAfter = location.href;
       return { ok: out };
     }

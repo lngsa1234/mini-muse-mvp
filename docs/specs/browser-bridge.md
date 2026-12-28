@@ -105,6 +105,8 @@ features/browser/browser.js talks to the Chrome extension with window.postMessag
 | AC7 | browser-bridge: a button that only opens the application is clicked without a card | `test/accept-browser-bridge.test.js` |
 | AC8 | browser_attach_resume sends the Library résumé as a PDF to the upload field | `test/resume-upload.test.js` |
 | AC9 | a résumé goes into a file field; sign-in, sign-up and CAPTCHA pages are recognised | `e2e/bridge-target.spec.mjs` |
+| AC10 | web components: every field is read, with its label, and another extension's panel isn't | `e2e/web-component-form.spec.mjs` |
+| AC11 | a form Muse can see but not read is recognised; readable forms and postings aren't | `test/unreadable-form.test.js` |
 
 ## Not confirmed from the code
 
@@ -116,3 +118,5 @@ features/browser/browser.js talks to the Chrome extension with window.postMessag
 - AC7: A click that only opens the application (Apply, Apply now, Start application), as checked by the extension on the real element, needs no approval. Anything that sends a form, and any click an older extension can't check, still asks; Submit always asks.
 - AC8: `browser_attach_resume` attaches a Library résumé to a file field as a PDF (server/platform/documents/resume-pdf.js); the Library document is unchanged.
 - AC9: `browser_fields` reports `page.password_fields`, `sign_in`, `sign_up` and `captcha`. Muse fills the email and other details, never a password; the user enters the password (Chrome's saved or suggested one) and completes any CAPTCHA, then says "done".
+- AC10: Fields, buttons and dropdowns inside web components (open shadow roots: SmartRecruiters) are read, filled and clicked; their selectors look like `#host >>> #input`. Panels other extensions add are ignored. Needs extension 0.9.4.
+- AC11: When the page shows a form Muse can't read, Muse says so and stops: the application is `blocked`, never `ready`. A résumé never goes in an image-only or photo upload.
