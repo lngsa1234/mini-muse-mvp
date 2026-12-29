@@ -12,6 +12,7 @@
  */
 import { handleAgent } from "../server/api/agent.js";
 import { currentUserId } from "../server/api/auth.js";
+import { readJson } from "../server/api/http.js";
 import { dispatchState } from "../server/api/state.js";
 import { dbStore } from "../server/platform/data/userdata.js";
 import { withTrace } from "../server/observe/trace-node.js";
@@ -34,11 +35,4 @@ export default async function handler(req, res) {
     if (!res.headersSent) res.status(500).json({ error: e?.message || "server error" });
     else res.end();
   }
-}
-
-async function readJson(req) {
-  if (req.body && typeof req.body === "object") return req.body;
-  let raw = "";
-  for await (const chunk of req) raw += chunk;
-  return raw ? JSON.parse(raw) : {};
 }

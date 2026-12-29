@@ -9,6 +9,7 @@
  * Shares server/platform/web.js with the local Express server.
  */
 import { handleSearch, handleOpen } from "../server/platform/web.js";
+import { readJson, send } from "../server/api/http.js";
 import { withTrace } from "../server/observe/trace-node.js";
 
 export const config = { runtime: "nodejs" };
@@ -26,13 +27,4 @@ export default async function handler(req, res) {
   } catch (e) {
     return send(res, { status: 500, json: { error: e?.message || "server error" } });
   }
-}
-
-const send = (res, { status, json }) => res.status(status).json(json);
-
-async function readJson(req) {
-  if (req.body && typeof req.body === "object") return req.body;
-  let raw = "";
-  for await (const chunk of req) raw += chunk;
-  return raw ? JSON.parse(raw) : {};
 }

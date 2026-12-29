@@ -1,5 +1,6 @@
 /* Shared Vercel adapter for the Google OAuth, Gmail, and Calendar endpoints. */
 import * as google from "../platform/google.js";
+import { readJson } from "./http.js";
 
 export const handlers = {
   status: (req, body, env) => google.handleGoogleStatus(req, env),
@@ -26,10 +27,4 @@ export async function handleGoogleRoute(action, req, res) {
     if (e.cookie) res.setHeader("Set-Cookie", e.cookie);
     return res.status(e.status || 500).json({ error: e.message || "Google request failed." });
   }
-}
-
-async function readJson(req) {
-  if (req.body && typeof req.body === "object") return req.body;
-  let raw = ""; for await (const chunk of req) raw += chunk;
-  return raw ? JSON.parse(raw) : {};
 }
