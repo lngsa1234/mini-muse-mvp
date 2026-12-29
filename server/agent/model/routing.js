@@ -16,8 +16,6 @@ export const DEFAULT_MODELS = {
   default: "gpt-4o"
 };
 
-export const TIERS = Object.keys(DEFAULT_MODELS);
-
 // env: process.env (or any object with OPENAI_MODEL_QUICK / OPENAI_MODEL_DEFAULT)
 export function modelsFrom(env = {}) {
   return {

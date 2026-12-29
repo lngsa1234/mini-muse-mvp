@@ -70,9 +70,6 @@
 .ev-verdict{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--line)}
 
 /* why Muse fails, golden tests, drafts */
-.ev-cause{display:flex;flex-direction:column}
-.ev-cause.open .ev-row{border-color:var(--accent);border-bottom-left-radius:0;border-bottom-right-radius:0}
-.ev-cause .r1{flex-wrap:wrap}
 .ev-badge.warn{background:var(--sunk);color:var(--ink)}
 .ev-ex{display:flex;flex-direction:column;gap:5px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
 .ev-ex .r1{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}

@@ -24,10 +24,6 @@ const als = new AsyncLocalStorage();
 export function activeContext() {
   return als.getStore() || null;
 }
-export function activeCollector() {
-  const ctx = als.getStore();
-  return ctx ? ctx.collector : null;
-}
 // The span deep callees should parent new child spans under.
 export function activeSpan() {
   const ctx = als.getStore();

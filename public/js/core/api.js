@@ -72,9 +72,6 @@ export async function updateIdea(id, patch) {
   const data = await jpatch("/api/ideas/" + encodeURIComponent(id), patch);
   return data.idea;
 }
-export async function removeIdea(id) {
-  await jcall("/api/ideas/" + encodeURIComponent(id), { method: "DELETE" });
-}
 
 /* ---------- Goals (/api/goals → Neon) ---------- */
 // Returns an array of goals ({ id, goal, steps: [{text,status}], target, deadline, applications, t }).
@@ -92,11 +89,6 @@ export async function saveApplication(id, application) {
   const data = await jpatch("/api/goals/" + encodeURIComponent(id), { application });
   return data.goal;
 }
-// Replace a goal's steps ([{ text, status }]).
-export async function updateGoalSteps(id, steps) {
-  const data = await jpatch("/api/goals/" + encodeURIComponent(id), { steps });
-  return data.goal;
-}
 // step is 1-based.
 export async function updateStep(id, step, status) {
   const data = await jpatch("/api/goals/" + encodeURIComponent(id), { step, status });
@@ -106,34 +98,9 @@ export async function removeGoal(id) {
   return jcall("/api/goals/" + encodeURIComponent(id), { method: "DELETE" });
 }
 
-/* ---------- Job search (/api/jobs → public job boards) ---------- */
-// boards: ["greenhouse:stripe", "https://jobs.lever.co/palantir", ...]
-// Without boards it searches the fixed hiring sites by keywords and location.
-// Returns { mode, searched, total, jobs: [{ source, company, title, location, remote, url, posted, snippet }], errors }.
-export async function jobsSearch({ boards, keywords, location, days }) {
-  return jpost("/api/jobs/search", { boards, keywords, location, days });
-}
-
-/* ---------- Web browsing (/api/web → Tavily) ---------- */
-// Returns an array of results ({ title, url, snippet }).
-export async function webSearch(query) {
-  const data = await jpost("/api/web/search", { query });
-  return (data && data.results) || [];
-}
-// Returns { title, url, text } for a single page.
-export async function webOpen(url) {
-  return jpost("/api/web/open", { url });
-}
-
 /* ---------- Google connectors (tokens remain in an HttpOnly server cookie) ---------- */
 export async function googleStatus() { return jcall("/api/google/status"); }
 export async function disconnectGoogle() { return jpost("/api/google/disconnect", {}); }
-export async function googleMailSearch(query) { return jpost("/api/google/mail/search", { query }); }
-export async function googleMailRead(id) { return jpost("/api/google/mail/read", { id }); }
-export async function googleMailSend(data) { return jpost("/api/google/mail/send", data); }
-export async function googleCalendarList(from_date) { return jpost("/api/google/calendar/list", { from_date }); }
-export async function googleCalendarAdd(data) { return jpost("/api/google/calendar/add", data); }
-export async function googleCalendarRemove(event_id) { return jpost("/api/google/calendar/remove", { event_id }); }
 
 /* ---------- User state + chat history (/api/state → Neon, ADR-0008) ---------- */
 // Returns { state: { memory, contacts, prefs, connectors, audit, ... }, chat: [...] }.
@@ -155,11 +122,6 @@ export async function cancelAgent(messageId) { return jpost("/api/agent/cancel",
 export async function agentTools() { const data = await jcall("/api/agent/tools"); return (data && data.tools) || []; }
 
 /* ---------- Observability viewer (/api/trace → Neon) ---------- */
-// Recent traces, newest first: [{ trace_id, name, root_kind, duration_ms, status, ... }].
-export async function listTraces(limit = 50) {
-  const data = await jcall("/api/trace?limit=" + encodeURIComponent(limit));
-  return (data && data.traces) || [];
-}
 // The turn table: [{ traceId, kind, startedAt, durationMs, status, prompt, tools: [{ name, ok }], reply, flags, grade }].
 export async function listTurns(limit = 100) {
   const data = await jcall("/api/trace?view=turns&limit=" + encodeURIComponent(limit));
@@ -168,13 +130,6 @@ export async function listTurns(limit = 100) {
 // One trace with its spans: { trace, spans: [...] }.
 export async function getTrace(id) {
   return jcall("/api/trace?id=" + encodeURIComponent(id));
-}
-// Recent logs, optionally scoped to a trace: [{ id, severity, body, ... }].
-export async function listLogs({ traceId, limit = 100 } = {}) {
-  const qs = new URLSearchParams({ view: "logs", limit: String(limit) });
-  if (traceId) qs.set("trace_id", traceId);
-  const data = await jcall("/api/trace?" + qs.toString());
-  return (data && data.logs) || [];
 }
 
 /* ---------- Eval scoreboard (/api/trace?view=evals → Neon) ---------- */

@@ -147,7 +147,6 @@ export function enabled() { return !!cfg.enabled; }
  */
 let _active = null;
 export function setActive(span) { const prev = _active; _active = span || null; return prev; }
-export function activeSpan() { return _active; }
 export function activeTraceparent() { return _active ? _active.traceparent() : null; }
 
 /* ---------- shipping ---------- */

@@ -11,8 +11,6 @@ import { state, rt } from "../core/state.js";
 import { save } from "../core/storage.js";
 import { run } from "../agent/run.js";
 
-export { CHECKIN } from "./checkin-prompt.js";
-
 const START_HOUR = 9;
 const today = () => new Date().toLocaleDateString("en-CA");
 
