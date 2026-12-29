@@ -22,8 +22,24 @@ export const claimsGoalCreated = reply => GOAL_CREATED.test(String(reply || ""))
 
 const text = v => (v == null ? "" : typeof v === "string" ? v : v.redacted ? `(not captured, ${v.length} chars)` : JSON.stringify(v));
 
+// Every model call the turn made, counted by what it was for: Muse's own steps,
+// questions its tools asked, and the automatic memory pass after the reply.
+// calls: [{ purpose, status, in, out }] in order.
+export function llmSummary(calls) {
+  const by = new Map();
+  let input = 0, output = 0, failed = 0;
+  for (const c of calls || []) {
+    const label = !c.purpose ? "Muse" : c.purpose === "Find facts to remember" ? "Auto memory" : c.purpose;
+    by.set(label, (by.get(label) || 0) + 1);
+    input += Number(c.in) || 0; output += Number(c.out) || 0;
+    if (c.status === "error") failed++;
+  }
+  return { count: (calls || []).length, failed, input, output, by: [...by].map(([label, n]) => ({ label, n })) };
+}
+
 // row: a traces row (camelCase, from trace-store) plus rootAttributes and
-// tools [{ name, status, llm }] in the order they ran (llm: model calls made inside).
+// tools [{ name, status, llm }] in the order they ran (llm: model calls made inside)
+// and llmCalls, every model call on the trace (see llmSummary).
 export function toTurn(row) {
   const a = row.rootAttributes || {};
   const tools = (row.tools || []).map(t => ({ name: t.name, ok: t.status !== "error", ...(Number(t.llm) ? { llm: Number(t.llm) } : {}) }));
@@ -56,6 +72,7 @@ export function toTurn(row) {
     // Where an older turn's prompt and reply came from, so the page can say so.
     recovered: isTurn && a["agent.input.text"] == null ? (prompt ? "chat" : "none") : null,
     tools,
+    llm: llmSummary(row.llmCalls),
     reply,
     flags,
     grade: row.grade || null

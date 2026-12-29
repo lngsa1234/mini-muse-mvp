@@ -9,9 +9,9 @@ owner: Product Manager (Maya)
 
 # Observability
 
-**Feature:** Built · **Spec:** Complete · **QA:** 8 of 8 criteria pass
+**Feature:** Built · **Spec:** Complete · **QA:** 10 of 10 criteria pass
 
-**8 of 8** acceptance criteria checked against the code · 3 risks · 1 open question
+**10 of 10** acceptance criteria checked against the code · 3 risks · 1 open question
 
 _Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
 
@@ -45,6 +45,7 @@ The Observability page lists the 50 latest traces. Opening one shows a timeline 
 | FS-R02 | The system stores only a length when content capture is off. |
 | FS-R03 | The system caps captured text at 10,000 characters. |
 | FS-R04 | The system says whether a trace ran any tools. |
+| FS-R05 | The system lists every LLM call a message caused, automatic memory included. A chat call's stored prompt keeps the start of the system prompt and the newest messages, within the cap. |
 
 ## Acceptance criteria
 
@@ -59,6 +60,7 @@ The Observability page lists the 50 latest traces. Opening one shows a timeline 
 | AC7 | no traces exist yet | the page loads | it says to send a chat message and refresh | web | ✓ | ✓ passes |
 | AC8 | an unknown trace id is requested | the server reads it | it returns 404 | API | ✓ | ✓ passes |
 | AC9 | a tool asked the LLM something itself (scoring a job, writing a résumé) | its turn is opened | each of those calls shows under the tool, with what it was for, the model, tokens, prompt and answer | web | ✓ | ✓ passes |
+| AC10 | a turn made LLM calls: Muse's own steps, ones inside tools, the automatic memory pass | the page lists the turn, and it is opened | the row counts them by purpose with tokens, and the turn lists every one in order with where it was made, the model, tokens, prompt and answer | web | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
 
@@ -90,7 +92,8 @@ The browser tracer (core/trace.js) and the server send spans and logs to /api/tr
 | AC6 | `public/js/features/observability/observability.js:105` | `<div class="obs-flags">${statusDot(trace.status)} ${spans.length} spans · ${hasTools ? "ran tools" : "no tool calls"}</d` |
 | AC7 | `public/js/features/observability/observability.js:53` | `'<p class="empty">No traces yet. Send a chat message, then refresh.</p>';` |
 | AC8 | `server/observe/trace.js:95` | `if (!trace) return { status: 404, json: { error: "trace not found" } };` |
-| AC9 | `public/js/features/observability/observability.js:129` | `function llmCalls(calls)` |
+| AC9 | `public/js/features/observability/observability.js` | `function llmCalls(calls)` |
+| AC10 | `public/js/features/observability/observability.js` | `function allCalls(spans)` |
 
 ## Tests
 
@@ -105,6 +108,7 @@ The browser tracer (core/trace.js) and the server send spans and logs to /api/tr
 | AC7 | observability AC7: with no traces yet, it says to send a chat message and refresh | `e2e/observability.spec.mjs` |
 | AC8 | observability AC8: an unknown trace id returns 404 | `test/accept-observability.test.js` |
 | AC9 | observability AC9: a tool's own model calls show under it, with the model, tokens, prompt and answer | `e2e/observability.spec.mjs` |
+| AC10 | observability AC10: every LLM call a message caused is counted on its row and listed in the turn, auto memory included | `e2e/observability.spec.mjs` |
 
 ## Not confirmed from the code
 

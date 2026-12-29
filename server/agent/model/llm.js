@@ -13,7 +13,7 @@
 import { buildUpstreamRequest } from "./proxy.js";
 import { routeModel } from "./routing.js";
 import { startChildSpan } from "../../observe/trace-node.js";
-import { SPAN_KIND, capContent } from "../../observe/trace-core.js";
+import { SPAN_KIND, capContent, capMessages } from "../../observe/trace-core.js";
 
 export const MAX_TOKENS = 2048;
 
@@ -113,7 +113,8 @@ export function makeLlm({ env = process.env, fetchImpl = fetch } = {}) {
       span?.set({
         "gen_ai.system": "openai", "gen_ai.step": step,
         "gen_ai.request.model": routeModel(body, env), "gen_ai.request.tier": body.tier || "quick",
-        "gen_ai.request.message_count": body.messages?.length || 0, "gen_ai.request.tool_count": body.tools?.length || 0
+        "gen_ai.request.message_count": body.messages?.length || 0, "gen_ai.request.tool_count": body.tools?.length || 0,
+        "gen_ai.prompt": span && capMessages(body.messages)
       });
       try {
         const res = await post({ stream: true, stream_options: { include_usage: true }, max_tokens: MAX_TOKENS, ...body }, signal);
@@ -121,6 +122,7 @@ export function makeLlm({ env = process.env, fetchImpl = fetch } = {}) {
         span?.set({
           "gen_ai.response.finish_reason": out.stopReason || null,
           "gen_ai.response.tool_call_count": out.toolUses.length,
+          "gen_ai.response.tool_calls": out.toolUses.map(t => t.name),
           "gen_ai.response.content": capContent(out.text),
           ...(out.usage ? { "gen_ai.usage.input_tokens": out.usage.prompt_tokens, "gen_ai.usage.output_tokens": out.usage.completion_tokens, "gen_ai.usage.total_tokens": out.usage.total_tokens } : {})
         }).end("ok");

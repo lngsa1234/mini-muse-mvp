@@ -101,3 +101,39 @@ test("observability AC9: a tool's own model calls show under it, with the model,
   await expect(page.locator("#obsDetail .obs-steps > .obs-step").last()).toContainText("Find facts to remember");
   await page.locator("#obsDetail").screenshot({ path: info.outputPath("detail.png") });
 });
+
+test("observability AC10: every LLM call a message caused is counted on its row and listed in the turn, auto memory included", async ({ page }, info) => {
+  const t = turn("a", "Find AI PM jobs, I'm moving toward applied AI", ["find_jobs"], "One good fit."), t0 = Date.now();
+  const llm = (id, parent, name, at, attributes) => ({ spanId: id, parentSpanId: parent, name, kind: "llm", status: "ok", startedAt: t0 + at, durationMs: 700, attributes: { "gen_ai.request.model": "gpt-4o-mini", "gen_ai.usage.input_tokens": 1000, "gen_ai.usage.output_tokens": 50, ...attributes } });
+  t.spans = t.spans.filter(s => s.name !== "gen_ai.chat");
+  t.spans.push(
+    llm("c4", "ar", "gen_ai.json", 4000, { "gen_ai.purpose": "Find facts to remember", "gen_ai.prompt": "MEMORY PROMPT", "gen_ai.response.content": '{"facts":["Moving toward applied AI"]}' }),
+    llm("c1", "ar", "gen_ai.chat", 1, { "gen_ai.request.message_count": 41, "gen_ai.prompt": "[system] CHAT PROMPT", "gen_ai.response.tool_call_count": 1, "gen_ai.response.tool_calls": ["find_jobs"], "gen_ai.response.content": "" }),
+    llm("c2", "a0", "gen_ai.json", 500, { "gen_ai.purpose": "Score fit", "gen_ai.about": "Arize · AI PM", "gen_ai.prompt": "SCORE PROMPT", "gen_ai.response.content": "{}" }),
+    llm("c3", "ar", "gen_ai.chat", 2000, { "gen_ai.response.tool_call_count": 0, "gen_ai.response.content": "One good fit." }));
+  await open(page, { traces: [t, { ...turn("b", "yes", [], "Saved."), spans: turn("b", "yes", [], "Saved.").spans.slice(0, 1) }] });
+  await goTo(page, "observability");
+  const cell = page.locator('tr[data-obs-trace="a"] .obs-llm-col');
+  await expect(cell).toContainText("4 4,200 tokens");
+  await expect(cell).toContainText("Muse ×2 · Score fit · Auto memory");
+  await expect(page.locator('tr[data-obs-trace="b"] .obs-llm-col')).toHaveText("none");
+
+  await page.locator('tr[data-obs-trace="a"]').click();
+  const all = page.locator("#obsDetail .obs-all"), rows = all.locator("li");
+  await expect(all.locator("h4")).toHaveText("4 LLM calls 4,000 in / 200 out tokens");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText("Muse calls find_jobs");
+  await expect(rows.nth(1).locator(".obs-where")).toHaveText("inside find_jobs");
+  await expect(rows.nth(2)).toContainText("Muse answers");
+  await expect(rows.nth(3).locator(".obs-where")).toHaveText("auto memory");
+  await expect(rows.nth(3)).toContainText("Moving toward applied AI");
+  await rows.nth(0).locator("summary").click();
+  await expect(rows.nth(0)).toContainText("41 messages sent");
+  await expect(rows.nth(0).getByText("CHAT PROMPT")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("calls.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: info.outputPath("phone.png") });
+
+  await page.locator('tr[data-obs-trace="b"]').click();
+  await expect(page.locator("#obsDetail .obs-all")).toContainText("No LLM calls");
+});

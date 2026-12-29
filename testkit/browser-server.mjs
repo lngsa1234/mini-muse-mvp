@@ -112,6 +112,8 @@ app.all("/api/trace", (req, res) => {
     ...t.trace,
     rootAttributes: (t.spans.find(s => s.name === "agent.turn" && !s.parentSpanId) || t.spans.find(s => s.name === "agent.turn") || {}).attributes || {},
     tools: t.spans.filter(s => s.name.startsWith("tool.")).map(s => ({ name: s.attributes?.["tool.name"] || s.name.slice(5), status: s.status, llm: t.spans.filter(j => j.name === "gen_ai.json" && j.parentSpanId === s.spanId).length })),
+    llmCalls: t.spans.filter(s => ["gen_ai.chat", "gen_ai.json", "gen_ai.generate"].includes(s.name)).sort((a, b) => a.startedAt - b.startedAt)
+      .map(s => ({ purpose: s.attributes?.["gen_ai.purpose"], status: s.status, in: s.attributes?.["gen_ai.usage.input_tokens"], out: s.attributes?.["gen_ai.usage.output_tokens"] })),
     grade: t.grade || null
   })) });
   if (req.query.id) { const t = traces.find(x => x.trace.traceId === req.query.id); return t ? ok(res, t) : ok(res, { error: "trace not found" }, 404); }

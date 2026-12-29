@@ -1,7 +1,7 @@
 // Observability core unit tests: `npm test` (no network, no DB needed).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newTraceId, newSpanId, formatTraceparent, parseTraceparent, capContent, CONTENT_CAP, makeCollector, startSpan, addLog, traceSummaryFromSpan, setActiveSpanHook, traceChild, SPAN_KIND, STATUS } from "../server/observe/trace-core.js";
+import { newTraceId, newSpanId, formatTraceparent, parseTraceparent, capContent, capMessages, CONTENT_CAP, makeCollector, startSpan, addLog, traceSummaryFromSpan, setActiveSpanHook, traceChild, SPAN_KIND, STATUS } from "../server/observe/trace-core.js";
 
 test("ids: W3C Trace Context sizes, lowercase hex", () => {
   assert.match(newTraceId(), /^[0-9a-f]{32}$/);
@@ -101,4 +101,22 @@ test("ambient span hook: no-op by default, delegates once registered", () => {
   assert.deepEqual(calls[0], ["db.query", { kind: "db" }]);
   setActiveSpanHook(null); // restore for other tests
   assert.equal(traceChild("x"), null);
+});
+
+test("capMessages: keeps the system prompt's start and the newest messages, within the cap", () => {
+  const messages = [{ role: "system", content: "SYSTEM " + "s".repeat(40000) },
+    ...Array.from({ length: 40 }, (_, i) => ({ role: "user", content: `message ${i} ` + "x".repeat(900) })),
+    { role: "assistant", content: null, tool_calls: [{ function: { name: "find_jobs", arguments: '{"q":"pm"}' } }] },
+    { role: "tool", content: "RESULT " + "r".repeat(30000) }];
+  const out = capMessages(messages, { capture: true });
+  assert.ok(out.length <= CONTENT_CAP, String(out.length));
+  assert.match(out, /^\[system\]\nSYSTEM /);
+  assert.match(out, /→ calls find_jobs\(\{"q":"pm"\}\)/);
+  assert.match(out, /\[tool\]\nRESULT /);
+  assert.match(out, /\(\d+ earlier messages not kept\)/);
+  assert.doesNotMatch(out, /message 0 /);
+  assert.equal(capMessages([{ role: "user", content: "hi" }], { capture: true }), "[user]\nhi");
+  const hidden = capMessages(messages, { capture: false });
+  assert.equal(hidden.redacted, true);
+  assert.ok(hidden.length > 100000);
 });

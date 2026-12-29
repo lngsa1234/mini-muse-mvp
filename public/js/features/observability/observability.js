@@ -3,9 +3,11 @@
  * ---------------------------------------------------------------------------
  * Reads back what the tracer (core/trace.js) and the backend wrote to Neon via
  * /api/trace. The table (GET /api/trace?view=turns) has one row per turn: the
- * prompt, the tools called in order, the reply, and flags worth a look (an
+ * prompt, the tools called in order, how many LLM calls it took and what for, the
+ * reply, and flags worth a look (an
  * error, a failed tool, a reply that claims an action no tool backs, the eval
- * judge's grade). Opening a row shows the turn as a story: prompt, each tool
+ * judge's grade). Opening a row lists every LLM call the turn made (Muse's own
+ * steps, the ones inside tools, the automatic memory pass), then the turn as a story: prompt, each tool
  * with its real input and output and the model calls it made inside (scoring a
  * job, writing a résumé), then the reply. "Show timing" adds the span
  * waterfall with the full LLM prompt/response and token usage.
@@ -47,6 +49,12 @@ const toolChips = tools => tools.length
   ? tools.map(t => `<span class="obs-tool${t.ok ? "" : " bad"}" title="${t.ok ? "" : "failed"}">${esc(t.name)}</span>${t.llm ? `<span class="obs-llm" title="Model calls made inside this tool">+${t.llm} LLM</span>` : ""}`).join(`<span class="obs-arrow">→</span>`)
   : `<span class="muted">no tools</span>`;
 
+const num = n => Number(n || 0).toLocaleString();
+const llmCell = l => l?.count
+  ? `<b>${l.count}</b> <span class="muted">${num(l.input + l.output)} tokens</span>${l.failed ? ` <span class="obs-flag error">${l.failed} failed</span>` : ""}
+      <div class="muted">${l.by.map(b => esc(b.label) + (b.n > 1 ? " ×" + b.n : "")).join(" · ")}</div>`
+  : `<span class="muted">none</span>`;
+
 function flagChips(t) {
   const chips = t.flags.map(f => `<span class="obs-flag ${esc(f.kind)}">${esc(f.label)}</span>`);
   if (t.grade) chips.push(`<span class="obs-flag ${t.grade.verdict === "pass" ? "good" : "warn"}" title="${esc(t.grade.summary)}">judge: ${esc(t.grade.verdict)}</span>`);
@@ -58,7 +66,7 @@ function visible() {
   return turns.filter(t =>
     (filter.scope === "all" || t.name === "agent.turn") &&
     (!filter.flagged || t.flags.length || t.grade?.verdict === "fail") &&
-    (!q || [t.prompt, t.reply, t.name, ...t.tools.map(x => x.name)].some(v => String(v || "").toLowerCase().includes(q))));
+    (!q || [t.prompt, t.reply, t.name, ...t.tools.map(x => x.name), ...(t.llm?.by || []).map(x => x.label)].some(v => String(v || "").toLowerCase().includes(q))));
 }
 
 function turnRow(t) {
@@ -69,9 +77,10 @@ function turnRow(t) {
       <td class="obs-when">${esc(when(t.startedAt))}<div class="muted">${ms(t.durationMs)}</div></td>
       <td class="obs-prompt">${sub}${prompt ? esc(prompt) : `<span class="muted" title="Turns traced before Nov 26 don't record their prompt, and no chat message matched this one">prompt not recorded</span>`}${t.recovered === "chat" ? `<span class="obs-src" title="This older turn didn't record its prompt; it's the chat message sent when the turn started">from chat</span>` : ""}</td>
       <td class="obs-tools">${toolChips(t.tools)}</td>
+      <td class="obs-llm-col">${llmCell(t.llm)}</td>
       <td class="obs-reply">${t.reply ? esc(clip(t.reply, 180)) : `<span class="muted">—</span>`}</td>
       <td class="obs-flags-col">${flagChips(t)}</td>
-    </tr>${on ? `<tr class="obs-open"><td colspan="5"><div class="obs-detail" id="obsDetail"></div></td></tr>` : ""}`;
+    </tr>${on ? `<tr class="obs-open"><td colspan="6"><div class="obs-detail" id="obsDetail"></div></td></tr>` : ""}`;
 }
 
 function renderTable() {
@@ -80,8 +89,8 @@ function renderTable() {
   if (!turns.length) { el.innerHTML = `<p class="empty">No traces yet. Send a chat message, then refresh.</p>`; return; }
   const rows = visible();
   el.innerHTML = `<table class="obs-table">
-    <thead><tr><th>When</th><th>Prompt</th><th>Tools called</th><th>Reply</th><th>Flags</th></tr></thead>
-    <tbody>${rows.map(turnRow).join("") || `<tr><td colspan="5" class="empty">Nothing matches these filters.</td></tr>`}</tbody>
+    <thead><tr><th>When</th><th>Prompt</th><th>Tools called</th><th>LLM calls</th><th>Reply</th><th>Flags</th></tr></thead>
+    <tbody>${rows.map(turnRow).join("") || `<tr><td colspan="6" class="empty">Nothing matches these filters.</td></tr>`}</tbody>
   </table>`;
   renderDetail();
 }
@@ -101,7 +110,7 @@ async function loadList() {
   }
 }
 
-/* ---------- model calls made inside a tool (gen_ai.json spans) ---------- */
+/* ---------- model calls (gen_ai.* spans) ---------- */
 const tokens = at => (at["gen_ai.usage.input_tokens"] != null ? `${Number(at["gen_ai.usage.input_tokens"]).toLocaleString()} in / ${at["gen_ai.usage.output_tokens"] != null ? Number(at["gen_ai.usage.output_tokens"]).toLocaleString() : "?"} out tokens` : "");
 // The answer in one line: its summary, or the first ratings, or its start.
 function gist(answer) {
@@ -114,23 +123,49 @@ function gist(answer) {
   } catch (_) { /* not JSON (or cut off): show its start */ }
   return clip(answer, 160);
 }
-function llmCall(s) {
+// What a call was for: a one-shot question says so itself; a chat step is Muse
+// deciding what to do next (and which tools it picked, on turns that record them).
+function purposeOf(s) {
+  const at = s.attributes || {};
+  if (at["gen_ai.purpose"]) return attrValue(at["gen_ai.purpose"]);
+  if (s.name !== "gen_ai.chat") return "Model call";
+  const n = at["gen_ai.response.tool_call_count"] || 0, names = at["gen_ai.response.tool_calls"];
+  if (s.status === "error") return "Muse thinks";
+  return !n ? "Muse answers" : Array.isArray(names) && names.length ? "Muse calls " + names.join(", ") : `Muse calls ${n} tool${n === 1 ? "" : "s"}`;
+}
+function llmCall(s, where = "") {
   const at = s.attributes || {}, bad = s.status === "error";
   const meta = [at["gen_ai.request.model"], ms(s.durationMs), tokens(at)].filter(Boolean).join(" · ");
   const answer = attrValue(at["gen_ai.response.content"]);
   return `<details class="obs-call${bad ? " bad" : ""}">
-    <summary><b>${esc(attrValue(at["gen_ai.purpose"]) || "Model call")}</b>${at["gen_ai.about"] ? ` ${esc(attrValue(at["gen_ai.about"]))}` : ""} <span class="muted">${esc(meta)}</span>${bad ? ` <span class="obs-flag error">failed${s.statusMessage ? ": " + esc(clip(s.statusMessage, 120)) : ""}</span>` : ""}
+    <summary><b>${esc(purposeOf(s))}</b>${where ? ` <span class="obs-where">${esc(where)}</span>` : ""}${at["gen_ai.about"] ? ` ${esc(attrValue(at["gen_ai.about"]))}` : ""} <span class="muted">${esc(meta)}</span>${bad ? ` <span class="obs-flag error">failed${s.statusMessage ? ": " + esc(clip(s.statusMessage, 120)) : ""}</span>` : ""}
       ${answer ? `<div class="obs-gist">${esc(gist(answer))}</div>` : ""}</summary>
     ${at["gen_ai.using"] ? `<p class="note">Read: ${esc(attrValue(at["gen_ai.using"]))}</p>` : ""}
-    <div class="obs-io"><div class="ak">Prompt</div><pre>${esc(attrValue(at["gen_ai.prompt"]) || "—")}</pre></div>
-    <div class="obs-io"><div class="ak">Answer</div><pre>${esc(answer || "—")}</pre></div>
+    <div class="obs-io"><div class="ak">Prompt${at["gen_ai.request.message_count"] ? ` · ${esc(at["gen_ai.request.message_count"])} messages sent` : ""}</div><pre>${esc(attrValue(at["gen_ai.prompt"]) || (s.name === "gen_ai.chat" ? "Not recorded: turns before Dec 29 didn't save this." : "—"))}</pre></div>
+    <div class="obs-io"><div class="ak">Answer</div><pre>${esc(answer || (at["gen_ai.response.tool_call_count"] ? "(no text, only tool calls)" : "—"))}</pre></div>
   </details>`;
 }
 function llmCalls(calls) {
   if (!calls.length) return "";
   const sum = k => calls.reduce((n, s) => n + (Number(s.attributes?.[k]) || 0), 0);
   const total = sum("gen_ai.usage.input_tokens") ? ` · ${tokens({ "gen_ai.usage.input_tokens": sum("gen_ai.usage.input_tokens"), "gen_ai.usage.output_tokens": sum("gen_ai.usage.output_tokens") })} in total` : "";
-  return `<div class="obs-calls"><div class="ak">${calls.length} LLM call${calls.length === 1 ? "" : "s"} inside this tool<span class="muted">${esc(total)}</span></div>${calls.map(llmCall).join("")}</div>`;
+  return `<div class="obs-calls"><div class="ak">${calls.length} LLM call${calls.length === 1 ? "" : "s"} inside this tool<span class="muted">${esc(total)}</span></div>${calls.map(s => llmCall(s)).join("")}</div>`;
+}
+// Every model call the message caused, in order, wherever it was made.
+function allCalls(spans) {
+  const calls = spans.filter(s => ["gen_ai.chat", "gen_ai.json", "gen_ai.generate"].includes(s.name)).sort((x, y) => x.startedAt - y.startedAt);
+  if (!calls.length) return `<div class="obs-all"><h4>No LLM calls</h4><p class="note">Muse handled this one in code, without asking a model.</p></div>`;
+  const byId = new Map(spans.map(s => [s.spanId, s]));
+  const where = s => {
+    if (s.attributes?.["gen_ai.purpose"] === "Find facts to remember") return "auto memory";
+    for (let p = byId.get(s.parentSpanId), i = 0; p && i < 20; p = byId.get(p.parentSpanId), i++)
+      if (String(p.name).startsWith("tool.")) return "inside " + (p.attributes?.["tool.name"] || p.name.slice(5));
+    return s.name === "gen_ai.json" ? "workflow" : "";
+  };
+  const sum = k => calls.reduce((n, s) => n + (Number(s.attributes?.[k]) || 0), 0);
+  const total = tokens({ "gen_ai.usage.input_tokens": sum("gen_ai.usage.input_tokens"), "gen_ai.usage.output_tokens": sum("gen_ai.usage.output_tokens") });
+  return `<div class="obs-all"><h4>${calls.length} LLM call${calls.length === 1 ? "" : "s"} <span class="muted">${esc(total)}</span></h4>
+    <ol>${calls.map(s => `<li>${llmCall(s, where(s))}</li>`).join("")}</ol></div>`;
 }
 
 /* ---------- the open turn: story first, timing on request ---------- */
@@ -218,6 +253,8 @@ function renderDetail() {
       <div class="obs-flags">${statusDot(trace.status)} ${spans.length} spans · ${hasTools ? "ran tools" : "no tool calls"}</div>
     </div>
     ${grade}
+    ${allCalls(spans)}
+    <h4 class="obs-h">Step by step</h4>
     ${story(spans)}
     <div class="obs-timing"><button class="btn small" data-obs-timing="1">${timing ? "Hide timing" : "Show timing"}</button></div>
     ${timing ? `<div class="waterfall">${waterfall(spans, root)}</div>` : ""}`;

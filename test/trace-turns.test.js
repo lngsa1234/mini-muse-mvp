@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { toTurn, claimsAction, fromChat, claimsGoalCreated } from "../server/observe/trace-turns.js";
+import { toTurn, llmSummary, claimsAction, fromChat, claimsGoalCreated } from "../server/observe/trace-turns.js";
 import { handleListTurns } from "../server/observe/trace.js";
 
 const row = (attrs, tools = [], extra = {}) => ({ traceId: "t1", name: "agent.turn", rootKind: "turn", startedAt: 1, durationMs: 900, status: "ok", rootAttributes: attrs, tools, ...extra });
@@ -80,4 +80,10 @@ test("a reply that says a goal was created when create_goal didn't succeed is fl
   const refused = toTurn(row({ "agent.output.text": "I've created your goal." }, [{ name: "create_goal", status: "error" }]));
   assert.ok(refused.flags.some(f => /goal was created/.test(f.label)));
   assert.equal(claimsGoalCreated("You already have this goal; it's 2/6 steps done."), false);
+});
+
+test("a turn counts every model call by what it was for, auto memory included", () => {
+  const t = toTurn(row({}, [], { llmCalls: [{ status: "ok", in: 100, out: 5 }, { purpose: "Score fit", status: "error", in: 50, out: null }, { status: "ok", in: 120, out: 9 }, { purpose: "Find facts to remember", status: "ok", in: 30, out: 4 }] }));
+  assert.deepEqual(t.llm, { count: 4, failed: 1, input: 300, output: 18, by: [{ label: "Muse", n: 2 }, { label: "Score fit", n: 1 }, { label: "Auto memory", n: 1 }] });
+  assert.equal(llmSummary(undefined).count, 0);
 });

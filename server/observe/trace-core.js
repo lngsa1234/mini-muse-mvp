@@ -74,6 +74,33 @@ export function capContent(value, { capture = captureEnabled(), cap = CONTENT_CA
   return str.slice(0, cap) + `… (truncated, ${str.length} chars)`;
 }
 
+// What a chat model call was sent, short enough to store. The whole conversation
+// goes out on every call (often 40+ messages), so a plain cap would keep only the
+// system prompt. This keeps the start of the system prompt and the newest
+// messages, which are what differ from one call to the next, and says how many
+// were left out. With capture off, only the full size is kept.
+export function capMessages(messages, { capture = captureEnabled(), cap = CONTENT_CAP } = {}) {
+  const list = Array.isArray(messages) ? messages : [];
+  const body = m => [
+    m.content == null ? "" : typeof m.content === "string" ? m.content : safeStringify(m.content),
+    ...(m.tool_calls || []).map(c => `→ calls ${c.function?.name}(${c.function?.arguments || ""})`)
+  ].filter(Boolean).join("\n");
+  const show = (m, max) => { const t = body(m); return `[${m.role}]\n` + (t.length > max ? t.slice(0, max) + `… (${t.length} chars)` : t); };
+  if (!capture) return capContent(list.map(m => show(m, Infinity)).join("\n\n"), { capture });
+  const each = Math.floor(cap * 0.3), system = list[0]?.role === "system" ? list[0] : null;
+  const rest = system ? list.slice(1) : list;
+  const head = system ? show(system, each) : "";
+  let left = cap - head.length - 100;                  // room for the "left out" line
+  const tail = [];
+  for (let i = rest.length - 1; i >= 0; i--) {
+    const t = show(rest[i], each);
+    if (t.length + 2 > left) break;
+    tail.unshift(t); left -= t.length + 2;
+  }
+  const out = rest.length - tail.length;
+  return [head, out ? `(${out} earlier message${out === 1 ? "" : "s"} not kept)` : "", ...tail].filter(Boolean).join("\n\n");
+}
+
 export function safeStringify(value) {
   if (typeof value === "string") return value;
   try { return JSON.stringify(value); } catch { return String(value); }
