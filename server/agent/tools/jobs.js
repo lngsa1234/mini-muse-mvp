@@ -97,7 +97,7 @@ export default {
         h.act(`${out.searched.postings} postings for ${out.themes.length} theme${out.themes.length === 1 ? "" : "s"}, scored ${out.searched.scored}${out.broadened ? " (broadened)" : ""}: ${out.good} good fit${out.good === 1 ? "" : "s"}${out.ranked[0] && out.good ? `, top ${out.ranked[0].company}` : ""}`, { scored, themes: out.themes });
         return result;
       } },
-    { name: "tailor_resume", description: "Write a tailored version of the user's Library résumé for one job the user chose to apply to and save it to the Library as a new document (the original is untouched). Uses only facts in the original résumé, leads with what the posting asks for, and reports what it emphasized and which requirements the résumé doesn't support. Pass company, role and the posting url (or posting_text); pass goal_id to mark a tracked job drafted. Use this instead of docs_add for tailored résumés.",
+    { name: "tailor_resume", description: "Write a tailored version of the user's Library résumé for one job the user chose to apply to and save it to the Library (the original is untouched; each job has one tailored résumé, so writing it again replaces the last one). Uses only facts in the original résumé, leads with what the posting asks for, and reports what it emphasized and which requirements the résumé doesn't support. Pass company, role and the posting url (or posting_text); pass goal_id to mark a tracked job drafted. Use this instead of docs_add for tailored résumés.",
       inputSchema: { type: "object", properties: { company: S, role: S, url: S, posting_text: S, goal_id: S }, required: ["company", "role"] },
       run: async ({ company, role, url, posting_text, goal_id }, ctx, h) => {
         const resume = findResume(await ctx.docs());
@@ -119,7 +119,7 @@ export default {
           if (problems.length) throw new Error(`Couldn't write a usable tailored résumé (${problems.join("; ")}). Tell the user, and don't save a placeholder.`);
         }
         const title = `Résumé — ${company} · ${role}`;
-        const doc = await ctx.repo.createDoc(title, String(out.resume).trim());
+        const doc = await ctx.repo.saveTailoredDoc(title, String(out.resume).trim());
         ctx.changed("docs");
         let tracked = null;
         {
@@ -130,7 +130,7 @@ export default {
             if (app && app.status === "saved") { await ctx.repo.updateGoal(g.id, { application: { ...app, status: "drafted", note: `tailored résumé: ${title}` } }); ctx.changed("plans"); tracked = "drafted"; }
           } catch (_) { /* tracking is a bonus; the document is saved */ }
         }
-        h.act(`${title} (${String(out.resume).length} characters)${tracked ? " · marked drafted" : ""}`, { company: String(company), role: String(role), doc_id: doc.id });
+        h.act(`${title} (${String(out.resume).length} characters)${tracked ? " · marked drafted" : ""}${doc.rewrites ? " · replaced the last one" : ""}`, { company: String(company), role: String(role), doc_id: doc.id });
         return { doc_id: doc.id, title, changes: (out.changes || []).slice(0, 6), gaps: (out.gaps || []).slice(0, 6), ...(tracked ? { tracked } : {}), next: "Tell the user it's in the Library for review, with the main changes and any gaps; don't paste the whole résumé." };
       } },
     { name: "jobs_search", parallel: true, description: "Find open roles on employers' own hiring sites. Two modes. Without boards (discovery): searches a fixed list of hiring sites (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Workday) and returns only single job postings at any company, from the last 30 days unless days says otherwise. Pass up to 3 comma-separated titles as keywords and up to 2 places joined by \"or\" as location (e.g. \"Detroit, MI or remote\"); it searches each pair. Recruiter and aggregator postings are dropped, and so are postings tied to another country unless region is \"any\" (default \"US\"). With boards: lists the openings on specific companies' boards, up to 15 entries like \"greenhouse:stripe\", \"lever:palantir\", \"ashby:openai\", or the board URL; keywords are comma-separated title phrases (a title matches if it has every word of any phrase). location: a place, or \"remote\". days: only recent postings. Returns up to 25 matches with url and a short snippet.",

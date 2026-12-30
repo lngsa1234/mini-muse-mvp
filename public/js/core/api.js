@@ -26,13 +26,15 @@ export async function listDocs() {
   return (data && data.docs) || [];
 }
 
+// Both ways to add return { doc, existing }: existing is true when the Library
+// already had this text, and doc is then the one it had.
 export async function createTextDoc(title, text) {
   const data = await jcall("/api/docs", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ title, text })
   });
-  return data.doc;
+  return data;
 }
 
 export async function uploadDoc(file, title) {
@@ -48,7 +50,7 @@ export async function uploadDoc(file, title) {
       dataBase64
     })
   });
-  return data.doc;
+  return data;
 }
 
 export async function removeDoc(id) {

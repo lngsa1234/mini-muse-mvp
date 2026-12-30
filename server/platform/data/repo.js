@@ -6,6 +6,7 @@
  * the page. makeMemoryRepo() is the in-memory version used by the tests.
  */
 import * as docs from "./docs.js";
+import { keyFor, textKey, tailoredKey } from "./doc-key.js";
 import * as ideas from "./ideas.js";
 import * as goals from "./goals.js";
 import { normApplication, upsertApplication, normPlanStep } from "../../../public/js/features/goals/model.js";
@@ -16,7 +17,9 @@ const ok = r => { if (r.status >= 400) throw new Error(r.json?.error || `request
 export function makeDbRepo(userId) {
   return {
     listDocs: async () => ok(await docs.handleList(userId)).docs,
-    createDoc: async (title, text) => ok(await docs.handleCreate(userId, { title, text })).doc,
+    // existing: true when the Library already had this text (nothing was added).
+    createDoc: async (title, text) => { const r = ok(await docs.handleCreate(userId, { title, text })); return r.existing ? { ...r.doc, existing: true } : r.doc; },
+    saveTailoredDoc: async (title, text) => ok(await docs.handleSaveTailored(userId, { title, text })).doc,
     removeDoc: async id => ok(await docs.handleDelete(userId, id)),
     listIdeas: async () => ok(await ideas.handleList(userId)).ideas,
     createIdea: async idea => ok(await ideas.handleCreate(userId, idea)).idea,
@@ -36,7 +39,15 @@ export function makeMemoryRepo(seed = {}) {
   return {
     data: d,
     listDocs: async () => clone(d.docs),
-    createDoc: async (title, text) => { const doc = { id: id("d"), title, text, t: Date.now() }; d.docs.unshift(doc); return clone(doc); },
+    createDoc: async (title, text) => {
+      const same = d.docs.find(v => keyFor(v) === textKey(text)); if (same) return { ...clone(same), existing: true };
+      const doc = { id: id("d"), title, text, t: Date.now() }; d.docs.unshift(doc); return clone(doc);
+    },
+    saveTailoredDoc: async (title, text) => {
+      const old = d.docs.find(v => keyFor(v) === tailoredKey(title));
+      const doc = { id: old?.id || id("d"), title, text, t: Date.now(), rewrites: old ? (old.rewrites || 0) + 1 : 0 };
+      d.docs = [doc, ...d.docs.filter(v => v !== old)]; return clone(doc);
+    },
     removeDoc: async docId => { const x = d.docs.find(v => v.id === docId); if (!x) throw new Error("no such document"); d.docs = d.docs.filter(v => v !== x); return { removed: x.title }; },
     listIdeas: async () => clone(d.ideas),
     createIdea: async idea => { const i = { id: id("i"), ...idea, t: Date.now() }; d.ideas.push(i); return clone(i); },

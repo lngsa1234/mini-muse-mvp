@@ -25,7 +25,7 @@ export default {
         if (!d) throw new Error("no document " + doc_id);
         h.act(d.title); return { title: d.title, text: String(d.text || "").slice(0, 6000) };
       } },
-    { name: "docs_add", description: "Add a document or note to the user's Library so it can be searched and cited later. title is a short label; text is the full content. Returns the doc_id.",
+    { name: "docs_add", description: "Add a document or note to the user's Library so it can be searched and cited later. title is a short label; text is the full content. Returns the doc_id. If the Library already has a document with the same text, nothing is added and that document comes back.",
       inputSchema: { type: "object", properties: { title: S, text: S }, required: ["title", "text"] },
       run: async ({ title, text }, ctx, h) => {
         const t = String(title || "").trim(), body = String(text || "").trim();
@@ -33,7 +33,9 @@ export default {
         // A résumé or cover letter is a whole document, never a stub like
         // "(Draft tailored résumé for …)". Tailored résumés come from tailor_resume.
         if (isResumeTitle(t) && body.length < 400) throw new Error(`“${t}” is only ${body.length} characters: a résumé or cover letter must be the full document. For a tailored résumé, call tailor_resume (company, role, posting url) instead; don't save a placeholder.`);
-        const doc = await ctx.repo.createDoc(t, body); ctx.changed("docs");
+        const doc = await ctx.repo.createDoc(t, body); 
+        if (doc.existing) { h.act(`already in the Library as “${doc.title}”`); return { doc_id: doc.id, title: doc.title, already_saved: true, note: `The Library already has this text as “${doc.title}”, so nothing was added. Tell the user that.` }; }
+        ctx.changed("docs");
         h.act(`${t} (${body.length} characters)`); return { doc_id: doc.id };
       } },
     { name: "docs_remove", description: "Remove a document from the Library by doc_id. Returns what was removed.",

@@ -108,7 +108,8 @@ test(`Samsara, “${said}”: a bad tailored résumé is redone, Apply is presse
   const { runTurn } = await import("../server/agent/orchestrator/turn.js");
   await runTurn({ userId: U, input: { tz: "America/Detroit", text: said }, deps: t.deps, emit });
   const tailored = (await t.repo.listDocs()).filter(d => /Samsara/.test(d.title));
-  assert.equal(tailored.length, 2, "written again, and the old one kept");
+  assert.equal(tailored.length, 1, "written again, in place of the old one");
+  assert.equal(tailored[0].rewrites, 1);
   assert.ok(tailored.some(d => /B\.S\./.test(d.text)));
   const at = names.indexOf("browser_click");
   assert.ok(at > 0 && names.indexOf("browser_fill") > at, names.join(","));

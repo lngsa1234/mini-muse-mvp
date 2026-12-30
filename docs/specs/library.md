@@ -9,9 +9,9 @@ owner: Product Manager (Maya)
 
 # Library
 
-**Feature:** Built · **Spec:** Complete · **QA:** 8 of 8 criteria pass
+**Feature:** Built · **Spec:** Complete · **QA:** 9 of 9 criteria pass
 
-**8 of 8** acceptance criteria checked against the code · 4 risks · 2 open questions
+**9 of 9** acceptance criteria checked against the code · 4 risks · 2 open questions
 
 _Written by Maya from the code on 2026-11-22. It describes the feature as built, not as planned._
 
@@ -41,7 +41,7 @@ The user pastes text with a title or uploads a file of up to 3 MB. Only the text
 
 - Library UI and the agent's search, read and cite tools (not read)
 - Storage of the original uploaded file
-- Editing an existing document
+- Editing an existing document (a tailored résumé is replaced when Muse writes it again)
 - Text extraction internals (server/platform/documents/extract.js, not read)
 - Database layer internals (server/platform/data/db.js, not read)
 
@@ -59,6 +59,8 @@ The user pastes text with a title or uploads a file of up to 3 MB. Only the text
 | FS-R08 | An uploaded file without a title uses its filename without the extension as the title. |
 | FS-R09 | DELETE /api/docs/:id returns the removed title, or 404 if the document does not exist. |
 | FS-R10 | Methods other than GET and POST on /api/docs, and other than DELETE on /api/docs/:id, return 405. |
+| FS-R11 | A document whose text the user already has (ignoring spacing and capitals) is not added again: the response is 200 with { doc, existing: true }. The title doesn't count. |
+| FS-R12 | Each job (company and role) has one tailored résumé; writing it again replaces it. |
 
 ## Acceptance criteria
 
@@ -72,6 +74,7 @@ The user pastes text with a title or uploads a file of up to 3 MB. Only the text
 | AC6 | an uploaded file with no title | the client sends POST /api/docs | the title defaults to the filename without its extension | API | ✓ | ✓ passes |
 | AC7 | a document id that does not exist for the user | the client sends DELETE /api/docs/:id | the response is 404 "no such document" | API | ✓ | ✓ passes |
 | AC8 | an unsupported HTTP method | the client sends it to /api/docs/:id | the response is 405 | API | ✓ | ✓ passes |
+| AC9 | a document already in the Library | the client posts the same text, under any title | nothing is added and the response is 200 with the existing { doc } and existing: true | API | ✓ | ✓ passes |
 
 _The code each criterion rests on is under Evidence, at the end._
 
@@ -105,6 +108,7 @@ The API is GET/POST /api/docs and DELETE /api/docs/:id, as Vercel Node functions
 | AC6 | `server/platform/data/docs.js:47` | `const fileTitle = title \|\| filename.replace(/\.[^.]+$/, "") \|\| filename;` |
 | AC7 | `server/platform/data/docs.js:64` | `if (!removed) return err(404, "no such document");` |
 | AC8 | `api/docs/[id].js:12` | `if (req.method !== "DELETE") return res.status(405).json({ error: "method not allowed" });` |
+| AC9 | `server/platform/data/db.js` | `on conflict (user_id, doc_key) do nothing` |
 
 ## Tests
 
@@ -118,6 +122,7 @@ The API is GET/POST /api/docs and DELETE /api/docs/:id, as Vercel Node functions
 | AC6 | library AC6: an uploaded file with no title is named after the file | `test/accept-library.test.js` |
 | AC7 | library AC7: deleting an unknown document returns 404 | `test/accept-library.test.js` |
 | AC8 | library AC8: an unsupported method on /api/docs/:id returns 405 | `test/accept-library.test.js` |
+| AC9 | library AC9: the same text again returns the document already there | `test/accept-library.test.js` |
 
 ## Not confirmed from the code
 

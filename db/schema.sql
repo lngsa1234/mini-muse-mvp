@@ -23,6 +23,13 @@ create table if not exists documents (
 create index if not exists documents_user_created
   on documents (user_id, created_at desc);
 
+-- One document per key and user, so nothing is saved twice (see
+-- server/platform/data/doc-key.js). Null for copies older than this rule.
+alter table documents add column if not exists doc_key text;
+-- How many times a tailored resume was written again for its job.
+alter table documents add column if not exists rewrites integer not null default 0;
+create unique index if not exists documents_user_key on documents (user_id, doc_key);
+
 -- Ideas: suggestions the user keeps or Muse makes. based_on is a JSONB array of
 -- source labels. goal_id links an idea to the goal it became (set on promote).
 create table if not exists ideas (

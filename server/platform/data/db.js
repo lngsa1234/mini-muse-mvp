@@ -9,6 +9,7 @@
 import { neon } from "@neondatabase/serverless";
 import { randomBytes } from "node:crypto";
 import { normPlanStep } from "../../../public/js/features/goals/model.js";
+import { keyFor, textKey, tailoredKey } from "./doc-key.js";
 import { startChildSpan } from "../../observe/trace-node.js";
 import { SPAN_KIND, STATUS, capContent } from "../../observe/trace-core.js";
 
@@ -64,7 +65,8 @@ const toDoc = r => ({
   t: new Date(r.created_at).getTime(),
   contentType: r.content_type || null,
   size: r.size_bytes || null,
-  example: !!r.is_example
+  example: !!r.is_example,
+  rewrites: r.rewrites || 0
 });
 
 export async function listDocs(userId) {
@@ -76,15 +78,64 @@ export async function listDocs(userId) {
   return rows.map(toDoc);
 }
 
+// Adds the columns and the uniqueness rule once per process, so a deploy works
+// without re-running `npm run db:init`, and gives older documents their key.
+// Of older copies only the newest gets one; the rest stay, without a key.
+let _docKeys = null;
+function ensureDocKeys() {
+  if (!_docKeys) {
+    const s = sql();
+    _docKeys = (async () => {
+      await s`alter table documents add column if not exists doc_key text`;
+      await s`alter table documents add column if not exists rewrites integer not null default 0`;
+      await s`create unique index if not exists documents_user_key on documents (user_id, doc_key)`;
+      const old = await s`select id, user_id, title, text from documents where doc_key is null order by created_at desc`;
+      for (const r of old) {
+        const key = keyFor(r);
+        await s`
+          update documents set doc_key = ${key}
+          where id = ${r.id} and not exists
+            (select 1 from documents where user_id = ${r.user_id} and doc_key = ${key})`;
+      }
+    })().catch(e => { _docKeys = null; throw e; });
+  }
+  return _docKeys;
+}
+
+// Saves a document, unless the user already has one with the same text: then
+// that one comes back, marked existing. The database decides, so two saves at
+// the same moment can't both get in.
 export async function createDoc(userId, d) {
+  await ensureDocKeys();
+  const s = sql(), key = textKey(d.text);
+  for (let i = 0; i < 2; i++) {
+    const rows = await s`
+      insert into documents
+        (id, user_id, title, text, content_type, size_bytes, is_example, doc_key)
+      values
+        (${newId("d")}, ${userId}, ${d.title}, ${d.text || ""},
+         ${d.contentType || null}, ${d.size || null}, ${d.isExample || false}, ${key})
+      on conflict (user_id, doc_key) do nothing
+      returning *`;
+    if (rows[0]) return toDoc(rows[0]);
+    const same = await s`select * from documents where user_id = ${userId} and doc_key = ${key}`;
+    if (same[0]) return { ...toDoc(same[0]), existing: true };
+    // Removed between the two queries: save it after all.
+  }
+  throw new Error("the document could not be saved; try again");
+}
+
+// Saves the résumé tailored for one job. Each job has one: writing it again
+// replaces the text and counts the rewrite.
+export async function saveTailoredDoc(userId, d) {
+  await ensureDocKeys();
   const s = sql();
-  const id = newId("d");
   const rows = await s`
-    insert into documents
-      (id, user_id, title, text, content_type, size_bytes, is_example)
-    values
-      (${id}, ${userId}, ${d.title}, ${d.text || ""},
-       ${d.contentType || null}, ${d.size || null}, ${d.isExample || false})
+    insert into documents (id, user_id, title, text, doc_key)
+    values (${newId("d")}, ${userId}, ${d.title}, ${d.text}, ${tailoredKey(d.title)})
+    on conflict (user_id, doc_key) do update
+      set title = excluded.title, text = excluded.text,
+          rewrites = documents.rewrites + 1, created_at = now()
     returning *`;
   return toDoc(rows[0]);
 }

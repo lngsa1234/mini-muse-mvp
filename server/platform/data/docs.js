@@ -9,12 +9,15 @@
  * extract the text and store only that in Postgres for search; the original
  * file is not retained.
  */
-import { listDocs, createDoc, deleteDoc } from "./db.js";
+import { listDocs, createDoc, saveTailoredDoc, deleteDoc } from "./db.js";
 import { extractText } from "../documents/extract.js";
 
 // Base64 inflates ~33%; keep files well under Vercel's ~4.5MB request limit.
 const MAX_BYTES = 3 * 1024 * 1024;
 const TEXT_CAP = 60000;
+
+// 201 with the new document, or 200 with the one that already has this text.
+const saved = ({ existing, ...doc }) => existing ? { status: 200, json: { doc, existing: true } } : { status: 201, json: { doc } };
 
 const err = (status, message) => ({ status, json: { error: message } });
 
@@ -33,7 +36,7 @@ export async function handleCreate(userId, body, db = { createDoc }) {
     if (!title) return err(400, "title is required");
     if (!text) return err(400, "text is required");
     const doc = await db.createDoc(userId, { title, text: text.slice(0, TEXT_CAP) });
-    return { status: 201, json: { doc } };
+    return saved(doc);
   }
 
   // Uploaded file.
@@ -57,7 +60,12 @@ export async function handleCreate(userId, body, db = { createDoc }) {
     contentType,
     size: buffer.length
   });
-  return { status: 201, json: { doc } };
+  return saved(doc);
+}
+
+// The résumé written for one job (tailor_resume): replaces that job's last one.
+export async function handleSaveTailored(userId, { title, text }) {
+  return { status: 200, json: { doc: await saveTailoredDoc(userId, { title, text: String(text).slice(0, TEXT_CAP) }) } };
 }
 
 export async function handleDelete(userId, id) {

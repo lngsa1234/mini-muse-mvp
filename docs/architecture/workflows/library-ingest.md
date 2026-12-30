@@ -35,7 +35,7 @@ sequenceDiagram
 | 2 | Browser app → Docs API | Sends the text or the base64 file. The docs_add tool does the same for text Muse saves · `POST /api/docs (title, text) or (…)` | [library/library.js](../../../public/js/features/library/library.js), [docs/index.js](../../../api/docs/index.js) |
 | 3 | Docs API | Pasted text needs a title and text and is cut to 60,000 characters. Files are decoded and checked for empty or over 3MB | [docs.js](../../../server/platform/data/docs.js) |
 | 4 | Docs API | Extracts text from an uploaded file. The filename without its extension is the default title | [docs.js](../../../server/platform/data/docs.js), [extract.js](../../../server/platform/documents/extract.js) |
-| 5 | Docs API → Neon Postgres | Stores the document text for the user in Postgres. The original file is not kept. Returns 201 with the doc · `createDoc(userId, title, text)` | [docs.js](../../../server/platform/data/docs.js), [db.js](../../../server/platform/data/db.js) |
+| 5 | Docs API → Neon Postgres | Stores the document text for the user in Postgres. The original file is not kept. Returns 201 with the doc, or 200 with the document already there when the user has the same text ([doc-key.js](../../../server/platform/data/doc-key.js)) · `createDoc(userId, title, text)` | [docs.js](../../../server/platform/data/docs.js), [db.js](../../../server/platform/data/db.js) |
 | 6 | Browser app | Adds the document to the list on the page; the docs_search and docs_read tools on the server read it from Postgres | [library/library.js](../../../public/js/features/library/library.js), [tools/library.js](../../../server/agent/tools/library.js) |
 
 ## When it goes wrong

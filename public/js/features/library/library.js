@@ -22,9 +22,15 @@ onSubmit("docForm", async () => {
   const fileInput = $("docFile"), file = fileInput && fileInput.files && fileInput.files[0];
   if (!file && (!title || !text)) return;
   try {
-    const doc = file ? await api.uploadDoc(file, title) : await api.createTextDoc(title, text);
-    state.docs.unshift(doc);
+    const { doc, existing } = file ? await api.uploadDoc(file, title) : await api.createTextDoc(title, text);
+    // An existing one can be missing here if it was added on another device.
+    if (!state.docs.some(v => v.id === doc.id)) state.docs.unshift(doc);
     $("docTitle").value = ""; $("docText").value = ""; if (fileInput) fileInput.value = "";
+    if (existing) {
+      renderMine();
+      $("libSummary").textContent = `Already in your Library as “${doc.title}”, so nothing was added.`;
+      return;
+    }
     audit("docs_add", doc.title, `Added by you (${(doc.text || "").length} characters)`, "you");
     renderMine();
   } catch (e) {

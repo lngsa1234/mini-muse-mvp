@@ -40,9 +40,10 @@ export function addPrepare(turn) {
     if (!tool("tailor_resume") || s.original || !job?.company) return "";
     const docs = await ctx.docs();
     // One that lost a degree or its years (Samsara's, Dec 23) is written again,
-    // once; the old document stays in the Library, and the newest is attached.
+    // once, in place of the old one. rewrites says it was; two documents with the
+    // same title are a rewrite from before that was counted.
     const have = tailoredDoc(docs, job), mine = findResume(docs);
-    const redo = !!have && !!mine && mine.id !== have.id && docs.filter(d => d.title === have.title).length === 1 && lostFacts(have.text, mine.text).length > 0;
+    const redo = !!have && !!mine && mine.id !== have.id && !have.rewrites && docs.filter(d => d.title === have.title).length === 1 && lostFacts(have.text, mine.text).length > 0;
     if (have && !redo) { if (!page) await setStep(job, "tailored"); return ""; }
     // Drafted before this step existed: that application already has its résumé.
     if (!redo && (job.status !== "saved" || !mine)) return "";
